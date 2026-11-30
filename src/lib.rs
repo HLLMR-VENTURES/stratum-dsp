@@ -109,6 +109,13 @@ pub fn analyze_audio(
         ));
     }
 
+    if let Some(idx) = samples.iter().position(|s| !s.is_finite()) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Non-finite sample (NaN or infinity) at index {}",
+            idx
+        )));
+    }
+
     // Phase 1A: Preprocessing
     let mut processed_samples = samples.to_vec();
 
@@ -128,7 +135,7 @@ pub fn analyze_audio(
 
     // 2. Silence detection and trimming
     use preprocessing::silence::{detect_and_trim, SilenceDetector};
-    let (trimmed_samples, _silence_regions) = if config.enable_silence_trimming {
+    let (trimmed_samples, silence_regions) = if config.enable_silence_trimming {
         let silence_detector = SilenceDetector {
             threshold_db: config.min_amplitude_db,
             min_duration_ms: 500,
@@ -145,6 +152,15 @@ pub fn analyze_audio(
             "Audio is entirely silent after trimming".to_string(),
         ));
     }
+
+    // All time positions below are computed on the trimmed audio. Leading silence removed by
+    // `detect_and_trim` (a silence region starting at sample 0) must be added back to every
+    // reported time so results line up with the caller's audio (v1.1 fix).
+    let trim_offset_seconds = silence_regions
+        .first()
+        .filter(|(start, _)| *start == 0)
+        .map(|(_, end)| *end as f32 / sample_rate as f32)
+        .unwrap_or(0.0);
 
     // Phase 1A: Onset Detection
     // Note: For now, we only have energy flux working directly on samples
@@ -899,6 +915,33 @@ pub fn analyze_audio(
             .unwrap_or((0.0, 0.0))
     };
 
+    // v1.1: fine BPM refinement. The estimators above choose the tempo family but are only
+    // precise to about one novelty frame (several BPM near 128–175). Refine within ±3 %
+    // by period folding; the tempo family is never changed here.
+    let bpm = if bpm > 0.0 && magnitude_spec_frames.len() > 2 {
+        use features::period::novelty::spectral_flux_novelty;
+        use features::period::refine::refine_bpm;
+        let frame_rate = sample_rate as f32 / config.hop_size as f32;
+        match spectral_flux_novelty(&magnitude_spec_frames)
+            .ok()
+            .and_then(|nov| refine_bpm(&nov, frame_rate, bpm, 0.03))
+        {
+            Some(r) => {
+                log::debug!(
+                    "BPM refinement: {:.3} -> {:.3} (fold score {:.4} -> {:.4})",
+                    bpm,
+                    r.bpm,
+                    r.coarse_score,
+                    r.score
+                );
+                r.bpm
+            }
+            None => bpm,
+        }
+    } else {
+        bpm
+    };
+
     if bpm == 0.0 {
         log::warn!("Could not estimate BPM: tempogram and legacy methods both failed");
     } else {
@@ -955,6 +998,29 @@ pub fn analyze_audio(
             },
             0.0,
         )
+    };
+
+    // v1.1: align the grid's phase to the audio's transients. Onset frames are stamped at the
+    // start of the analysis window that first contains a transient, which made v1.0 grids
+    // ~35 ms early. Measure the constant offset against a fine energy envelope and shift.
+    let beat_grid = if beat_grid.beats.len() >= 8 {
+        use features::beat_tracking::phase::estimate_grid_phase_offset;
+        match estimate_grid_phase_offset(&trimmed_samples, sample_rate, &beat_grid.beats, 0.08) {
+            Some(off) if off.abs() > 1e-4 => {
+                log::debug!("Beat grid phase correction: {:+.1} ms", off * 1000.0);
+                let shift = |v: Vec<f32>| -> Vec<f32> {
+                    v.into_iter().map(|t| (t + off).max(0.0)).collect()
+                };
+                BeatGrid {
+                    downbeats: shift(beat_grid.downbeats),
+                    beats: shift(beat_grid.beats),
+                    bars: shift(beat_grid.bars),
+                }
+            }
+            _ => beat_grid,
+        }
+    } else {
+        beat_grid
     };
 
     // Phase 1D: Key Detection
@@ -1412,7 +1478,7 @@ pub fn analyze_audio(
                             }
                         } else {
                             // Sort accumulated scores and build a KeyDetectionResult.
-                            acc_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+                            acc_scores.sort_by(|a, b| b.1.total_cmp(&a.1));
                             let (best_key, best_score) = acc_scores[0];
                             let second_score = if acc_scores.len() > 1 {
                                 acc_scores[1].1
@@ -1589,6 +1655,20 @@ pub fn analyze_audio(
     }
 
     // Phase 1E: Build result and compute comprehensive confidence scores
+    // Shift beat-grid times from trimmed-audio time back to original-audio time. This happens
+    // only here, after key detection, because beat-synchronous chroma uses trimmed-audio time.
+    let beat_grid = if trim_offset_seconds > 0.0 {
+        let shift =
+            |v: Vec<f32>| -> Vec<f32> { v.into_iter().map(|t| t + trim_offset_seconds).collect() };
+        BeatGrid {
+            downbeats: shift(beat_grid.downbeats),
+            beats: shift(beat_grid.beats),
+            bars: shift(beat_grid.bars),
+        }
+    } else {
+        beat_grid
+    };
+
     let result = AnalysisResult {
         bpm,
         bpm_confidence,
@@ -1601,7 +1681,7 @@ pub fn analyze_audio(
             duration_seconds: trimmed_samples.len() as f32 / sample_rate as f32,
             sample_rate,
             processing_time_ms,
-            algorithm_version: "0.1.0-alpha".to_string(),
+            algorithm_version: env!("CARGO_PKG_VERSION").to_string(),
             onset_method_consensus: if energy_onsets.is_empty() { 0.0 } else { 1.0 },
             methods_used: vec![
                 "energy_flux".to_string(),

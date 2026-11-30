@@ -139,7 +139,7 @@ pub fn detect_time_signature(
     // Find best match
     let (best_sig, best_score) = scores
         .iter()
-        .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap())
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
         .unwrap();
 
     // Normalize confidence to [0, 1]

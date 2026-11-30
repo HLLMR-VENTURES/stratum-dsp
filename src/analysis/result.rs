@@ -38,7 +38,9 @@ impl Key {
         }
     }
 
-    /// Get key in DJ standard numerical notation (e.g., "1A", "2B", "12A")
+    /// Legacy numerical key notation (e.g., "1A", "2B", "12A"). **Deprecated:** this is not
+    /// a standard wheel notation (major keys are lettered `A` here); prefer [`Key::alphanumeric`]
+    /// or [`Key::open_key`].
     ///
     /// Uses the circle of fifths mapping popularized in DJ software:
     /// - Major keys: 1A-12A (1A = C, 2A = G, 3A = D, ..., 12A = F)
@@ -57,6 +59,10 @@ impl Key {
     /// assert_eq!(Key::Minor(9).numerical(), "1B");   // Am
     /// assert_eq!(Key::Minor(4).numerical(), "2B");   // Em
     /// ```
+    #[deprecated(
+        since = "1.1.0",
+        note = "non-standard key wheel numbering (C major is \"1A\"); use `alphanumeric()` (C major = \"8B\") or `open_key()`"
+    )]
     pub fn numerical(&self) -> String {
         // Circle of fifths mapping: C=0, G=7, D=2, A=9, E=4, B=11, F#=6, C#=1, G#=8, D#=3, A#=10, F=5
         // This maps to: 1A, 2A, 3A, 4A, 5A, 6A, 7A, 8A, 9A, 10A, 11A, 12A
@@ -110,6 +116,10 @@ impl Key {
     /// assert_eq!(Key::from_numerical("0A"), None);  // Invalid
     /// assert_eq!(Key::from_numerical("13A"), None); // Invalid
     /// ```
+    #[deprecated(
+        since = "1.1.0",
+        note = "non-standard key wheel numbering; use `from_alphanumeric()` or `from_open_key()`"
+    )]
     pub fn from_numerical(notation: &str) -> Option<Self> {
         if notation.len() < 2 {
             return None;
@@ -138,18 +148,126 @@ impl Key {
             _ => None,
         }
     }
+
+    /// Position (0–11) of this key on the circle of fifths, counted from C major / A minor.
+    fn fifths_position(&self) -> u32 {
+        // Pitch class -> steps of a fifth from C (C=0, G=1, D=2, ..., F=11).
+        const FIFTHS_FROM_C: [u32; 12] = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];
+        match *self {
+            Key::Major(pc) => FIFTHS_FROM_C[(pc % 12) as usize],
+            // Relative major is 3 semitones above the minor tonic.
+            Key::Minor(pc) => FIFTHS_FROM_C[((pc + 3) % 12) as usize],
+        }
+    }
+
+    fn from_fifths_position(pos: u32, major: bool) -> Self {
+        // Steps of a fifth from C -> pitch class (inverse of FIFTHS_FROM_C).
+        const PC_AT_FIFTHS: [u32; 12] = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];
+        let relative_major_pc = PC_AT_FIFTHS[(pos % 12) as usize];
+        if major {
+            Key::Major(relative_major_pc)
+        } else {
+            Key::Minor((relative_major_pc + 9) % 12)
+        }
+    }
+
+    /// Key in alphanumeric wheel notation: a number 1–12 and a letter, `B` = major,
+    /// `A` = minor.
+    ///
+    /// C major is `8B` and A minor is `8A`. Each step up in number is a fifth up, and keys that
+    /// share a number are relative major/minor. This is the format most DJ software uses for
+    /// harmonic mixing.
+    ///
+    /// ```
+    /// use stratum_dsp::analysis::result::Key;
+    ///
+    /// assert_eq!(Key::Major(0).alphanumeric(), "8B"); // C
+    /// assert_eq!(Key::Minor(9).alphanumeric(), "8A"); // Am
+    /// assert_eq!(Key::Major(7).alphanumeric(), "9B"); // G
+    /// assert_eq!(Key::Minor(8).alphanumeric(), "1A"); // G#m / Abm
+    /// ```
+    pub fn alphanumeric(&self) -> String {
+        let n = (self.fifths_position() + 7) % 12 + 1;
+        match self {
+            Key::Major(_) => format!("{}B", n),
+            Key::Minor(_) => format!("{}A", n),
+        }
+    }
+
+    /// Parse alphanumeric wheel notation (`"8B"` = C major, `"8A"` = A minor).
+    ///
+    /// Case-insensitive; surrounding whitespace and a leading zero are accepted.
+    /// Returns `None` for anything else.
+    ///
+    /// ```
+    /// use stratum_dsp::analysis::result::Key;
+    ///
+    /// assert_eq!(Key::from_alphanumeric("8B"), Some(Key::Major(0)));
+    /// assert_eq!(Key::from_alphanumeric("8a"), Some(Key::Minor(9)));
+    /// assert_eq!(Key::from_alphanumeric("13A"), None);
+    /// ```
+    pub fn from_alphanumeric(notation: &str) -> Option<Self> {
+        let (num, letter) = split_wheel_notation(notation)?;
+        let pos = (num + 12 - 8) % 12; // 8 -> C major / A minor
+        match letter {
+            'B' => Some(Self::from_fifths_position(pos, true)),
+            'A' => Some(Self::from_fifths_position(pos, false)),
+            _ => None,
+        }
+    }
+
+    /// Key in Open Key notation: `d` = major, `m` = minor.
+    ///
+    /// C major is `1d` and A minor is `1m`.
+    ///
+    /// ```
+    /// use stratum_dsp::analysis::result::Key;
+    ///
+    /// assert_eq!(Key::Major(0).open_key(), "1d"); // C
+    /// assert_eq!(Key::Minor(9).open_key(), "1m"); // Am
+    /// ```
+    pub fn open_key(&self) -> String {
+        let n = self.fifths_position() + 1;
+        match self {
+            Key::Major(_) => format!("{}d", n),
+            Key::Minor(_) => format!("{}m", n),
+        }
+    }
+
+    /// Parse Open Key notation (`"1d"`, `"1m"`, case-insensitive, surrounding whitespace ignored).
+    pub fn from_open_key(notation: &str) -> Option<Self> {
+        let (num, letter) = split_wheel_notation(notation)?;
+        let pos = num - 1;
+        match letter {
+            'D' => Some(Self::from_fifths_position(pos, true)),
+            'M' => Some(Self::from_fifths_position(pos, false)),
+            _ => None,
+        }
+    }
+}
+
+/// Split `"12A"`-style wheel notation into (1..=12, uppercase letter).
+fn split_wheel_notation(notation: &str) -> Option<(u32, char)> {
+    let s = notation.trim();
+    let letter = s.chars().last()?.to_ascii_uppercase();
+    let num: u32 = s[..s.len() - s.chars().last()?.len_utf8()].parse().ok()?;
+    if (1..=12).contains(&num) {
+        Some((num, letter))
+    } else {
+        None
+    }
 }
 
 /// Beat grid structure
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BeatGrid {
-    /// Downbeat times (beat 1) in seconds
+    /// Downbeat times (beat 1) in seconds from the start of the input audio
     pub downbeats: Vec<f32>,
 
-    /// All beat times in seconds
+    /// All beat times in seconds from the start of the input audio
     pub beats: Vec<f32>,
 
-    /// Bar boundaries in seconds
+    /// Bar boundaries in seconds from the start of the input audio
     pub bars: Vec<f32>,
 }
 
@@ -217,7 +335,9 @@ pub struct AnalysisResult {
 /// Analysis metadata
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalysisMetadata {
-    /// Audio duration in seconds
+    /// Duration in seconds of the audio that was analyzed, i.e. *after* leading/trailing
+    /// silence trimming when `enable_silence_trimming` is on. Beat-grid times are always
+    /// relative to the start of the audio passed in, not to the trimmed audio.
     pub duration_seconds: f32,
 
     /// Sample rate in Hz
@@ -266,8 +386,114 @@ pub struct AnalysisMetadata {
 pub use Key as KeyType;
 
 #[cfg(test)]
+#[allow(deprecated)] // still tests the legacy numerical() notation
 mod tests {
     use super::*;
+
+    // Reference wheel (pitch class -> Open Key notation): d = major, m = minor,
+    // C major = 1d, A minor = 1m.
+    const OPEN_KEY_MAJOR: [(u32, &str); 12] = [
+        (0, "1d"),
+        (7, "2d"),
+        (2, "3d"),
+        (9, "4d"),
+        (4, "5d"),
+        (11, "6d"),
+        (6, "7d"),
+        (1, "8d"),
+        (8, "9d"),
+        (3, "10d"),
+        (10, "11d"),
+        (5, "12d"),
+    ];
+    const OPEN_KEY_MINOR: [(u32, &str); 12] = [
+        (9, "1m"),
+        (4, "2m"),
+        (11, "3m"),
+        (6, "4m"),
+        (1, "5m"),
+        (8, "6m"),
+        (3, "7m"),
+        (10, "8m"),
+        (5, "9m"),
+        (0, "10m"),
+        (7, "11m"),
+        (2, "12m"),
+    ];
+
+    // Reference wheel (pitch class -> alphanumeric notation): B = major, A = minor,
+    // C major = 8B, A minor = 8A; each step up is a fifth.
+    const ALPHANUMERIC_MAJOR: [(u32, &str); 12] = [
+        (0, "8B"),
+        (7, "9B"),
+        (2, "10B"),
+        (9, "11B"),
+        (4, "12B"),
+        (11, "1B"),
+        (6, "2B"),
+        (1, "3B"),
+        (8, "4B"),
+        (3, "5B"),
+        (10, "6B"),
+        (5, "7B"),
+    ];
+    const ALPHANUMERIC_MINOR: [(u32, &str); 12] = [
+        (9, "8A"),
+        (4, "9A"),
+        (11, "10A"),
+        (6, "11A"),
+        (1, "12A"),
+        (8, "1A"),
+        (3, "2A"),
+        (10, "3A"),
+        (5, "4A"),
+        (0, "5A"),
+        (7, "6A"),
+        (2, "7A"),
+    ];
+
+    #[test]
+    fn test_alphanumeric_matches_reference_wheel() {
+        for (pc, s) in ALPHANUMERIC_MAJOR {
+            assert_eq!(Key::Major(pc).alphanumeric(), s);
+            assert_eq!(Key::from_alphanumeric(s), Some(Key::Major(pc)));
+        }
+        for (pc, s) in ALPHANUMERIC_MINOR {
+            assert_eq!(Key::Minor(pc).alphanumeric(), s);
+            assert_eq!(Key::from_alphanumeric(s), Some(Key::Minor(pc)));
+        }
+        assert_eq!(Key::from_alphanumeric("8b"), Some(Key::Major(0)));
+        assert_eq!(Key::from_alphanumeric(" 08A "), Some(Key::Minor(9)));
+        assert_eq!(Key::from_alphanumeric("0A"), None);
+        assert_eq!(Key::from_alphanumeric("13B"), None);
+        assert_eq!(Key::from_alphanumeric("8C"), None);
+        assert_eq!(Key::from_alphanumeric(""), None);
+        assert_eq!(Key::from_alphanumeric("A"), None);
+    }
+
+    #[test]
+    fn test_alphanumeric_roundtrips_all_keys() {
+        for pc in 0..12 {
+            for k in [Key::Major(pc), Key::Minor(pc)] {
+                assert_eq!(Key::from_alphanumeric(&k.alphanumeric()), Some(k));
+            }
+        }
+    }
+
+    #[test]
+    fn test_open_key_matches_reference_wheel() {
+        for (pc, s) in OPEN_KEY_MAJOR {
+            assert_eq!(Key::Major(pc).open_key(), s);
+            assert_eq!(Key::from_open_key(s), Some(Key::Major(pc)));
+        }
+        for (pc, s) in OPEN_KEY_MINOR {
+            assert_eq!(Key::Minor(pc).open_key(), s);
+            assert_eq!(Key::from_open_key(s), Some(Key::Minor(pc)));
+        }
+        assert_eq!(Key::from_open_key("1D"), Some(Key::Major(0)));
+        assert_eq!(Key::from_open_key("13m"), None);
+        assert_eq!(Key::from_open_key("1x"), None);
+    }
 
     #[test]
     fn test_key_name_major() {

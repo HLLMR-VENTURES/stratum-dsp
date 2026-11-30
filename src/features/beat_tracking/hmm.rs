@@ -435,7 +435,7 @@ impl HmmBeatTracker {
         }
 
         // Sort by time (should already be sorted, but ensure it)
-        beats.sort_by(|a, b| a.time_seconds.partial_cmp(&b.time_seconds).unwrap());
+        beats.sort_by(|a, b| a.time_seconds.total_cmp(&b.time_seconds));
 
         Ok(beats)
     }

@@ -1,19 +1,29 @@
 [package]
 name = "stratum-dsp"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 authors = ["HLLMR"]
 description = "Professional-grade audio analysis engine for DJ applications: BPM detection, key detection, and beat tracking"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/HLLMR/stratum-dsp"
+repository = "https://github.com/HLLMR-VENTURES/stratum-dsp"
+documentation = "https://docs.rs/stratum-dsp"
 keywords = ["audio", "dsp", "bpm", "key-detection", "beat-tracking"]
 categories = ["multimedia::audio"]
 readme = "README.md"
+# Keep the published crate small: development notes, the validation harness and archived code
+# are useful in the repository but not to crate users.
+exclude = [
+    ".github/",
+    ".reference/",
+    "archive/",
+    "docs/",
+    "models/",
+    "scripts/",
+    "validation/",
+    "RELEASE_NOTES_*.md",
+]
 
 [dependencies]
-# Audio I/O
-symphonia = { version = "0.5", features = ["all"] }
-
 # Math & DSP
 rustfft = "6.2"
 
@@ -22,11 +32,14 @@ ort = { version = "2.0.0-rc.10", optional = true }
 
 # Utilities
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 log = "0.4"
-rayon = "1.8"
 
 [dev-dependencies]
+# Used only by the examples (file decoding, JSON output, batch parallelism). The library itself
+# takes decoded samples and does not depend on these (v1.1: moved out of [dependencies]).
+symphonia = { version = "0.5", features = ["all"] }
+serde_json = "1"
+rayon = "1.8"
 env_logger = "0.11"
 criterion = { version = "0.5", features = ["html_reports"] }
 hound = "3.5"  # WAV file reading for integration tests

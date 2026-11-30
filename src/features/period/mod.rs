@@ -39,6 +39,7 @@ pub mod autocorrelation;
 pub mod candidate_filter;
 pub mod comb_filter;
 pub mod peak_picking;
+pub mod refine;
 
 // New tempogram modules (Phase 1F)
 pub mod multi_resolution;

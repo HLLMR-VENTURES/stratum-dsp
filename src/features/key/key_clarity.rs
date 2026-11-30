@@ -71,14 +71,8 @@ pub fn compute_key_clarity(scores: &[(crate::analysis::result::Key, f32)]) -> f3
     let average_score = sum / score_values.len() as f32;
 
     // Find range (max - min)
-    let min_score = *score_values
-        .iter()
-        .min_by(|a, b| a.partial_cmp(b).unwrap())
-        .unwrap();
-    let max_score = *score_values
-        .iter()
-        .max_by(|a, b| a.partial_cmp(b).unwrap())
-        .unwrap();
+    let min_score = *score_values.iter().min_by(|a, b| a.total_cmp(b)).unwrap();
+    let max_score = *score_values.iter().max_by(|a, b| a.total_cmp(b)).unwrap();
     let range = max_score - min_score;
 
     // Compute clarity: (best - average) / range
