@@ -304,7 +304,7 @@ mod tests {
 
         // Third and fifth should be among the strongest components.
         let mut sorted = c_major.to_vec();
-        sorted.sort_by(|a, b| b.partial_cmp(a).unwrap());
+        sorted.sort_by(|a, b| b.total_cmp(a));
         let top4_threshold = sorted[3];
         assert!(third >= top4_threshold);
         assert!(fifth >= top4_threshold);

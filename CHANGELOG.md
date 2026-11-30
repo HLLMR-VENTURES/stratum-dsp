@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed phase-by-phase implementation history and tuning logs live in `docs/progress-reports/`.
 
+## [1.1.0] - Unreleased
+
+Correctness release. No breaking API changes; `Key::numerical()` and `Key::from_numerical()`
+are deprecated but still work. Every fix below has a regression test
+(`tests/regressions_v1_1.rs` plus unit tests next to the code).
+
+### Fixed
+- **Key detection mode bias and zero confidence.** Major and minor template scores were
+  normalized separately, which forced the best major and best minor key to tie at 1.0. Ties
+  resolved to the major key and `key_confidence` collapsed to ~0 (reported in #1). The
+  per-mode normalization is removed; templates were already L2-normalized.
+- **Nondeterministic key results.** A "top-3 weighted vote" through a `HashMap` could only
+  change the result on exact ties, where it depended on hash iteration order. Removed;
+  sorting is now stable and deterministic.
+- **BPM precision.** The autocorrelation tempogram truncated the beat period to a whole number
+  of novelty frames, worth several BPM near 128–175 (e.g. 128 → 127.0, 140 → 139.85, #1).
+  A new refinement stage (`features::period::refine`) searches ±3 % around the chosen tempo
+  using harmonic phase coherence over the whole track, and reports the nearest whole BPM
+  when it fits essentially as well. The tempo family (e.g. 87 vs 174) is never changed.
+- **Beat grid shifted by leading silence.** Beat times were relative to the silence-trimmed
+  audio, so every beat was early by the length of the trimmed intro. Times are now relative
+  to the start of the audio passed to `analyze_audio`.
+- **Beat grid ~35 ms early.** Onsets were stamped at the start of the analysis frame in which a
+  transient first appeared (`frame_size - hop_size` samples early). A new phase-alignment stage
+  (`features::beat_tracking::phase`) measures the offset against a fine energy envelope and
+  shifts the grid; residual error on click tracks is ~1.5 ms.
+- **Panics on NaN.** `partial_cmp().unwrap()` sorts replaced with `total_cmp` throughout, and
+  `analyze_audio` now returns `AnalysisError::InvalidInput` for NaN/infinite samples.
+- `metadata.algorithm_version` reported `"0.1.0-alpha"`; it now reports the crate version.
+
+### Added
+- `Key::alphanumeric()` / `Key::from_alphanumeric()`: the number-and-letter key wheel used by
+  most DJ software (C major = `8B`, A minor = `8A`; same number = relative major/minor).
+- `Key::open_key()` / `Key::from_open_key()` (Open Key: C major = `1d`, A minor = `1m`).
+
+### Deprecated
+- `Key::numerical()` / `Key::from_numerical()`: non-standard wheel numbering (major keys are
+  lettered `A` and C major is `1A`). Use `Key::alphanumeric()` / `Key::from_alphanumeric()`
+  or `Key::open_key()` / `Key::from_open_key()`.
+
+### Changed
+- **Dependencies:** `symphonia`, `rayon` and `serde_json` were never used by the library and
+  are now dev-dependencies (examples only). The library's runtime dependencies are `rustfft`,
+  `serde` and `log` (plus `ort` with the `ml` feature). This removes the Symphonia 0.5
+  constraint for downstream crates.
+- `metadata.duration_seconds` is now documented as the duration *after* silence trimming
+  (its existing behaviour); beat-grid docs state that times are relative to the input audio.
+- Crate metadata: repository URL points at `HLLMR-VENTURES/stratum-dsp`; development folders
+  (`docs/`, `validation/`, `archive/`, ...) are excluded from the published package.
+
 ## [1.0.0] - 2025-12-18
 
 ### Production Ready

@@ -132,39 +132,18 @@ pub fn detect_key_weighted(
         scores.push((Key::Minor(key_idx), score));
     }
 
-    // Step 1.5: Normalize major and minor scores separately to address scale differences.
-    // This helps when major and minor template scores have different ranges, which can
-    // bias mode selection. We normalize by the max score in each mode category.
-    let max_major = scores
-        .iter()
-        .filter_map(|(k, s)| {
-            if matches!(k, Key::Major(_)) {
-                Some(*s)
-            } else {
-                None
-            }
-        })
-        .fold(0.0f32, f32::max);
-    let max_minor = scores
-        .iter()
-        .filter_map(|(k, s)| {
-            if matches!(k, Key::Minor(_)) {
-                Some(*s)
-            } else {
-                None
-            }
-        })
-        .fold(0.0f32, f32::max);
-
-    // Normalize scores if max values are non-zero
-    if max_major > 1e-9 && max_minor > 1e-9 {
-        for (k, s) in scores.iter_mut() {
-            match k {
-                Key::Major(_) => *s /= max_major,
-                Key::Minor(_) => *s /= max_minor,
-            }
+    // Non-finite scores (NaN/inf from corrupt input) are treated as "no evidence".
+    for (_, s) in scores.iter_mut() {
+        if !s.is_finite() {
+            *s = 0.0;
         }
     }
+
+    // NOTE (v1.1): v1.0 normalized major and minor scores *separately* by their per-mode
+    // maximum. That forced the best major and best minor key to tie at exactly 1.0, which
+    // discarded the evidence that decides the mode (ties then resolved to major) and
+    // collapsed confidence to 0. Templates are already L2-normalized, so raw scores are
+    // directly comparable across modes and no per-mode rescaling is applied.
 
     // Step 1.75: Circle-of-fifths distance weighting (optional refinement)
     // Keys close on the circle of fifths (e.g., C-G, C-F) are harmonically related
@@ -242,49 +221,16 @@ pub fn detect_key_weighted(
 
     scores = refined_scores;
 
-    // Step 2: Sort by score (highest first)
-    scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    // Step 2: Sort by score (highest first). Deterministic and NaN-safe: scores are finite
+    // here, and ties keep the fixed enumeration order (majors C..B, then minors C..B).
+    //
+    // NOTE (v1.1): v1.0 followed this with "top-3 weighted voting" through a HashMap. Since each
+    // key appears once in the top 3, the vote could only ever differ from the best key on exact
+    // ties, where HashMap iteration order made the result nondeterministic. It is removed.
+    sort_scores_desc(&mut scores);
 
-    // Step 3: Select best key using weighted top-N voting (if top keys are close)
-    // This helps when the best key is only slightly better than alternatives
-    let (best_key, best_score) = scores[0];
-    let second_score = if scores.len() > 1 { scores[1].1 } else { 0.0 };
-    let third_score = if scores.len() > 2 { scores[2].1 } else { 0.0 };
-
-    // If top 3 keys are within 5% of each other, use weighted voting
-    let score_threshold = best_score * 0.95;
-    let use_weighted_voting =
-        second_score >= score_threshold && third_score >= score_threshold * 0.90;
-
-    let final_key = if use_weighted_voting {
-        // Weighted voting: count occurrences of each key in top 3, weighted by score
-        let mut key_votes: std::collections::HashMap<Key, f32> = std::collections::HashMap::new();
-        for (key, score) in scores.iter().take(3) {
-            let vote_weight = *score / best_score; // Normalize by best score
-            *key_votes.entry(*key).or_insert(0.0) += vote_weight;
-        }
-
-        // Select key with highest vote count
-        key_votes
-            .iter()
-            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
-            .map(|(k, _)| *k)
-            .unwrap_or(best_key)
-    } else {
-        best_key
-    };
-
-    // Compute confidence for final key
-    let final_score = scores
-        .iter()
-        .find(|(k, _)| *k == final_key)
-        .map(|(_, s)| *s)
-        .unwrap_or(best_score);
-    let best_other = scores
-        .iter()
-        .find(|(k, _)| *k != final_key)
-        .map(|(_, s)| *s)
-        .unwrap_or(0.0);
+    let (final_key, final_score) = scores[0];
+    let best_other = scores.get(1).map(|(_, s)| *s).unwrap_or(0.0);
 
     let confidence = if final_score > 0.0 {
         ((final_score - best_other) / final_score).clamp(0.0, 1.0)
@@ -297,11 +243,10 @@ pub fn detect_key_weighted(
     let top_keys: Vec<(Key, f32)> = scores.iter().take(top_n).cloned().collect();
 
     log::debug!(
-        "Detected key: {:?}, score: {:.4}, confidence: {:.4} (weighted voting: {})",
+        "Detected key: {:?}, score: {:.4}, confidence: {:.4}",
         final_key,
         final_score,
-        confidence,
-        use_weighted_voting
+        confidence
     );
 
     Ok(KeyDetectionResult {
@@ -674,7 +619,7 @@ pub fn detect_key_multi_scale(
         }
 
         // Sort and build result
-        acc_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        acc_scores.sort_by(|a, b| b.1.total_cmp(&a.1));
         let (best_key, best_score) = acc_scores[0];
         let second_score = if acc_scores.len() > 1 {
             acc_scores[1].1
@@ -981,6 +926,12 @@ fn dot_product(a: &[f32], b: &[f32]) -> f32 {
 }
 
 /// Sum dot products across frames, optionally applying per-frame weights.
+/// Sort key scores highest-first. NaN-safe (`total_cmp`) and stable, so equal scores keep
+/// their original order and results are deterministic across runs.
+pub(crate) fn sort_scores_desc(scores: &mut [(Key, f32)]) {
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+}
+
 fn weighted_sum_dot(chroma_vectors: &[Vec<f32>], weights: Option<&[f32]>, template: &[f32]) -> f32 {
     let mut acc = 0.0f32;
     match weights {
@@ -1045,6 +996,47 @@ mod tests {
         assert!(!detection.top_keys.is_empty());
         assert!(detection.top_keys.len() <= 3);
         assert_eq!(detection.top_keys[0].0, Key::Major(0));
+    }
+
+    /// Regression (v1.1): major and minor scores used to be normalized separately, which forced
+    /// the best major and best minor key to tie at exactly 1.0. The stable sort then always
+    /// preferred the major key, and confidence collapsed to 0.
+    #[test]
+    fn test_detect_key_minor_profile_detected_as_minor() {
+        let templates = KeyTemplates::new();
+        for tonic in 0..12u32 {
+            let chroma = templates.get_minor_template(tonic).to_vec();
+            let chroma_vectors = vec![chroma; 10];
+            let detection = detect_key(&chroma_vectors, &templates).unwrap();
+            assert_eq!(detection.key, Key::Minor(tonic), "tonic {}", tonic);
+            assert!(
+                detection.confidence > 0.0,
+                "confidence should be > 0 for an exact minor profile (tonic {})",
+                tonic
+            );
+        }
+    }
+
+    #[test]
+    fn test_detect_key_major_profile_has_nonzero_confidence() {
+        let templates = KeyTemplates::new();
+        for tonic in 0..12u32 {
+            let chroma = templates.get_major_template(tonic).to_vec();
+            let chroma_vectors = vec![chroma; 10];
+            let detection = detect_key(&chroma_vectors, &templates).unwrap();
+            assert_eq!(detection.key, Key::Major(tonic), "tonic {}", tonic);
+            assert!(detection.confidence > 0.0, "tonic {}", tonic);
+        }
+    }
+
+    #[test]
+    fn test_detect_key_does_not_panic_on_nan() {
+        let templates = KeyTemplates::new();
+        let mut chroma = vec![0.1f32; 12];
+        chroma[3] = f32::NAN;
+        let chroma_vectors = vec![chroma; 4];
+        // Must not panic; any Ok/Err result is acceptable.
+        let _ = detect_key(&chroma_vectors, &templates);
     }
 
     #[test]

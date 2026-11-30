@@ -42,6 +42,7 @@
 
 pub mod bayesian;
 pub mod hmm;
+pub mod phase;
 pub mod tempo_variation;
 pub mod time_signature;
 
@@ -133,7 +134,7 @@ pub fn generate_beat_grid(
 
     // Ensure onsets are sorted
     let mut sorted_onsets = onsets.to_vec();
-    sorted_onsets.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    sorted_onsets.sort_by(|a, b| a.total_cmp(b));
 
     // Step 1: Run HMM Viterbi beat tracking (initial beat sequence)
     let tracker = hmm::HmmBeatTracker::new(bpm_estimate, sorted_onsets.clone(), sample_rate);
@@ -209,7 +210,7 @@ pub fn generate_beat_grid(
 
         // If we got refined beats, use them; otherwise keep original
         if !refined_beats.is_empty() {
-            refined_beats.sort_by(|a, b| a.time_seconds.partial_cmp(&b.time_seconds).unwrap());
+            refined_beats.sort_by(|a, b| a.time_seconds.total_cmp(&b.time_seconds));
             beat_positions = refined_beats;
             log::debug!(
                 "Refined beats using Bayesian tracker: {} beats",
@@ -305,7 +306,7 @@ fn generate_beat_grid_from_positions_with_time_sig(
     let mut beats: Vec<f32> = beat_positions.iter().map(|bp| bp.time_seconds).collect();
 
     // Sort by time (should already be sorted, but ensure it)
-    beats.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    beats.sort_by(|a, b| a.total_cmp(b));
 
     // Detect downbeats (beat 1 of each bar) using detected time signature
     let downbeats = detect_downbeats_with_time_sig(&beats, bpm_estimate, time_sig)?;

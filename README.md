@@ -61,7 +61,7 @@ let result = analyze_audio(&samples, sample_rate, AnalysisConfig::default())?;
 let conf = compute_confidence(&result);
 
 println!("BPM: {:.2} (confidence: {:.2})", result.bpm, conf.bpm_confidence);
-println!("Key: {} ({})", result.key.name(), result.key.numerical()); // e.g., "C major (1A)", "Am (1B)"
+println!("Key: {} ({})", result.key.name(), result.key.alphanumeric()); // e.g., "C (8B)", "Am (8A)"
 println!("Beat grid stability: {:.2}", result.grid_stability);
 # Ok::<(), stratum_dsp::AnalysisError>(())
 ```
