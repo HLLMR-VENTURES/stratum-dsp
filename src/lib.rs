@@ -136,76 +136,14 @@ pub fn analyze_audio(
         );
     }
 
-    // Phase 1C: Beat Tracking
-    let (beat_grid, grid_stability) = if bpm > 0.0 && onsets_for_beat_tracking.len() >= 2 {
-        // Convert onsets from sample indices to seconds
-        let onsets_seconds: Vec<f32> = onsets_for_beat_tracking
-            .iter()
-            .map(|&sample_idx| sample_idx as f32 / sample_rate as f32)
-            .collect();
-
-        // Generate beat grid using HMM Viterbi algorithm
-        use features::beat_tracking::generate_beat_grid;
-        match generate_beat_grid(bpm, bpm_confidence, &onsets_seconds, sample_rate) {
-            Ok((grid, stability)) => {
-                log::debug!(
-                    "Beat grid generated: {} beats, {} downbeats, stability={:.3}",
-                    grid.beats.len(),
-                    grid.downbeats.len(),
-                    stability
-                );
-                (grid, stability)
-            }
-            Err(e) => {
-                log::warn!("Beat tracking failed: {}, using empty grid", e);
-                (
-                    BeatGrid {
-                        downbeats: vec![],
-                        beats: vec![],
-                        bars: vec![],
-                    },
-                    0.0,
-                )
-            }
-        }
-    } else {
-        log::debug!(
-            "Skipping beat tracking: BPM={:.2}, onsets={}",
-            bpm,
-            energy_onsets.len()
-        );
-        (
-            BeatGrid {
-                downbeats: vec![],
-                beats: vec![],
-                bars: vec![],
-            },
-            0.0,
-        )
-    };
-
-    // v1.1: align the grid's phase to the audio's transients. Onset frames are stamped at the
-    // start of the analysis window that first contains a transient, which made v1.0 grids
-    // ~35 ms early. Measure the constant offset against a fine energy envelope and shift.
-    let beat_grid = if beat_grid.beats.len() >= 8 {
-        use features::beat_tracking::phase::estimate_grid_phase_offset;
-        match estimate_grid_phase_offset(&trimmed_samples, sample_rate, &beat_grid.beats, 0.08) {
-            Some(off) if off.abs() > 1e-4 => {
-                log::debug!("Beat grid phase correction: {:+.1} ms", off * 1000.0);
-                let shift = |v: Vec<f32>| -> Vec<f32> {
-                    v.into_iter().map(|t| (t + off).max(0.0)).collect()
-                };
-                BeatGrid {
-                    downbeats: shift(beat_grid.downbeats),
-                    beats: shift(beat_grid.beats),
-                    bars: shift(beat_grid.bars),
-                }
-            }
-            _ => beat_grid,
-        }
-    } else {
-        beat_grid
-    };
+    let (beat_grid, grid_stability) = pipeline::beats::track_beats(
+        &trimmed_samples,
+        sample_rate,
+        bpm,
+        bpm_confidence,
+        &onsets_for_beat_tracking,
+        energy_onsets.len(),
+    );
 
     // Phase 1D: Key Detection
     let (key, key_confidence, key_clarity) = if trimmed_samples.len() >= config.frame_size {

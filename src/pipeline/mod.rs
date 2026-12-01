@@ -2,6 +2,7 @@
 //! of these functions. Times inside the pipeline are relative to the silence-trimmed audio
 //! until the public entry point shifts them back (see `Prepared::trim_offset_seconds`).
 
+pub(crate) mod beats;
 pub(crate) mod onsets;
 pub(crate) mod preprocess;
 pub(crate) mod spectrogram;
@@ -10,7 +11,6 @@ pub(crate) mod tempo;
 use crate::analysis::result::BeatGrid;
 
 /// Add `offset_seconds` to every time in `grid`, clamping at 0.
-#[allow(dead_code)] // used by later pipeline stages
 pub(crate) fn shift_grid(grid: BeatGrid, offset_seconds: f32) -> BeatGrid {
     let shift = |v: Vec<f32>| -> Vec<f32> {
         v.into_iter()
