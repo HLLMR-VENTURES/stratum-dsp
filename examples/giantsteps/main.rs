@@ -291,8 +291,13 @@ fn mtg_key_entries(dir: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(entries)
 }
 
-/// Per-track key outcome: relation to the reference, and whether reference and estimate are minor.
-type KeyOutcome = (KeyRelation, bool, bool);
+/// Per-track key outcome: relation to the reference, whether reference and estimate are minor,
+/// and `key_confidence`.
+type KeyOutcome = (KeyRelation, bool, bool, f64);
+
+/// `key_confidence` bins for the reliability table: [lower, upper).
+const CONFIDENCE_BINS: [(f64, f64); 5] =
+    [(0.0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.01)];
 
 fn run_key(
     dir: &Path,
@@ -325,7 +330,8 @@ fn run_key(
                         "relation": relation_name(rel),
                     });
                     let minor = |k: Key| matches!(k, Key::Minor(_));
-                    (row, Some((rel, minor(reference), minor(k.key))), t.timing)
+                    let outcome = (rel, minor(reference), minor(k.key), k.key_confidence as f64);
+                    (row, Some(outcome), t.timing)
                 }
                 Err(e) => (
                     json!({"id": id, "reference": label, "error": e}),
@@ -353,8 +359,18 @@ fn run_key(
     // Per reference mode (0 = major, 1 = minor): tracks, MIREX sum, exact matches.
     let mut by_mode = [(0usize, 0.0f64, 0usize); 2];
     let mut estimated_minor = 0;
+    // Per confidence bin: tracks, sum of confidence, exact matches.
+    let mut bins = [(0usize, 0.0f64, 0usize); CONFIDENCE_BINS.len()];
     for (_, outcome, _) in &rows {
-        if let Some((rel, ref_minor, est_minor)) = outcome {
+        if let Some((rel, ref_minor, est_minor, conf)) = outcome {
+            if let Some(b) = CONFIDENCE_BINS
+                .iter()
+                .position(|&(lo, hi)| *conf >= lo && *conf < hi)
+            {
+                bins[b].0 += 1;
+                bins[b].1 += conf;
+                bins[b].2 += (*rel == KeyRelation::Same) as usize;
+            }
             *counts.get_mut(relation_name(*rel)).unwrap() += 1;
             mirex += rel.mirex_score();
             desc += rel.score_allow_descending_fifths();
@@ -388,6 +404,17 @@ fn run_key(
             "reference_major": mode_summary(by_mode[0]),
             "reference_minor": mode_summary(by_mode[1]),
             "estimated_minor_percent": pct(estimated_minor, n - errors),
+            "confidence_reliability": CONFIDENCE_BINS
+                .iter()
+                .zip(bins.iter())
+                .map(|(&(lo, hi), &(tracks, sum, exact))| json!({
+                    "from": lo,
+                    "to": hi.min(1.0),
+                    "tracks": tracks,
+                    "mean_confidence": round3(sum / tracks.max(1) as f64),
+                    "exact_percent": pct(exact, tracks),
+                }))
+                .collect::<Vec<_>>(),
         },
         "tracks": rows.into_iter().map(|r| r.0).collect::<Vec<_>>(),
     }))
@@ -609,6 +636,25 @@ fn render_key(s: &mut String, key: &Value, title: &str) {
         "\nEstimates in a minor key: {:.1} %.\n",
         key["estimated_minor_percent"].as_f64().unwrap_or(0.0)
     );
+    if let Some(bins) = key["confidence_reliability"].as_array() {
+        let _ = writeln!(
+            s,
+            "`key_confidence` reliability: how often the key is exactly right, per confidence range.\n\n\
+             | `key_confidence` | Tracks | Mean confidence | Exact key |\n|---|---|---|---|"
+        );
+        for b in bins {
+            let _ = writeln!(
+                s,
+                "| {:.1}–{:.1} | {} | {:.2} | {:.1} % |",
+                b["from"].as_f64().unwrap_or(0.0),
+                b["to"].as_f64().unwrap_or(0.0),
+                b["tracks"],
+                b["mean_confidence"].as_f64().unwrap_or(0.0),
+                b["exact_percent"].as_f64().unwrap_or(0.0)
+            );
+        }
+        s.push('\n');
+    }
 }
 
 fn render_markdown(results: &Value) -> String {
