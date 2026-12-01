@@ -272,6 +272,9 @@ pub struct BeatGrid {
 }
 
 /// Result of [`crate::analyze_bpm`]: tempo and beat grid without key detection.
+///
+/// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
+/// still deserializes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TempoResult {
@@ -287,6 +290,9 @@ pub struct TempoResult {
 
 /// Result of [`crate::analyze_key`]: key detection without tempo or beat tracking
 /// (unless beat-synchronous chroma is enabled, which needs a beat grid).
+///
+/// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
+/// still deserializes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct KeyResult {

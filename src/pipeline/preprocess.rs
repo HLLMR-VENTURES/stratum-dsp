@@ -69,7 +69,7 @@ pub(crate) fn preprocess(
         ));
     }
 
-    // All time positions below are computed on the trimmed audio. Leading silence removed by
+    // All later stages compute times on the trimmed audio. Leading silence removed by
     // `detect_and_trim` (a silence region starting at sample 0) must be added back to every
     // reported time so results line up with the caller's audio (v1.1 fix).
     let trim_offset_seconds = silence_regions

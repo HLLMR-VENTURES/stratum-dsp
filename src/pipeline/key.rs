@@ -16,7 +16,7 @@ pub(crate) fn detect_key(
     let (key, key_confidence, key_clarity) = if trimmed_samples.len() >= config.frame_size {
         // Extract chroma vectors with configurable options
         //
-        // IMPORTANT: We already computed the STFT magnitudes for tempogram BPM. Reuse them here
+        // IMPORTANT: The shared STFT comes from `pipeline::spectrogram`; reuse it here
         // to avoid a second STFT pass (and to enable spectrogram-domain conditioning for key).
         use crate::features::chroma::extractor::compute_stft;
         use crate::features::chroma::extractor::{

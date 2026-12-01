@@ -106,12 +106,12 @@ pub fn analyze_audio(
     } = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
 
     // Phase 1A: Onset Detection
-    // Note: For now, we only have energy flux working directly on samples
-    // Spectral methods (spectral_flux, hfc, hpss) require STFT which will be added in Phase 1B
+    // Energy-flux onsets. STFT-based onset detectors (spectral flux, HFC, HPSS) run inside
+    // `pipeline::tempo` for onset consensus.
     let energy_onsets = pipeline::onsets::detect_onsets(&trimmed_samples, &config)?;
 
     // Phase 1F: Tempogram-based BPM Detection (replaces Phase 1B period estimation)
-    // Compute STFT once (used by tempogram BPM and STFT-based onset detectors)
+    // Compute STFT once (used by tempogram BPM, STFT-based onset detectors and key detection)
     let magnitude_spec_frames =
         pipeline::spectrogram::magnitude_spectrogram(&trimmed_samples, &config)?;
 
@@ -220,7 +220,8 @@ pub fn analyze_audio(
 ///
 /// # Errors
 ///
-/// Same as [`analyze_audio`].
+/// Returns an error for invalid input, as [`analyze_audio`] does. It can succeed where
+/// [`analyze_audio`] fails in key detection, which this function skips.
 pub fn analyze_bpm(
     samples: &[f32],
     sample_rate: u32,
@@ -259,7 +260,8 @@ pub fn analyze_bpm(
 ///
 /// # Errors
 ///
-/// Same as [`analyze_audio`].
+/// Returns an error for invalid input, as [`analyze_audio`] does. It can succeed where
+/// [`analyze_audio`] fails in a stage this function skips.
 pub fn analyze_key(
     samples: &[f32],
     sample_rate: u32,

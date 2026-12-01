@@ -31,7 +31,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-stratum-dsp = "1.0"
+stratum-dsp = "1.2"
 ```
 
 ### From Git (Development)
