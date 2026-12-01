@@ -52,7 +52,9 @@ pub mod ml;
 
 // Re-export main types
 pub use analysis::confidence::{compute_confidence, AnalysisConfidence};
-pub use analysis::result::{AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyType, TempoResult};
+pub use analysis::result::{
+    AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyResult, KeyType, TempoResult,
+};
 pub use config::AnalysisConfig;
 pub use error::AnalysisError;
 
@@ -247,5 +249,54 @@ pub fn analyze_bpm(
         bpm_confidence: tempo.bpm_confidence,
         beat_grid: pipeline::shift_grid(beat_grid, prepared.trim_offset_seconds),
         grid_stability,
+    })
+}
+
+/// Key only. Skips tempo estimation and beat tracking unless
+/// `config.enable_key_beat_synchronous` is set (that mode aligns chroma to beats, so it needs
+/// them). Results are identical to the key fields of [`analyze_audio`] for the same input and
+/// config.
+///
+/// # Errors
+///
+/// Same as [`analyze_audio`].
+pub fn analyze_key(
+    samples: &[f32],
+    sample_rate: u32,
+    config: AnalysisConfig,
+) -> Result<KeyResult, AnalysisError> {
+    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
+    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, &config)?;
+    let beat_grid = if config.enable_key_beat_synchronous {
+        let energy_onsets = pipeline::onsets::detect_onsets(&prepared.trimmed, &config)?;
+        let tempo = pipeline::tempo::estimate_tempo(
+            &prepared.trimmed,
+            sample_rate,
+            &energy_onsets,
+            &spec,
+            &config,
+        )?;
+        pipeline::beats::track_beats(
+            &prepared.trimmed,
+            sample_rate,
+            tempo.bpm,
+            tempo.bpm_confidence,
+            &tempo.onsets_for_beat_tracking,
+            energy_onsets.len(),
+        )
+        .0
+    } else {
+        BeatGrid {
+            downbeats: vec![],
+            beats: vec![],
+            bars: vec![],
+        }
+    };
+    let (key, key_confidence, key_clarity) =
+        pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, &beat_grid, &config)?;
+    Ok(KeyResult {
+        key,
+        key_confidence,
+        key_clarity,
     })
 }

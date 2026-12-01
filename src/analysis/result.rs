@@ -285,6 +285,19 @@ pub struct TempoResult {
     pub grid_stability: f32,
 }
 
+/// Result of [`crate::analyze_key`]: key detection without tempo or beat tracking
+/// (unless beat-synchronous chroma is enabled, which needs a beat grid).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct KeyResult {
+    /// Detected key.
+    pub key: Key,
+    /// Key confidence (0.0–1.0).
+    pub key_confidence: f32,
+    /// Key clarity / tonal strength (0.0–1.0).
+    pub key_clarity: f32,
+}
+
 /// Analysis flags
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AnalysisFlag {
