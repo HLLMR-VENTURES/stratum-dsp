@@ -593,7 +593,17 @@ pub(crate) fn detect_key(
                             );
                         }
 
-                        (key_result.key, key_result.confidence, clarity)
+                        let template = KeyTemplates::new_with_template_set(config.key_template_set);
+                        let key_template = match key_result.key {
+                            Key::Major(pc) => template.get_major_template(pc),
+                            Key::Minor(pc) => template.get_minor_template(pc),
+                        };
+                        let confidence = calibrated_key_confidence(
+                            chroma_slice,
+                            frame_weights.as_deref(),
+                            key_template,
+                        );
+                        (key_result.key, confidence, clarity)
                     }
                     Err(e) => {
                         log::warn!("Key detection failed: {}, using default", e);
@@ -615,4 +625,90 @@ pub(crate) fn detect_key(
     };
 
     Ok((key, key_confidence, key_clarity))
+}
+
+/// Logistic calibration of `key_confidence`: `1 / (1 + exp(-(A + B * r)))`, where `r` is the
+/// Pearson correlation between the track's summed chroma and the chosen key's template.
+/// Fitted on the GiantSteps MTG Key development set (1,159 tracks) with the 1.3.0 defaults, so
+/// the value estimates the probability that the key is exactly right. On GiantSteps Key it
+/// tracks the observed rate within a few points for most tracks (see `benchmarks/giantsteps/`).
+/// It is calibrated on electronic dance music only.
+const KEY_CONFIDENCE_A: f32 = -3.6629;
+const KEY_CONFIDENCE_B: f32 = 5.1939;
+
+/// Calibrated probability that the key whose template is `template` is right, from the
+/// (optionally weighted) sum of the chroma frames the decision used.
+fn calibrated_key_confidence(
+    chroma: &[Vec<f32>],
+    weights: Option<&[f32]>,
+    template: &[f32],
+) -> f32 {
+    let mut sum = [0.0f32; 12];
+    for (i, frame) in chroma.iter().enumerate() {
+        let w = weights.and_then(|w| w.get(i).copied()).unwrap_or(1.0);
+        for (acc, &x) in sum.iter_mut().zip(frame.iter()) {
+            *acc += w * x;
+        }
+    }
+    let r = pearson(&sum, template);
+    1.0 / (1.0 + (-(KEY_CONFIDENCE_A + KEY_CONFIDENCE_B * r)).exp())
+}
+
+/// Pearson correlation of two equal-length vectors; 0.0 if either is constant.
+fn pearson(a: &[f32], b: &[f32]) -> f32 {
+    let n = a.len().min(b.len()) as f32;
+    if n == 0.0 {
+        return 0.0;
+    }
+    let (ma, mb) = (a.iter().sum::<f32>() / n, b.iter().sum::<f32>() / n);
+    let (mut cov, mut va, mut vb) = (0.0f32, 0.0f32, 0.0f32);
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        cov += (x - ma) * (y - mb);
+        va += (x - ma) * (x - ma);
+        vb += (y - mb) * (y - mb);
+    }
+    if va <= 1e-20 || vb <= 1e-20 {
+        return 0.0;
+    }
+    cov / (va * vb).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::key::templates::{KeyTemplates, TemplateSet};
+
+    fn logistic(r: f32) -> f32 {
+        1.0 / (1.0 + (-(KEY_CONFIDENCE_A + KEY_CONFIDENCE_B * r)).exp())
+    }
+
+    #[test]
+    fn key_confidence_follows_the_correlation_with_the_chosen_template() {
+        let t = KeyTemplates::new_with_template_set(TemplateSet::FaraldoBraw);
+        let a_minor = t.get_minor_template(9).to_vec();
+        // Chroma shaped exactly like the template (shifted and scaled): r = 1.
+        let frames: Vec<Vec<f32>> = (0..4)
+            .map(|_| a_minor.iter().map(|x| 2.0 * x + 1.0).collect())
+            .collect();
+        let c = calibrated_key_confidence(&frames, None, &a_minor);
+        assert!((c - logistic(1.0)).abs() < 1e-5, "{c}");
+        // Flat chroma carries no key information: r = 0.
+        let flat = vec![vec![0.5f32; 12]; 4];
+        let c0 = calibrated_key_confidence(&flat, None, &a_minor);
+        assert!((c0 - logistic(0.0)).abs() < 1e-6);
+        assert!(c0 < 0.05 && c > 0.8);
+    }
+
+    #[test]
+    fn key_confidence_uses_the_frame_weights() {
+        let t = KeyTemplates::new_with_template_set(TemplateSet::FaraldoBraw);
+        let c_major = t.get_major_template(0).to_vec();
+        let noise = vec![
+            0.3f32, 0.9, 0.1, 0.8, 0.2, 0.7, 0.4, 0.1, 0.9, 0.2, 0.6, 0.5,
+        ];
+        let frames = vec![c_major.clone(), noise];
+        let only_key = calibrated_key_confidence(&frames, Some(&[1.0, 0.0]), &c_major);
+        let both = calibrated_key_confidence(&frames, None, &c_major);
+        assert!(only_key > both);
+    }
 }
