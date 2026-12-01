@@ -8,13 +8,14 @@ pub enum AnalysisError {
     /// Invalid input parameters
     InvalidInput(String),
 
-    /// Audio decoding error
+    /// Audio decoding error. The library does not decode audio and does not return this
+    /// variant; it is available to callers that wrap decoding and analysis together.
     DecodingError(String),
 
     /// Processing error during analysis
     ProcessingError(String),
 
-    /// Feature not yet implemented
+    /// Feature not implemented. Returned by the placeholder functions in the `ml` module.
     NotImplemented(String),
 
     /// Numerical error (overflow, underflow, etc.)

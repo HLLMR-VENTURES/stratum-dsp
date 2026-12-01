@@ -3,7 +3,22 @@
 use crate::features::key::templates::TemplateSet;
 use crate::preprocessing::normalization::NormalizationMethod;
 
-/// Analysis configuration parameters
+/// Analysis configuration.
+///
+/// [`AnalysisConfig::default()`] is the tuned configuration. Change only the fields you need:
+///
+/// ```
+/// use stratum_dsp::AnalysisConfig;
+///
+/// let config = AnalysisConfig {
+///     min_bpm: 70.0,
+///     max_bpm: 180.0,
+///     ..AnalysisConfig::default()
+/// };
+/// ```
+///
+/// Each field's documentation gives its default. Most fields are tuning knobs for the tempo
+/// and key stages, kept public for validation experiments; they may change in a major release.
 #[derive(Debug, Clone)]
 pub struct AnalysisConfig {
     // Preprocessing
@@ -67,7 +82,7 @@ pub struct AnalysisConfig {
     pub enable_tempogram_multi_resolution: bool,
 
     /// Multi-resolution fusion: number of hop=512 candidates to consider as anchors.
-    /// Default: 10.
+    /// Default: 25.
     pub tempogram_multi_res_top_k: usize,
 
     /// Multi-resolution fusion weight for hop=512 (global beat).
@@ -96,7 +111,7 @@ pub struct AnalysisConfig {
     /// tempogram on the percussive component. Intended to reduce low-tempo half/double-time traps
     /// caused by sustained harmonic energy.
     ///
-    /// Default: true (Phase 1F tuning path).
+    /// Default: false (opt-in; expensive, and it caused multi-second outliers in batch runs).
     pub enable_tempogram_percussive_fallback: bool,
 
     /// Enable multi-band novelty fusion inside the tempogram estimator.
@@ -195,15 +210,15 @@ pub struct AnalysisConfig {
     /// Default: 10.
     pub tempogram_candidates_top_n: usize,
 
-    /// Legacy guardrails: preferred BPM range (default: 75–150).
+    /// Legacy guardrails: preferred BPM range lower bound (default: 72.0; range 72–168).
     pub legacy_bpm_preferred_min: f32,
-    /// Legacy guardrails: preferred BPM range upper bound (default: 150).
+    /// Legacy guardrails: preferred BPM range upper bound (default: 168.0).
     pub legacy_bpm_preferred_max: f32,
 
-    /// Legacy guardrails: soft BPM range (default: 60–180).
+    /// Legacy guardrails: soft BPM range lower bound (default: 60.0; range 60–210).
     /// Values in [soft_min, preferred_min) or (preferred_max, soft_max] get a medium cap.
     pub legacy_bpm_soft_min: f32,
-    /// Legacy guardrails: soft BPM range upper bound (default: 180).
+    /// Legacy guardrails: soft BPM range upper bound (default: 210.0).
     pub legacy_bpm_soft_max: f32,
 
     /// Legacy guardrails: confidence caps by range.
@@ -212,20 +227,21 @@ pub struct AnalysisConfig {
     /// - extreme: outside [soft_min, soft_max]
     ///
     /// **Multiplier semantics**: these are applied as `confidence *= multiplier` to legacy
-    /// candidates/estimates (softly biasing the selection).
+    /// candidates/estimates (softly biasing the selection). This field is the preferred-range
+    /// multiplier (default: 1.30).
     pub legacy_bpm_conf_mul_preferred: f32,
-    /// Legacy guardrails: confidence multiplier for the soft band (default: 0.50).
+    /// Legacy guardrails: confidence multiplier for the soft band (default: 0.70).
     pub legacy_bpm_conf_mul_soft: f32,
-    /// Legacy guardrails: confidence multiplier for extremes (default: 0.10).
+    /// Legacy guardrails: confidence multiplier for extremes (default: 0.01).
     pub legacy_bpm_conf_mul_extreme: f32,
 
-    /// Minimum BPM to consider (default: 60.0)
+    /// Minimum BPM to consider (default: 40.0)
     pub min_bpm: f32,
 
-    /// Maximum BPM to consider (default: 180.0)
+    /// Maximum BPM to consider (default: 240.0)
     pub max_bpm: f32,
 
-    /// BPM resolution for comb filterbank (default: 1.0)
+    /// BPM resolution for the legacy comb filterbank (default: 1.0)
     pub bpm_resolution: f32,
 
     // STFT parameters
@@ -237,6 +253,8 @@ pub struct AnalysisConfig {
 
     // Key detection
     /// Center frequency for chroma extraction (default: 440.0 Hz, A4)
+    ///
+    /// Currently has no effect: the pipeline does not read this field.
     pub center_frequency: f32,
 
     /// Enable soft chroma mapping (default: true)
@@ -272,7 +290,7 @@ pub struct AnalysisConfig {
 
     /// Minimum per-frame "tonalness" required to include the frame in key aggregation.
     /// Tonalness is computed from chroma entropy and mapped to [0, 1].
-    /// Default: 0.10.
+    /// Default: 0.0 (no hard gate; frames are weighted by tonalness instead).
     pub key_min_tonalness: f32,
 
     /// Exponent applied to tonalness when building frame weights (>= 0).
@@ -328,7 +346,7 @@ pub struct AnalysisConfig {
     /// Rationale: key detection benefits from higher frequency resolution than BPM/onset work.
     /// A larger FFT size improves pitch precision at low frequencies where semitone spacing is small.
     ///
-    /// Default: false (keep single shared STFT by default).
+    /// Default: true (key detection uses its own 8192-point STFT).
     pub enable_key_stft_override: bool,
 
     /// FFT frame size used for key-only STFT when `enable_key_stft_override` is true.
@@ -407,16 +425,22 @@ pub struct AnalysisConfig {
     /// handle brief modulations, breakdowns, or ambiguous sections.
     ///
     /// Default: false (use global key detection).
+    ///
+    /// Currently has no effect: the pipeline does not read this field.
     pub enable_key_median: bool,
 
     /// Segment length (in frames) for median key detection.
     ///
     /// Default: 480 (~4 seconds at typical frame rates).
+    ///
+    /// Currently has no effect: the pipeline does not read this field.
     pub key_median_segment_length_frames: usize,
 
     /// Segment hop size (in frames) for median key detection.
     ///
     /// Default: 120 (~1 second).
+    ///
+    /// Currently has no effect: the pipeline does not read this field.
     pub key_median_segment_hop_frames: usize,
 
     /// Minimum number of segments required for median key detection.
@@ -424,6 +448,8 @@ pub struct AnalysisConfig {
     /// If fewer segments are available, falls back to global detection.
     ///
     /// Default: 3.
+    ///
+    /// Currently has no effect: the pipeline does not read this field.
     pub key_median_min_segments: usize,
 
     /// Segment lengths (in frames) for multi-scale key detection.
@@ -448,11 +474,11 @@ pub struct AnalysisConfig {
     /// This estimates a global detuning offset (in semitones, relative to A4=440Hz) from the
     /// key spectrogram, then shifts semitone mapping by that offset during chroma extraction.
     ///
-    /// Default: true.
+    /// Default: false (tuning estimation was unstable on real-world mixes).
     pub enable_key_tuning_compensation: bool,
 
     /// Maximum absolute tuning correction to apply (semitones).
-    /// Default: 0.25.
+    /// Default: 0.08.
     pub key_tuning_max_abs_semitones: f32,
 
     /// Frame subsampling step used for tuning estimation (>= 1).
@@ -468,7 +494,7 @@ pub struct AnalysisConfig {
     /// DJ tracks often have long beat-only intros/outros; trimming edges reduces percussive bias
     /// without affecting tempo (tempo uses its own pipeline).
     ///
-    /// Default: true.
+    /// Default: false (hard trimming removed useful harmonic content on some tracks).
     pub enable_key_edge_trim: bool,
 
     /// Fraction (0..0.49) to trim from the start and end (symmetric) when `enable_key_edge_trim` is true.
@@ -500,17 +526,17 @@ pub struct AnalysisConfig {
     /// Uses the 3rd degree (minor third vs major third) from the aggregated chroma to potentially
     /// flip parallel mode, gated by a score-ratio threshold.
     ///
-    /// Default: true.
+    /// Default: false.
     pub enable_key_mode_heuristic: bool,
 
     /// Required ratio margin for the 3rd-degree test (>=0). If `p(min3) > p(maj3) * (1+margin)`
     /// we prefer minor (and vice versa for major).
-    /// Default: 0.05.
+    /// Default: 0.00.
     pub key_mode_third_ratio_margin: f32,
 
     /// Only flip parallel mode if the alternate mode's template score is at least this ratio of
     /// the best mode's score (0..1).
-    /// Default: 0.92.
+    /// Default: 0.60.
     pub key_mode_flip_min_score_ratio: f32,
 
     /// Enable HPCP-style pitch-class profile extraction for key detection.
@@ -518,7 +544,7 @@ pub struct AnalysisConfig {
     /// This uses spectral peak picking + harmonic summation to form a more robust tonal profile
     /// than raw STFT-bin chroma on real-world mixes.
     ///
-    /// Default: false (experimental).
+    /// Default: true.
     pub enable_key_hpcp: bool,
 
     /// Number of spectral peaks per frame used for HPCP extraction.
@@ -556,7 +582,7 @@ pub struct AnalysisConfig {
     /// Relative major/minor share pitch classes; bass/tonic emphasis can disambiguate mode in
     /// dance music where the bassline strongly implies the tonic.
     ///
-    /// Default: true.
+    /// Default: false (experimental).
     pub enable_key_hpcp_bass_blend: bool,
 
     /// Bass-band lower cutoff (Hz) for bass HPCP.
@@ -576,17 +602,18 @@ pub struct AnalysisConfig {
     /// Many dance tracks in minor heavily use harmonic minor gestures (raised 7th). This bonus
     /// nudges minor candidates whose pitch-class distribution supports a leading-tone.
     ///
-    /// Default: true.
+    /// Default: false (experimental).
     pub enable_key_minor_harmonic_bonus: bool,
 
     /// Weight for the minor harmonic bonus. Internally scaled by the sum of frame weights so it
     /// is comparable to the template-score scale.
     ///
-    /// Default: 0.8.
+    /// Default: 0.2.
     pub key_minor_leading_tone_bonus_weight: f32,
 
     // ML refinement
-    /// Enable ML refinement (requires ml feature)
+    /// Enable ML refinement (requires the `ml` feature). Currently has no effect: ML refinement
+    /// is not implemented and the pipeline never reads this field.
     #[cfg(feature = "ml")]
     pub enable_ml_refinement: bool,
 }

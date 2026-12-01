@@ -1,5 +1,12 @@
 # Stratum DSP v1.0.0 - Production Release
 
+> **Historical document.** The release notes for v1.0.0 as published, kept unchanged below.
+> Since then: the repository moved to <https://github.com/HLLMR-VENTURES/stratum-dsp>;
+> `Key::numerical()` (used in the example) is deprecated in favour of `Key::alphanumeric()`;
+> the accuracy figures come from a private library and were measured on v1.0.0; and the
+> "~200ms per 3-minute track" figure was in fact measured on a 30-second synthetic signal. See the
+> [README](README.md) and [CHANGELOG](CHANGELOG.md) for the current state.
+
 **Release Date**: December 18, 2025
 
 ## 🎉 Production Ready

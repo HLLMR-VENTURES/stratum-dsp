@@ -1,23 +1,17 @@
-//! ML refinement pipeline (Phase 2)
+//! ML refinement (placeholder, requires the `ml` feature).
 //!
-//! Feature-gated behind `--features ml`.
-//!
-//! Phase 1 intentionally ships without ML refinement; the current analysis pipeline is purely
-//! signal-processing based. This module reserves the integration point for Phase 2.
+//! Not implemented: [`refine_with_ml`] always returns
+//! [`AnalysisError::NotImplemented`](crate::AnalysisError::NotImplemented). The analysis
+//! pipeline is signal processing only.
 
 use crate::analysis::result::AnalysisResult;
 
-/// Refine analysis result with ML model
+/// Refine an analysis result with an ML model.
 ///
-/// # Arguments
+/// # Errors
 ///
-/// * `initial_result` - Initial analysis result
-/// * `features` - Feature vector
-/// * `model` - ONNX model
-///
-/// # Returns
-///
-/// Refined analysis result
+/// Not implemented: always returns
+/// [`AnalysisError::NotImplemented`](crate::AnalysisError::NotImplemented).
 pub fn refine_with_ml(
     _initial_result: &AnalysisResult,
     _features: &[f32],

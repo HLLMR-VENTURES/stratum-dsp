@@ -2,7 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Musical key
+/// Musical key: a tonic pitch class and a mode.
+///
+/// Format it with [`Key::name`] (`"Am"`), [`Key::alphanumeric`] (`"8A"`) or
+/// [`Key::open_key`] (`"1m"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Key {
     /// Major key (0 = C, 1 = C#, ..., 11 = B)
@@ -42,12 +45,11 @@ impl Key {
     /// a standard wheel notation (major keys are lettered `A` here); prefer [`Key::alphanumeric`]
     /// or [`Key::open_key`].
     ///
-    /// Uses the circle of fifths mapping popularized in DJ software:
+    /// Numbering:
     /// - Major keys: 1A-12A (1A = C, 2A = G, 3A = D, ..., 12A = F)
     /// - Minor keys: 1B-12B (1B = Am, 2B = Em, 3B = Bm, ..., 12B = Dm)
     ///
     /// The numbering follows the circle of fifths (up a fifth each step).
-    /// Keys are displayed in standard musical notation by default (e.g., "C", "Am", "F#").
     ///
     /// # Example
     ///
@@ -92,7 +94,8 @@ impl Key {
         }
     }
 
-    /// Get key from DJ standard numerical notation
+    /// Parse the legacy numerical notation produced by [`Key::numerical`]. **Deprecated:**
+    /// prefer [`Key::from_alphanumeric`] or [`Key::from_open_key`].
     ///
     /// Converts numerical notation (e.g., "1A", "2B", "12A") back to a Key.
     ///
@@ -235,6 +238,14 @@ impl Key {
     }
 
     /// Parse Open Key notation (`"1d"`, `"1m"`, case-insensitive, surrounding whitespace ignored).
+    ///
+    /// ```
+    /// use stratum_dsp::analysis::result::Key;
+    ///
+    /// assert_eq!(Key::from_open_key("1d"), Some(Key::Major(0)));
+    /// assert_eq!(Key::from_open_key("1m"), Some(Key::Minor(9)));
+    /// assert_eq!(Key::from_open_key("13m"), None);
+    /// ```
     pub fn from_open_key(notation: &str) -> Option<Self> {
         let (num, letter) = split_wheel_notation(notation)?;
         let pos = num - 1;
@@ -258,7 +269,8 @@ fn split_wheel_notation(notation: &str) -> Option<(u32, char)> {
     }
 }
 
-/// Beat grid structure
+/// Beat grid: beat, downbeat and bar times. All three lists are empty when no tempo could be
+/// estimated.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BeatGrid {
     /// Downbeat times (beat 1) in seconds from the start of the input audio
@@ -296,7 +308,8 @@ pub struct TempoResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct KeyResult {
-    /// Detected key.
+    /// Detected key. `Key::Major(0)` (C major) with `key_confidence` 0.0 when key detection
+    /// could not run (for example, input shorter than one STFT frame).
     pub key: Key,
     /// Key confidence (0.0–1.0).
     pub key_confidence: f32,
@@ -304,16 +317,22 @@ pub struct KeyResult {
     pub key_clarity: f32,
 }
 
-/// Analysis flags
+/// Analysis flags.
+///
+/// [`AnalysisMetadata::flags`] only ever contains [`AnalysisFlag::WeakTonality`]. The other
+/// flags are added by [`compute_confidence`](crate::compute_confidence) from its scores.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AnalysisFlag {
-    /// Multiple BPM peaks equally strong
+    /// Low BPM confidence. Set by `compute_confidence` when BPM confidence is below 0.3; the
+    /// name reflects the usual cause (several competing tempo candidates).
     MultimodalBpm,
-    /// Low key clarity (atonal/ambiguous)
+    /// Weak tonality: key clarity below 0.2 (in metadata), or key confidence below 0.2 (from
+    /// `compute_confidence`). The key is probably unreliable.
     WeakTonality,
-    /// Track has tempo drift
+    /// Unstable beat grid. Set by `compute_confidence` when grid stability is below 0.3;
+    /// tempo drift is a common cause.
     TempoVariation,
-    /// Multiple onset interpretations
+    /// Multiple onset interpretations. Not currently set anywhere.
     OnsetDetectionAmbiguous,
 }
 
@@ -332,16 +351,17 @@ pub struct TempoCandidateDebug {
     pub selected: bool,
 }
 
-/// Complete analysis result
+/// Complete analysis result, returned by [`analyze_audio`](crate::analyze_audio).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalysisResult {
-    /// BPM estimate
+    /// BPM estimate (0.0 when no tempo could be estimated).
     pub bpm: f32,
 
     /// BPM confidence (0.0-1.0)
     pub bpm_confidence: f32,
 
-    /// Detected key
+    /// Detected key. `Key::Major(0)` (C major) with `key_confidence` 0.0 when key detection
+    /// could not run (for example, input shorter than one STFT frame).
     pub key: Key,
 
     /// Key confidence (0.0-1.0)
@@ -355,7 +375,7 @@ pub struct AnalysisResult {
     /// - Low (<0.2): Weak tonality, key detection may be unreliable
     pub key_clarity: f32,
 
-    /// Beat grid
+    /// Beat grid; times are measured from the start of the input audio.
     pub beat_grid: BeatGrid,
 
     /// Grid stability (0.0-1.0)
@@ -365,7 +385,7 @@ pub struct AnalysisResult {
     pub metadata: AnalysisMetadata,
 }
 
-/// Analysis metadata
+/// Analysis metadata, part of [`AnalysisResult`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalysisMetadata {
     /// Duration in seconds of the audio that was analyzed, i.e. *after* leading/trailing
@@ -379,22 +399,26 @@ pub struct AnalysisMetadata {
     /// Processing time in milliseconds
     pub processing_time_ms: f32,
 
-    /// Algorithm version
+    /// Crate version that produced the result (e.g. `"1.2.0"`).
     pub algorithm_version: String,
 
-    /// Onset method consensus score
+    /// 1.0 if energy-flux onset detection found any onsets, otherwise 0.0. Despite the name,
+    /// it does not measure agreement between onset detectors.
     pub onset_method_consensus: f32,
 
-    /// Methods used
+    /// Always `["energy_flux", "chroma_extraction", "key_detection"]`. It does not change with
+    /// the configuration.
     pub methods_used: Vec<String>,
 
-    /// Analysis flags
+    /// Analysis flags. Currently only [`AnalysisFlag::WeakTonality`] (key clarity below 0.2).
     pub flags: Vec<AnalysisFlag>,
 
-    /// Confidence warnings (low confidence, ambiguous results, etc.)
+    /// Human-readable warnings: BPM detection failed, grid stability below 0.5, key confidence
+    /// below 0.3, or key clarity below 0.2.
     pub confidence_warnings: Vec<String>,
 
-    /// Optional: tempogram candidate list (top-N) for diagnostics.
+    /// Tempogram candidate list (top-N) for diagnostics. Set only when
+    /// `AnalysisConfig::emit_tempogram_candidates` is true.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tempogram_candidates: Option<Vec<TempoCandidateDebug>>,
 
@@ -415,7 +439,7 @@ pub struct AnalysisMetadata {
     pub tempogram_percussive_used: Option<bool>,
 }
 
-// Re-export for convenience
+/// Alias of [`Key`].
 pub use Key as KeyType;
 
 #[cfg(test)]

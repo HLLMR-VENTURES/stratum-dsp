@@ -1,5 +1,11 @@
 # Stratum Notes (2025): Real-World DJ Key Detection Fixes
 
+> **Historical document.** Engineering note from December 2025 (v1.0.0), not updated since.
+> Some of the changes it describes were later reverted: v1.1.0 removed the separate
+> major/minor score normalization because it biased results toward major keys and collapsed
+> key confidence (see [`CHANGELOG.md`](../../CHANGELOG.md)). The accuracy figures were measured
+> on a private library with v1.0.0.
+
 **Full Citation**: Internal engineering note (Stratum DSP project), Dec 2025.  
 **Category**: Key Detection (Practical)  
 **Relevance**: Documents the literature-aligned upgrades that improved key detection accuracy on real-world DJ tracks from near-zero to 72.1% (matching MIK performance).

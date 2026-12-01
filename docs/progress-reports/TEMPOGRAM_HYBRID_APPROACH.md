@@ -1,5 +1,10 @@
 # Hybrid Tempogram Approach: Future Enhancement
 
+> **Historical document.** Written during development of v1.0.0 or earlier and not updated
+> since. Code, APIs, configuration defaults and numbers in it may not match the current crate.
+> For current behaviour see [`PIPELINE.md`](../../PIPELINE.md) and the
+> [API documentation](https://docs.rs/stratum-dsp).
+
 **Date**: 2025-12-17  
 **Status**: Documented for Future Implementation (Not Recommended Until Phase 1F Validated)  
 **Purpose**: Hybrid approach combining FFT (fast, coarse) + Autocorrelation (precise, fine)

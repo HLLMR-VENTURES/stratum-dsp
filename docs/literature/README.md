@@ -100,7 +100,7 @@ This directory contains individual literature review documents for each research
   - K-weighting filter and gating algorithm
   - Industry standard for broadcast and streaming
 
-## Machine Learning (Phase 2)
+## Machine Learning (not implemented; the `ml` feature is a placeholder)
 
 - **[Schlüter & Böck (2014): Improved Musical Onset Detection with CNNs](schlueter_boeck_2014_cnn_onset.md)**
   - CNN-based onset detection for ML refinement
@@ -121,9 +121,9 @@ This directory contains individual literature review documents for each research
 - **ML Refinement**: Schlüter & Böck (2014) - Phase 2
 
 ### BPM Estimation
-- **Autocorrelation**: Ellis & Pikrakis (2006) - Current implementation
-- **Comb Filterbank**: Gkiokas et al. (2012) - Current implementation
-- **Tempogram (Fourier)**: Grosche et al. (2012) - Pivot implementation
+- **Autocorrelation**: Ellis & Pikrakis (2006) - Legacy fallback estimator
+- **Comb Filterbank**: Gkiokas et al. (2012) - Legacy fallback estimator
+- **Tempogram (Fourier)**: Grosche et al. (2012) - Primary BPM estimator
 - **Spectral Flux Novelty**: Klapuri et al. (2006) - Foundation for tempogram
 - **Multi-Resolution**: Schreiber & Müller (2018) - Enhancement for tempogram
 - **Global Analysis**: Ellis (2007) - Theoretical foundation
@@ -160,5 +160,11 @@ Each literature review document follows this structure:
 ---
 
 **Last Updated**: 2025-01-XX  
-**Purpose**: Reference for Cursor AI and developers implementing audio analysis algorithms
+**Purpose**: Reference for developers implementing audio analysis algorithms
+
+## Project notes (historical)
+
+- **[Stratum notes (2025): Real-World DJ Key Detection Fixes](stratum_2025_key_detection_real_world.md)**
+  - Internal engineering note from v1.0.0, not a paper summary
+  - Part of what it describes was reverted in v1.1.0; see the note's header
 
