@@ -1,0 +1,679 @@
+//! GiantSteps benchmark: key accuracy (GiantSteps Key) and tempo accuracy (GiantSteps Tempo)
+//! for `analyze_key` and `analyze_bpm`. See `benchmarks/giantsteps/README.md`.
+//!
+//! ```text
+//! cargo run --release --example giantsteps -- [--data DIR] [--dataset key|tempo|all]
+//!                                             [--limit N] [--jobs N] [--out DIR]
+//! ```
+//!
+//! Get the data first with `scripts/fetch_giantsteps.ps1`. A full run (`--dataset all`, no
+//! `--limit`) writes `benchmarks/giantsteps/results.json` and `RESULTS.md`; partial runs only
+//! print, unless `--out` is given.
+
+mod scoring;
+
+use rayon::prelude::*;
+use scoring::{key_relation, parse_key, tempo_accuracy, tempo_class, KeyRelation, TempoClass};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Instant;
+use stratum_dsp::{analyze_bpm, analyze_key, AnalysisConfig};
+use symphonia::core::audio::SampleBuffer;
+use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::errors::Error as SymError;
+use symphonia::core::formats::FormatOptions;
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
+
+struct Args {
+    data: PathBuf,
+    key: bool,
+    tempo: bool,
+    limit: Option<usize>,
+    jobs: usize,
+    out: Option<PathBuf>,
+}
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn parse_args() -> Result<Args, String> {
+    let mut args = Args {
+        data: repo_root().join(".bench-data"),
+        key: true,
+        tempo: true,
+        limit: None,
+        jobs: std::thread::available_parallelism()
+            .map(|n| n.get().saturating_sub(1).max(1))
+            .unwrap_or(1),
+        out: None,
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(a) = it.next() {
+        let mut value = |name: &str| it.next().ok_or(format!("{name} needs a value"));
+        match a.as_str() {
+            "--data" => args.data = PathBuf::from(value("--data")?),
+            "--dataset" => match value("--dataset")?.as_str() {
+                "key" => args.tempo = false,
+                "tempo" => args.key = false,
+                "all" => {}
+                other => return Err(format!("unknown dataset {other:?} (key, tempo or all)")),
+            },
+            "--limit" => {
+                args.limit = Some(
+                    value("--limit")?
+                        .parse()
+                        .map_err(|e| format!("--limit: {e}"))?,
+                )
+            }
+            "--jobs" => {
+                args.jobs = value("--jobs")?
+                    .parse()
+                    .map_err(|e| format!("--jobs: {e}"))?
+            }
+            "--out" => args.out = Some(PathBuf::from(value("--out")?)),
+            "-h" | "--help" => {
+                println!("{}", include_str!("usage.txt"));
+                std::process::exit(0);
+            }
+            other => return Err(format!("unknown argument {other:?}; see --help")),
+        }
+    }
+    Ok(args)
+}
+
+/// Decodes an audio file to mono f32 (channels averaged).
+fn decode_mono(path: &Path) -> Result<(Vec<f32>, u32), String> {
+    let file = fs::File::open(path).map_err(|e| format!("open: {e}"))?;
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = Hint::new();
+    hint.with_extension("mp3");
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            mss,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|e| format!("probe: {e}"))?;
+    let mut format = probed.format;
+    let track = format
+        .tracks()
+        .iter()
+        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+        .ok_or("no audio track")?;
+    let track_id = track.id;
+    let mut sample_rate = track.codec_params.sample_rate;
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params, &DecoderOptions::default())
+        .map_err(|e| format!("codec: {e}"))?;
+
+    let mut mono = Vec::new();
+    loop {
+        let packet = match format.next_packet() {
+            Ok(p) => p,
+            Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(e) => return Err(format!("read: {e}")),
+        };
+        if packet.track_id() != track_id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(d) => d,
+            Err(SymError::DecodeError(_)) => continue, // skip a corrupt frame, as players do
+            Err(e) => return Err(format!("decode: {e}")),
+        };
+        let spec = *decoded.spec();
+        sample_rate.get_or_insert(spec.rate);
+        let channels = spec.channels.count().max(1);
+        let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+        buf.copy_interleaved_ref(decoded);
+        mono.extend(
+            buf.samples()
+                .chunks(channels)
+                .map(|frame| frame.iter().sum::<f32>() / channels as f32),
+        );
+    }
+    let sample_rate = sample_rate.ok_or("unknown sample rate")?;
+    Ok((mono, sample_rate))
+}
+
+/// Track id from a dataset file name: `1004923.LOFI.key` -> `1004923`.
+fn track_id(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.split('.').next().unwrap_or_default().to_string()
+}
+
+/// Files in `dir` with the given extension, sorted by name.
+fn list(dir: &Path, ext: &str) -> Result<Vec<PathBuf>, String> {
+    let mut files: Vec<PathBuf> = fs::read_dir(dir)
+        .map_err(|e| {
+            format!(
+                "{}: {e}. Fetch the data first: scripts/fetch_giantsteps.ps1",
+                dir.display()
+            )
+        })?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == ext))
+        .collect();
+    files.sort();
+    Ok(files)
+}
+
+fn audio_path(ds_dir: &Path, id: &str) -> PathBuf {
+    ds_dir.join("audio").join(format!("{id}.LOFI.mp3"))
+}
+
+fn read_number(path: &Path) -> Option<f64> {
+    fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+fn round3(x: f64) -> f64 {
+    (x * 1000.0).round() / 1000.0
+}
+
+fn pct(n: usize, total: usize) -> f64 {
+    if total == 0 {
+        0.0
+    } else {
+        round3(100.0 * n as f64 / total as f64)
+    }
+}
+
+fn median(mut v: Vec<f64>) -> f64 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    v.sort_by(f64::total_cmp);
+    v[v.len() / 2]
+}
+
+/// Per-track timing: (decode seconds, analysis seconds).
+type Timing = (f64, f64);
+
+struct Timed<T> {
+    value: Result<T, String>,
+    timing: Timing,
+}
+
+fn timed<T>(path: &Path, analyze: impl Fn(&[f32], u32) -> Result<T, String>) -> Timed<T> {
+    let t0 = Instant::now();
+    let decoded = decode_mono(path);
+    let decode_s = t0.elapsed().as_secs_f64();
+    match decoded {
+        Err(e) => Timed {
+            value: Err(format!("decode: {e}")),
+            timing: (decode_s, 0.0),
+        },
+        Ok((samples, sr)) => {
+            let t1 = Instant::now();
+            let value = analyze(&samples, sr);
+            Timed {
+                value,
+                timing: (decode_s, t1.elapsed().as_secs_f64()),
+            }
+        }
+    }
+}
+
+fn relation_name(r: KeyRelation) -> &'static str {
+    match r {
+        KeyRelation::Same => "same",
+        KeyRelation::FifthAbove => "fifth_above",
+        KeyRelation::FifthBelow => "fifth_below",
+        KeyRelation::Relative => "relative",
+        KeyRelation::Parallel => "parallel",
+        KeyRelation::Other => "other",
+    }
+}
+
+fn class_name(c: TempoClass) -> &'static str {
+    match c {
+        TempoClass::Correct => "correct",
+        TempoClass::Double => "double",
+        TempoClass::Half => "half",
+        TempoClass::Triple => "triple",
+        TempoClass::Third => "third",
+        TempoClass::Other => "other",
+    }
+}
+
+fn run_key(dir: &Path, limit: Option<usize>, timings: &mut Vec<Timing>) -> Result<Value, String> {
+    let mut annotations = list(&dir.join("annotations/key"), "key")?;
+    if let Some(n) = limit {
+        annotations.truncate(n);
+    }
+    let rows: Vec<(Value, Option<KeyRelation>, Timing)> = annotations
+        .par_iter()
+        .map(|ann| {
+            let id = track_id(ann);
+            let label = fs::read_to_string(ann)
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            let Some(reference) = parse_key(&label) else {
+                let row = json!({"id": id, "reference": label, "error": "unparseable reference"});
+                return (row, None, (0.0, 0.0));
+            };
+            let t = timed(&audio_path(dir, &id), |s, sr| {
+                analyze_key(s, sr, AnalysisConfig::default()).map_err(|e| e.to_string())
+            });
+            match t.value {
+                Ok(k) => {
+                    let rel = key_relation(reference, k.key);
+                    let row = json!({
+                        "id": id,
+                        "reference": label,
+                        "estimate": k.key.name(),
+                        "confidence": round3(k.key_confidence as f64),
+                        "relation": relation_name(rel),
+                    });
+                    (row, Some(rel), t.timing)
+                }
+                Err(e) => (
+                    json!({"id": id, "reference": label, "error": e}),
+                    None,
+                    t.timing,
+                ),
+            }
+        })
+        .collect();
+
+    let n = rows.len();
+    let errors = rows.iter().filter(|r| r.1.is_none()).count();
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for r in [
+        "same",
+        "fifth_above",
+        "fifth_below",
+        "relative",
+        "parallel",
+        "other",
+    ] {
+        counts.insert(r, 0);
+    }
+    let (mut mirex, mut desc) = (0.0, 0.0);
+    for (_, rel, _) in &rows {
+        if let Some(rel) = rel {
+            *counts.get_mut(relation_name(*rel)).unwrap() += 1;
+            mirex += rel.mirex_score();
+            desc += rel.score_allow_descending_fifths();
+        }
+    }
+    timings.extend(rows.iter().map(|r| r.2));
+    let relations: BTreeMap<&str, Value> = counts
+        .iter()
+        .map(|(k, &c)| (*k, json!({"count": c, "percent": pct(c, n)})))
+        .collect();
+    Ok(json!({
+        "summary": {
+            "tracks": n,
+            "errors": errors,
+            "mirex_weighted_score": round3(100.0 * mirex / n.max(1) as f64),
+            "weighted_score_with_descending_fifths": round3(100.0 * desc / n.max(1) as f64),
+            "exact_percent": pct(counts["same"], n),
+            "relations": relations,
+        },
+        "tracks": rows.into_iter().map(|r| r.0).collect::<Vec<_>>(),
+    }))
+}
+
+struct TempoRow {
+    json: Value,
+    estimate: Option<f64>,
+    v2: Option<f64>,
+    v1: Option<f64>,
+    timing: Timing,
+}
+
+fn run_tempo(dir: &Path, limit: Option<usize>, timings: &mut Vec<Timing>) -> Result<Value, String> {
+    let mut annotations = list(&dir.join("annotations_v2/tempo"), "bpm")?;
+    if let Some(n) = limit {
+        annotations.truncate(n);
+    }
+    let rows: Vec<TempoRow> = annotations
+        .par_iter()
+        .map(|ann| {
+            let id = track_id(ann);
+            let v2 = read_number(ann).filter(|&b| b > 0.0);
+            let v1 = read_number(&dir.join(format!("annotations/tempo/{id}.LOFI.bpm")))
+                .filter(|&b| b > 0.0);
+            let t = timed(&audio_path(dir, &id), |s, sr| {
+                analyze_bpm(s, sr, AnalysisConfig::default()).map_err(|e| e.to_string())
+            });
+            match t.value {
+                Ok(r) => {
+                    let est = r.bpm as f64;
+                    let mut row = json!({
+                        "id": id,
+                        "reference_v2": v2,
+                        "reference_v1": v1,
+                        "estimate": round3(est),
+                        "confidence": round3(r.bpm_confidence as f64),
+                    });
+                    if let Some(v2) = v2 {
+                        let hit = tempo_accuracy(v2, est);
+                        row["acc1_v2"] = json!(hit.acc1);
+                        row["acc2_v2"] = json!(hit.acc2);
+                        row["class_v2"] = json!(class_name(tempo_class(v2, est)));
+                    }
+                    TempoRow {
+                        json: row,
+                        estimate: Some(est),
+                        v2,
+                        v1,
+                        timing: t.timing,
+                    }
+                }
+                Err(e) => TempoRow {
+                    json: json!({"id": id, "reference_v2": v2, "reference_v1": v1, "error": e}),
+                    estimate: None,
+                    v2,
+                    v1,
+                    timing: t.timing,
+                },
+            }
+        })
+        .collect();
+
+    let summarize = |pick: fn(&TempoRow) -> Option<f64>| {
+        let (mut n, mut errors, mut a1, mut a2) = (0, 0, 0, 0);
+        let mut classes: BTreeMap<&str, usize> = BTreeMap::new();
+        for row in &rows {
+            let Some(reference) = pick(row) else { continue };
+            n += 1;
+            match row.estimate {
+                None => errors += 1,
+                Some(est) => {
+                    let hit = tempo_accuracy(reference, est);
+                    a1 += hit.acc1 as usize;
+                    a2 += hit.acc2 as usize;
+                    *classes
+                        .entry(class_name(tempo_class(reference, est)))
+                        .or_default() += 1;
+                }
+            }
+        }
+        json!({
+            "tracks": n,
+            "errors": errors,
+            "accuracy1_percent": pct(a1, n),
+            "accuracy2_percent": pct(a2, n),
+            "classes": classes,
+        })
+    };
+    let v2 = summarize(|r| r.v2);
+    let v1 = summarize(|r| r.v1);
+    let skipped_v2 = rows.iter().filter(|r| r.v2.is_none()).count();
+    timings.extend(rows.iter().map(|r| r.timing));
+    Ok(json!({
+        "summary": {
+            "annotations_v2": v2,
+            "annotations_v1": v1,
+            "tracks_without_v2_tempo": skipped_v2,
+        },
+        "tracks": rows.into_iter().map(|r| r.json).collect::<Vec<_>>(),
+    }))
+}
+
+fn git(dir: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn repo_commit() -> String {
+    let root = repo_root();
+    match git(&root, &["rev-parse", "--short", "HEAD"]) {
+        None => "unknown".into(),
+        Some(c) => {
+            // Only library and runner changes matter; generated results are always "dirty" mid-run.
+            let dirty = git(
+                &root,
+                &[
+                    "status",
+                    "--porcelain",
+                    "--",
+                    "src",
+                    "examples",
+                    "Cargo.toml",
+                ],
+            )
+            .is_some_and(|s| !s.is_empty());
+            if dirty {
+                format!("{c}-dirty")
+            } else {
+                c
+            }
+        }
+    }
+}
+
+/// UTC date as YYYY-MM-DD (civil-from-days, no date crate needed).
+fn utc_date() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn render_markdown(results: &Value) -> String {
+    let m = &results["meta"];
+    let mut s = String::new();
+    let _ = writeln!(s, "# GiantSteps benchmark results\n");
+    let _ = writeln!(
+        s,
+        "Generated by `cargo run --release --example giantsteps` on {} (stratum-dsp {}, commit `{}`, {} {}, {} worker threads). \
+         Do not edit by hand; see [README.md](README.md) for the method.\n",
+        m["date"].as_str().unwrap_or("?"),
+        m["crate_version"].as_str().unwrap_or("?"),
+        m["commit"].as_str().unwrap_or("?"),
+        m["os"].as_str().unwrap_or("?"),
+        m["arch"].as_str().unwrap_or("?"),
+        m["jobs"],
+    );
+    let key = &results["key"]["summary"];
+    if !key.is_null() {
+        let _ = writeln!(s, "## Key: GiantSteps Key (`analyze_key`)\n");
+        let _ = writeln!(s, "| Metric | Value |\n|---|---|");
+        let _ = writeln!(s, "| Tracks | {} |", key["tracks"]);
+        let _ = writeln!(
+            s,
+            "| MIREX weighted score | **{:.1} %** |",
+            key["mirex_weighted_score"].as_f64().unwrap_or(0.0)
+        );
+        let _ = writeln!(
+            s,
+            "| Exact key | {:.1} % |",
+            key["exact_percent"].as_f64().unwrap_or(0.0)
+        );
+        let _ = writeln!(
+            s,
+            "| Weighted score, fifths in both directions | {:.1} % |",
+            key["weighted_score_with_descending_fifths"]
+                .as_f64()
+                .unwrap_or(0.0)
+        );
+        let _ = writeln!(s, "| Errors (not analyzed) | {} |\n", key["errors"]);
+        let _ = writeln!(s, "| Estimate vs reference | Tracks | % |\n|---|---|---|");
+        for (name, label) in [
+            ("same", "Same key"),
+            ("fifth_above", "Fifth above (0.5)"),
+            ("fifth_below", "Fifth below (0 in MIREX)"),
+            ("relative", "Relative major/minor (0.3)"),
+            ("parallel", "Parallel major/minor (0.2)"),
+            ("other", "Other (0)"),
+        ] {
+            let r = &key["relations"][name];
+            let _ = writeln!(
+                s,
+                "| {label} | {} | {:.1} |",
+                r["count"],
+                r["percent"].as_f64().unwrap_or(0.0)
+            );
+        }
+        s.push('\n');
+    }
+    let tempo = &results["tempo"]["summary"];
+    if !tempo.is_null() {
+        let _ = writeln!(s, "## Tempo: GiantSteps Tempo (`analyze_bpm`)\n");
+        let _ = writeln!(s, "| Annotations | Tracks | Accuracy1 (±4 %) | Accuracy2 (±4 %, ×2 ×3 ×½ ×⅓) | Errors |\n|---|---|---|---|---|");
+        for (name, label) in [
+            ("annotations_v2", "v2 (Schreiber & Müller 2018), primary"),
+            ("annotations_v1", "v1 (Knees et al. 2015)"),
+        ] {
+            let t = &tempo[name];
+            let _ = writeln!(
+                s,
+                "| {label} | {} | **{:.1} %** | {:.1} % | {} |",
+                t["tracks"],
+                t["accuracy1_percent"].as_f64().unwrap_or(0.0),
+                t["accuracy2_percent"].as_f64().unwrap_or(0.0),
+                t["errors"],
+            );
+        }
+        let _ = writeln!(
+            s,
+            "\n{} tracks have no v2 tempo and are left out of the v2 row.\n",
+            tempo["tracks_without_v2_tempo"]
+        );
+        let _ = writeln!(s, "Where the estimate landed, against v2:\n\n| Estimate vs reference | Tracks |\n|---|---|");
+        let classes = &tempo["annotations_v2"]["classes"];
+        for (name, label) in [
+            ("correct", "Correct (±4 %)"),
+            ("half", "Half"),
+            ("double", "Double"),
+            ("third", "Third"),
+            ("triple", "Triple"),
+            ("other", "Other"),
+        ] {
+            let _ = writeln!(s, "| {label} | {} |", classes[name].as_u64().unwrap_or(0));
+        }
+        s.push('\n');
+    }
+    let t = &results["timing"];
+    let _ = writeln!(s, "## Speed\n");
+    let _ = writeln!(s, "| Metric | Value |\n|---|---|");
+    let _ = writeln!(s, "| Tracks (about 2 min each) | {} |", t["tracks"]);
+    let _ = writeln!(
+        s,
+        "| Median analysis time per track | {:.0} ms |",
+        t["median_analysis_ms"].as_f64().unwrap_or(0.0)
+    );
+    let _ = writeln!(
+        s,
+        "| Median MP3 decode time per track | {:.0} ms |",
+        t["median_decode_ms"].as_f64().unwrap_or(0.0)
+    );
+    let _ = writeln!(
+        s,
+        "| Wall time, all tracks | {:.1} s |",
+        t["wall_seconds"].as_f64().unwrap_or(0.0)
+    );
+    s
+}
+
+fn main() {
+    let args = match parse_args() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(2);
+        }
+    };
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(args.jobs)
+        .build_global()
+        .expect("thread pool");
+
+    let start = Instant::now();
+    let mut timings: Vec<Timing> = Vec::new();
+    let mut results = json!({
+        "meta": {
+            "crate_version": env!("CARGO_PKG_VERSION"),
+            "commit": repo_commit(),
+            "date": utc_date(),
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "jobs": args.jobs,
+            "config": "AnalysisConfig::default()",
+        }
+    });
+    let mut datasets = Vec::new();
+    if args.key {
+        datasets.push("key");
+    }
+    if args.tempo {
+        datasets.push("tempo");
+    }
+    for ds in datasets {
+        let dir = args.data.join(ds);
+        eprintln!("running {ds} ...");
+        let out = if ds == "key" {
+            run_key(&dir, args.limit, &mut timings)
+        } else {
+            run_tempo(&dir, args.limit, &mut timings)
+        };
+        match out {
+            Ok(v) => {
+                results[ds] = v;
+                results["meta"][format!("{ds}_dataset_commit")] =
+                    json!(git(&dir, &["rev-parse", "--short", "HEAD"])
+                        .unwrap_or_else(|| "unknown".into()));
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    let ran: Vec<&Timing> = timings.iter().filter(|t| t.1 > 0.0).collect();
+    results["timing"] = json!({
+        "tracks": timings.len(),
+        "wall_seconds": round3(start.elapsed().as_secs_f64()),
+        "median_analysis_ms": round3(1000.0 * median(ran.iter().map(|t| t.1).collect())),
+        "median_decode_ms": round3(1000.0 * median(timings.iter().map(|t| t.0).collect())),
+    });
+
+    let markdown = render_markdown(&results);
+    println!("{markdown}");
+
+    let full_run = args.key && args.tempo && args.limit.is_none();
+    let out_dir = match (&args.out, full_run) {
+        (Some(dir), _) => Some(dir.clone()),
+        (None, true) => Some(repo_root().join("benchmarks/giantsteps")),
+        (None, false) => None,
+    };
+    match out_dir {
+        None => eprintln!("partial run: results not written (pass --out DIR to write them)"),
+        Some(dir) => {
+            fs::create_dir_all(&dir).expect("create output dir");
+            let json_text = serde_json::to_string_pretty(&results).expect("serialize") + "\n";
+            fs::write(dir.join("results.json"), json_text).expect("write results.json");
+            fs::write(dir.join("RESULTS.md"), markdown).expect("write RESULTS.md");
+            eprintln!("wrote {}", dir.display());
+        }
+    }
+}

@@ -8,8 +8,8 @@ re-measured since 1.1.0; can't be reproduced without the library):
 - **BPM**: 87.7% ±2 BPM accuracy, 6.08 BPM MAE
 - **Key**: 72.1% exact match vs tags (n=68)
 
-A public benchmark (GiantSteps Key and GiantSteps Tempo) is being built for v2; see
-[`ROADMAP.md`](../ROADMAP.md).
+These figures are retired. The public, reproducible benchmark is GiantSteps Key and GiantSteps
+Tempo; see [`benchmarks/giantsteps/`](../benchmarks/giantsteps/README.md).
 
 See `docs/progress-reports/PHASE_1F_VALIDATION.md` for BPM details and `docs/literature/stratum_2025_key_detection_real_world.md` (historical) for key detection work.
 

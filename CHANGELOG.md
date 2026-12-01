@@ -9,7 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Public benchmark on GiantSteps Key (604 tracks) and GiantSteps Tempo (664 tracks):
+  - `scripts/fetch_giantsteps.ps1` fetches the data, md5-verified, into the git-ignored
+    `.bench-data/`.
+  - `cargo run --release --example giantsteps` runs it. Key is scored like mir_eval's MIREX
+    weighted score; tempo with Accuracy1 and Accuracy2 at ±4 %.
+  - Results and method are in `benchmarks/giantsteps/`. For 1.2.0: key 45.5 % MIREX weighted
+    (30.5 % exact); tempo 60.2 % Accuracy1 and 85.6 % Accuracy2.
+
 ### Documentation
+- README accuracy figures now come from the GiantSteps benchmark. The earlier private-library
+  figures (87.7 % ±2 BPM, 72.1 % key) are retired. Known limitations now cover uncalibrated
+  confidence scores and slow parallel analysis on Windows.
 - README rewritten for 1.2: corrected repository links, key notation, configuration defaults
   and example commands; README code examples now run as doctests; accuracy and speed figures
   labelled as v1.0.0 measurements on a private library.
