@@ -1,6 +1,12 @@
 //! Golden-output test: `analyze_audio` results for fixed inputs must not change while the
 //! pipeline is refactored (v2 phase 1). Regenerate deliberately with
 //! `STRATUM_UPDATE_GOLDEN=1 cargo test --test golden`, and say why in the commit message.
+//!
+//! Outputs are kept per operating system in `tests/golden/<os>/` because the same code gives
+//! slightly different floats on Windows and Linux, and on near-silent input
+//! (`mixed_silence.wav`) that difference changes the beat grid itself, which no tolerance can
+//! absorb. v1.1.0 shows exactly the same Windows/Linux differences. When regenerating, do it on
+//! both Windows and Linux (CI runs Linux). An OS with no folder is skipped.
 
 use serde_json::Value;
 use std::path::PathBuf;
@@ -131,18 +137,28 @@ fn result_json(samples: &[f32], sr: u32, cfg: AnalysisConfig) -> Value {
     j
 }
 
-// Tolerance covers libm differences between operating systems (CI is Linux, development is Windows).
-fn assert_close(path: &str, got: &Value, want: &Value) {
+// Each OS has its own golden files; the tolerance only absorbs small run-to-run noise such as
+// toolchain or CPU differences on the same OS. Collects every mismatch instead of stopping at the first, so one run shows the whole picture.
+fn check_close(path: &str, got: &Value, want: &Value, errors: &mut Vec<String>) {
     match (got, want) {
         (Value::Number(g), Value::Number(w)) if g.is_f64() || w.is_f64() => {
             let (g, w) = (g.as_f64().unwrap(), w.as_f64().unwrap());
             let ok = (g - w).abs() <= 1e-6 || (g - w).abs() <= 1e-4 * w.abs();
-            assert!(ok, "{path}: got {g}, golden {w}");
+            if !ok {
+                let rel = (g - w).abs() / w.abs().max(f64::MIN_POSITIVE);
+                errors.push(format!(
+                    "{path}: got {g}, golden {w} (abs {:.3e}, rel {rel:.3e})",
+                    (g - w).abs()
+                ));
+            }
         }
         (Value::Array(g), Value::Array(w)) => {
-            assert_eq!(g.len(), w.len(), "{path}: length changed");
+            if g.len() != w.len() {
+                errors.push(format!("{path}: length {} vs golden {}", g.len(), w.len()));
+                return;
+            }
             for (i, (a, b)) in g.iter().zip(w).enumerate() {
-                assert_close(&format!("{path}[{i}]"), a, b);
+                check_close(&format!("{path}[{i}]"), a, b, errors);
             }
         }
         (Value::Object(g), Value::Object(w)) => {
@@ -150,12 +166,19 @@ fn assert_close(path: &str, got: &Value, want: &Value) {
             let mut wk: Vec<_> = w.keys().collect();
             gk.sort();
             wk.sort();
-            assert_eq!(gk, wk, "{path}: fields changed");
+            if gk != wk {
+                errors.push(format!("{path}: fields {gk:?} vs golden {wk:?}"));
+                return;
+            }
             for k in wk {
-                assert_close(&format!("{path}.{k}"), &g[k], &w[k]);
+                check_close(&format!("{path}.{k}"), &g[k], &w[k], errors);
             }
         }
-        _ => assert_eq!(got, want, "{path}"),
+        _ => {
+            if got != want {
+                errors.push(format!("{path}: got {got}, golden {want}"));
+            }
+        }
     }
 }
 
@@ -164,7 +187,16 @@ fn analyze_audio_matches_golden_outputs() {
     let update = std::env::var("STRATUM_UPDATE_GOLDEN")
         .map(|v| v == "1")
         .unwrap_or(false);
-    let dir = root().join("tests/golden");
+    let os = std::env::consts::OS;
+    let dir = root().join("tests/golden").join(os);
+    if !update && !dir.is_dir() {
+        eprintln!(
+            "no golden outputs for {os} in {}; skipping (generate with STRATUM_UPDATE_GOLDEN=1)",
+            dir.display()
+        );
+        return;
+    }
+    let mut errors = Vec::new();
     for (name, x, sr, cfg) in cases() {
         let got = result_json(&x, sr, cfg);
         let file = dir.join(format!("{name}.json"));
@@ -181,6 +213,12 @@ fn analyze_audio_matches_golden_outputs() {
                 )
             }))
             .unwrap();
-        assert_close(name, &got, &want);
+        check_close(name, &got, &want, &mut errors);
     }
+    assert!(
+        errors.is_empty(),
+        "{} golden mismatch(es):\n{}",
+        errors.len(),
+        errors.join("\n")
+    );
 }
