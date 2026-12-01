@@ -47,3 +47,6 @@ validation/results/
 fma_small/
 fma_metadata/
 
+
+# GiantSteps benchmark data (downloaded by scripts/fetch_giantsteps.ps1; never committed)
+.bench-data/
