@@ -1,5 +1,10 @@
 # Tempogram-Based BPM Detection: Complete Remediation Plan
 
+> **Historical document.** Written during development of v1.0.0 or earlier and not updated
+> since. Code, APIs, configuration defaults and numbers in it may not match the current crate.
+> For current behaviour see [`PIPELINE.md`](../../PIPELINE.md) and the
+> [API documentation](https://docs.rs/stratum-dsp).
+
 **Date**: 2025-12-17  
 **Status**: Implemented - Tuning/Validation In Progress  
 **Purpose**: Complete technical specification for replacing broken BPM engine with proven tempogram algorithm

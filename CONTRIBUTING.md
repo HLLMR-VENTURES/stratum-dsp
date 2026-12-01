@@ -1,143 +1,95 @@
 # Contributing to Stratum DSP
 
-Thank you for your interest in contributing to Stratum DSP! This document outlines how to get started, run tests, and submit changes.
+Contributions are welcome. This page covers setup, checks and how to submit a change.
+[`DEVELOPMENT.md`](DEVELOPMENT.md) has the details of building, testing and validating.
 
-## Development Setup
+## Setup
 
-### Prerequisites
+You need:
 
-- **Rust** (stable toolchain, 1.70+)
-- **Python 3.x** (for validation tooling)
+- **Rust**, stable toolchain
+- **Python 3**, only for the validation scripts and test-fixture generation
 - **Git**
 
-### Building
-
-```bash
-# Debug build
+```sh
 cargo build
-
-# Release build (for benchmarks/validation)
-cargo build --release
-
-# Build example CLIs
-cargo build --release --example analyze_file
-cargo build --release --example analyze_batch
+cargo test --all-features
 ```
 
-### Running Tests
+## Before you open a pull request
 
-```bash
-# Unit tests
-cargo test
+Run the same checks as CI:
 
-# Integration tests (requires test fixtures)
-cargo test --test integration_tests
-
-# Run with output
-cargo test -- --nocapture
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-features
+cargo doc --no-deps --all-features
 ```
 
-### Running Benchmarks
+All four must pass. `cargo doc` must produce no warnings.
 
-```bash
-cargo bench --bench audio_analysis_bench
-```
+## Project structure
 
-Results are saved to `target/criterion/` with HTML reports.
+- **`src/lib.rs`**: public entry points (`analyze_audio`, `analyze_bpm`, `analyze_key`)
+- **`src/pipeline/`**: internal stages the entry points are built from
+- **`src/config.rs`**: configuration defaults and tuning knobs
+- **`src/features/`**: core algorithms (onset, tempo, beat, chroma, key)
+- **`src/preprocessing/`**: normalization and silence trimming
+- **`src/analysis/`**: result types and confidence scoring
+- **`examples/`**: CLI tools (single-file and batch)
+- **`tests/`**: integration, golden-output and regression tests
+- **`validation/`**: Python validation harness (FMA Small)
+- **`docs/`**: literature notes, historical reports, plans
 
-## Project Structure
+## Code style
 
-- **`src/lib.rs`**: Main entry point (`analyze_audio` function)
-- **`src/config.rs`**: Configuration defaults and tuning knobs
-- **`src/features/`**: Core algorithms (onset, tempo, beat, key)
-- **`src/preprocessing/`**: Normalization and silence trimming
-- **`src/analysis/`**: Result types and confidence scoring
-- **`examples/`**: CLI tools (single-file and batch processing)
-- **`validation/`**: Python validation harness (FMA Small dataset)
-- **`docs/`**: Literature reviews, progress reports, pipeline docs
-- **`tests/`**: Integration tests with fixtures
+- Format with `cargo fmt`; keep `cargo clippy` clean.
+- Document public items with `///` doc comments.
+- Use `log::debug!` for diagnostics, not `println!`.
 
-## Code Style
+## Changing behaviour
 
-- Follow Rust standard formatting: `cargo fmt`
-- Run clippy: `cargo clippy`
-- Document public APIs with `///` doc comments
-- Use `log::debug!` for diagnostic output (not `println!`)
+### Algorithm changes
 
-## Adding New Features
+1. **Cite the reference.** Add a summary to `docs/literature/` if you introduce a new algorithm.
+2. **Update `PIPELINE.md`** where the change affects the runtime flow.
+3. **Add tests**: unit tests for the algorithm, integration tests for end-to-end behaviour.
+4. **Golden outputs**: if results change on purpose, regenerate `tests/golden/` on Windows and
+   Linux and explain why in the commit message (see `DEVELOPMENT.md`).
+5. **Measure**: run the benchmark if speed may change, and the validation scripts if accuracy
+   may change.
 
-### Algorithm Changes
+### Configuration options
 
-1. **Document the reference**: Add a literature review in `docs/literature/` if introducing a new algorithm
-2. **Update `PIPELINE.md`**: Document where your change fits in the runtime flow
-3. **Add tests**: Unit tests for the algorithm, integration tests for end-to-end behavior
-4. **Benchmark**: Add a Criterion benchmark if the change affects performance
-5. **Validate**: Run validation on FMA Small or hllmr batch to check for regressions
+- Add new options to `AnalysisConfig` in `src/config.rs`, with the default in the doc comment
+  and in `Default::default()`.
+- Add a CLI flag in `examples/analyze_file.rs` if it helps experiments.
 
-### Configuration Options
+## Submitting changes
 
-- Add new options to `AnalysisConfig` in `src/config.rs`
-- Document defaults and rationale
-- Make options tunable via CLI flags in `examples/analyze_file.rs` if relevant
+1. Fork the repository (external contributors) and create a branch.
+2. Make the change, with tests and docs.
+3. Run the checks above.
+4. Add a line under `## [Unreleased]` in `CHANGELOG.md` for user-visible changes.
+5. Open a pull request against `main` describing what changed and why. `main` only accepts
+   changes through pull requests, and CI must pass.
 
-## Validation Workflow
+### Commit messages
 
-To validate changes against ground truth:
-
-```bash
-# 1. Build release binary
-cargo build --release --example analyze_file
-
-# 2. Prepare test batch (FMA Small)
-python -m validation.tools.prepare_test_batch --num-tracks 50
-
-# 3. Run validation
-python -m validation.tools.run_validation
-
-# 4. Analyze results
-python -m validation.analysis.analyze_results
-```
-
-See `validation/README.md` for detailed validation documentation.
-
-## Submitting Changes
-
-1. **Fork the repository** (if external contributor)
-2. **Create a feature branch**: `git checkout -b feature/your-feature-name`
-3. **Make your changes** following the guidelines above
-4. **Run tests**: `cargo test` and validation if applicable
-5. **Update documentation**: README, PIPELINE.md, or progress reports as needed
-6. **Commit**: Use clear commit messages
-7. **Push and open a PR**: Describe what changed and why
-
-### Commit Message Format
-
-- Use present tense: "Add X" not "Added X"
-- First line should be a short summary (<72 chars)
-- Optional body explaining the "why" for complex changes
+- Present tense, short first line (under 72 characters), optional body for the "why".
+- A type prefix is customary: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`.
 
 Examples:
-- `feat: add HPSS percussive-only tempogram fallback`
 - `fix: correct minor key template alignment in K-K profiles`
 - `docs: update README with validation results table`
 
-## Current Focus Areas
+## Where the project is going
 
-### Phase 1 (DSP-first)
+See [`ROADMAP.md`](ROADMAP.md).
 
-- **BPM accuracy**: Target ≥88% within ±2 BPM (currently 87.7% on hllmr batch)
-- **Key accuracy**: Target ≥77% exact match (currently 17.6%, improvements in progress)
-- **Performance**: Maintain fast single-track processing + high batch throughput
+## Questions
 
-### Phase 2 (Future)
-
-- Optional ML refinement (feature-gated `ml`)
-- GPU acceleration (if needed for ML runtime)
-
-## Questions?
-
-- Check `DEVELOPMENT.md` for build/test/bench workflows
-- Check `PIPELINE.md` for algorithm details and runtime flow
-- Check `docs/progress-reports/` for implementation history and tuning notes
-- Open an issue for questions or discussion
-
+- `DEVELOPMENT.md`: build/test/bench workflows
+- `PIPELINE.md`: algorithm details and runtime flow
+- Open an issue for questions or discussion.

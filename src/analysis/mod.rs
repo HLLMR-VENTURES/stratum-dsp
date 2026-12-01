@@ -1,9 +1,10 @@
-//! Analysis and result aggregation modules
+//! Result types and confidence scoring.
 //!
-//! Combines all feature extraction results into final analysis:
-//! - Confidence scoring
-//! - Result types
-//! - Metadata
+//! - [`result`] holds [`AnalysisResult`](result::AnalysisResult),
+//!   [`TempoResult`](result::TempoResult), [`KeyResult`](result::KeyResult),
+//!   [`Key`](result::Key) and related types.
+//! - [`confidence`] holds [`compute_confidence`](confidence::compute_confidence).
+//! - [`metadata`] holds a standalone metadata type that the library does not use.
 
 pub mod confidence;
 pub mod metadata;

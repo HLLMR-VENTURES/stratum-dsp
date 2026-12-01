@@ -1,17 +1,21 @@
-//! ONNX model loading and inference (Phase 2)
+//! ONNX model loading and inference (placeholder, requires the `ml` feature).
 //!
-//! This module is **feature-gated** behind `--features ml` and is intentionally minimal during
-//! Phase 1. It exists to reserve a clean integration point for ML-based refinement once Phase 2
-//! work begins.
+//! Not implemented: [`OnnxModel::load`] and [`OnnxModel::infer`] always return
+//! [`AnalysisError::NotImplemented`](crate::AnalysisError::NotImplemented).
 
-/// ONNX model for confidence refinement
+/// ONNX model for confidence refinement (placeholder; cannot be loaded yet).
 #[derive(Debug)]
 pub struct OnnxModel {
     // Phase 2 TODO: store ORT session/model state here.
 }
 
 impl OnnxModel {
-    /// Load ONNX model from file
+    /// Load an ONNX model from a file.
+    ///
+    /// # Errors
+    ///
+    /// Not implemented: always returns
+    /// [`AnalysisError::NotImplemented`](crate::AnalysisError::NotImplemented).
     pub fn load(path: &str) -> Result<Self, crate::error::AnalysisError> {
         log::debug!("Loading ONNX model from: {}", path);
         Err(crate::error::AnalysisError::NotImplemented(
@@ -20,15 +24,12 @@ impl OnnxModel {
         ))
     }
 
-    /// Run inference on features
+    /// Run inference on a feature vector.
     ///
-    /// # Arguments
+    /// # Errors
     ///
-    /// * `features` - Feature vector (64 elements)
-    ///
-    /// # Returns
-    ///
-    /// Confidence boost factor [0.5, 1.5]
+    /// Not implemented: always returns
+    /// [`AnalysisError::NotImplemented`](crate::AnalysisError::NotImplemented).
     pub fn infer(&self, features: &[f32]) -> Result<f32, crate::error::AnalysisError> {
         log::debug!("Running ONNX inference on {} features", features.len());
         let _ = features; // Suppress unused warning

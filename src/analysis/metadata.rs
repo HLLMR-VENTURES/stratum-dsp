@@ -1,8 +1,15 @@
-//! Analysis metadata structures
+//! Standalone metadata type.
+//!
+//! **Not the metadata in analysis results.** [`AnalysisResult::metadata`] is a
+//! [`result::AnalysisMetadata`](super::result::AnalysisMetadata), which is also the type
+//! re-exported at the crate root. Nothing in the library produces or reads this module's type.
+//!
+//! [`AnalysisResult::metadata`]: super::result::AnalysisResult::metadata
 
 use super::result::AnalysisFlag;
 
-/// Analysis metadata
+/// Standalone metadata with a subset of the fields of
+/// [`result::AnalysisMetadata`](super::result::AnalysisMetadata). Not used by the library.
 #[derive(Debug, Clone)]
 pub struct AnalysisMetadata {
     /// Algorithm version

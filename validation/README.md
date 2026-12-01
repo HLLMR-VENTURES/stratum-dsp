@@ -2,12 +2,16 @@
 
 This directory contains scripts for validating stratum-dsp against ground truth datasets.
 
-**Primary validation dataset**: Real-world DJ tracks (Beatport/ZipDJ) — 155 tracks with verified BPM/key ground truth.  
-**Results**: 
+**Primary validation dataset**: Real-world DJ tracks (Beatport/ZipDJ) from a **private
+library**: 155 tracks with BPM/key taken from vendor tags. Results with **v1.0.0** (not
+re-measured since 1.1.0; can't be reproduced without the library):
 - **BPM**: 87.7% ±2 BPM accuracy, 6.08 BPM MAE
-- **Key**: 72.1% exact match vs GT (n=68), matching MIK performance
+- **Key**: 72.1% exact match vs tags (n=68)
 
-See `docs/progress-reports/PHASE_1F_VALIDATION.md` for BPM details and `docs/literature/stratum_2025_key_detection_real_world.md` for key detection improvements.
+A public benchmark (GiantSteps Key and GiantSteps Tempo) is being built for v2; see
+[`ROADMAP.md`](../ROADMAP.md).
+
+See `docs/progress-reports/PHASE_1F_VALIDATION.md` for BPM details and `docs/literature/stratum_2025_key_detection_real_world.md` (historical) for key detection work.
 
 **Secondary dataset**: Free Music Archive (FMA) Small — used for algorithm development and tuning.
 

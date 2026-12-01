@@ -1,18 +1,12 @@
-//! Edge case detection and correction (Phase 2)
+//! Edge case detection (placeholder, requires the `ml` feature).
 //!
-//! Feature-gated behind `--features ml`.
+//! Not implemented: [`detect_edge_cases`] always returns an empty list.
 
 use crate::analysis::result::AnalysisResult;
 
-/// Detect edge cases in analysis result
+/// Detect edge cases in an analysis result.
 ///
-/// # Arguments
-///
-/// * `result` - Analysis result
-///
-/// # Returns
-///
-/// Vector of detected edge case flags
+/// Not implemented: always returns an empty list.
 pub fn detect_edge_cases(_result: &AnalysisResult) -> Vec<String> {
     log::debug!("Detecting edge cases");
     // Phase 2 placeholder: return no flags until edge-case classifier is implemented.

@@ -1,41 +1,63 @@
 //! # Stratum DSP
 //!
-//! A professional-grade audio analysis engine for DJ applications, providing
-//! accurate BPM detection, key detection, and beat tracking.
+//! Audio analysis for DJ software: tempo (BPM), musical key and beat grid, computed from
+//! decoded mono `f32` samples.
 //!
-//! ## Features
+//! ## Entry points
 //!
-//! - **BPM Detection**: Multi-method onset detection with autocorrelation and comb filterbank
-//! - **Key Detection**: Chroma-based analysis with Krumhansl-Kessler template matching
-//! - **Beat Tracking**: HMM-based beat grid generation with tempo drift correction
-//! - **ML Refinement**: Optional ONNX model for edge case correction (Phase 2)
+//! | Function | Returns | Runs |
+//! |---|---|---|
+//! | [`analyze_audio`] | [`AnalysisResult`] | every stage |
+//! | [`analyze_bpm`] | [`TempoResult`] | tempo and beat grid; skips key detection |
+//! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking unless [`AnalysisConfig::enable_key_beat_synchronous`] is set |
 //!
-//! ## Quick Start
+//! [`analyze_bpm`] and [`analyze_key`] return the same values as the matching fields of
+//! [`analyze_audio`] for the same input and config. [`compute_confidence`] turns an
+//! [`AnalysisResult`] into an [`AnalysisConfidence`] with an overall score and flags.
 //!
-//! ```no_run
-//! use stratum_dsp::{analyze_audio, AnalysisConfig};
+//! ## Example
 //!
-//! // Load audio samples (mono, f32, normalized)
-//! let samples: Vec<f32> = vec![]; // Your audio data
-//! let sample_rate = 44100;
+//! ```
+//! use stratum_dsp::{analyze_audio, compute_confidence, AnalysisConfig};
 //!
-//! // Analyze
+//! // Mono samples in [-1.0, 1.0]. A 120 BPM click track stands in for decoded audio here.
+//! let sample_rate = 44_100;
+//! let samples: Vec<f32> = (0..sample_rate as usize * 10)
+//!     .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
+//!     .collect();
+//!
 //! let result = analyze_audio(&samples, sample_rate, AnalysisConfig::default())?;
+//! let confidence = compute_confidence(&result);
 //!
-//! println!("BPM: {:.2} (confidence: {:.2})", result.bpm, result.bpm_confidence);
-//! println!("Key: {:?} (confidence: {:.2})", result.key, result.key_confidence);
+//! println!("BPM: {:.2} (confidence {:.2})", result.bpm, confidence.bpm_confidence);
+//! println!("Key: {} / {}", result.key.name(), result.key.alphanumeric());
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 //!
-//! ## Architecture
-//!
-//! The analysis pipeline follows this flow:
+//! ## Pipeline
 //!
 //! ```text
-//! Audio Input -> Preprocessing -> Feature Extraction -> Analysis -> ML Refinement -> Output
+//! samples -> validate -> normalize -> trim silence
+//!         -> onsets + STFT -> tempo (tempogram, legacy fallback) -> BPM refinement
+//!         -> beat grid (HMM) -> phase alignment
+//!         -> key (chroma/HPCP + templates)
+//!         -> AnalysisResult
 //! ```
 //!
-//! See the [module documentation](https://docs.rs/stratum-dsp) for details.
+//! `PIPELINE.md` in the repository describes each stage and its decision points.
+//!
+//! ## Modules
+//!
+//! The entry points above and the types re-exported at the crate root are the main API.
+//! [`features`] and [`preprocessing`] expose the individual algorithms for experimentation;
+//! their signatures follow the implementation and change more often. [`config`] holds
+//! [`AnalysisConfig`], whose many tuning fields may change in a major release.
+//!
+//! ## Cargo features
+//!
+//! - `ml` (off by default): adds the `ml` module, a placeholder for ONNX-based refinement
+//!   that is not implemented. Its functions return [`AnalysisError::NotImplemented`] or an
+//!   empty result, and [`analyze_audio`] does not call it.
 
 #![warn(missing_docs)]
 #![warn(clippy::all)]
@@ -58,32 +80,42 @@ pub use analysis::result::{
 pub use config::AnalysisConfig;
 pub use error::AnalysisError;
 
-/// Main analysis function
-///
-/// Analyzes audio samples and returns comprehensive analysis results including
-/// BPM, key, beat grid, and confidence scores.
+// Compiles and runs the Rust code blocks in README.md as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
+/// Run the full analysis: tempo, beat grid and key.
 ///
 /// # Arguments
 ///
-/// * `samples` - Mono audio samples, normalized to [-1.0, 1.0]
-/// * `sample_rate` - Sample rate in Hz (typically 44100 or 48000)
-/// * `config` - Analysis configuration parameters
+/// * `samples` - Mono audio samples in [-1.0, 1.0]
+/// * `sample_rate` - Sample rate in Hz (tuned at 44100)
+/// * `config` - Analysis configuration; [`AnalysisConfig::default`] is the tuned set
 ///
 /// # Returns
 ///
-/// `AnalysisResult` containing BPM, key, beat grid, and confidence metrics
+/// An [`AnalysisResult`] with BPM, key, beat grid, their confidences and metadata.
+/// `bpm` is 0.0 (with an empty beat grid) when no tempo could be estimated, and the key is
+/// `Key::Major(0)` with zero confidence when key detection could not run. Neither case is an
+/// error. The overall [`AnalysisConfidence`] is not part of the result: call
+/// [`compute_confidence`] for it.
 ///
 /// # Errors
 ///
-/// Returns `AnalysisError` if analysis fails (invalid input, processing error, etc.)
+/// [`AnalysisError::InvalidInput`] for empty input, a zero sample rate or hop size, or
+/// non-finite samples; [`AnalysisError::ProcessingError`] if silence trimming leaves no
+/// audio. Errors from later stages are passed through.
 ///
 /// # Example
 ///
 /// ```no_run
 /// use stratum_dsp::{analyze_audio, AnalysisConfig};
 ///
-/// let samples = vec![0.0f32; 44100 * 30]; // 30 seconds of silence
+/// # let samples: Vec<f32> = vec![];
+/// // `samples`: decoded mono f32 audio at 44.1 kHz
 /// let result = analyze_audio(&samples, 44100, AnalysisConfig::default())?;
+/// println!("{:.2} BPM, key {}", result.bpm, result.key.alphanumeric());
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn analyze_audio(

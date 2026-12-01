@@ -1,5 +1,10 @@
 # Phase 1F: Tempogram BPM Pivot - Benchmark Results
 
+> **Historical document.** Written during development of v1.0.0 or earlier and not updated
+> since. Code, APIs, configuration defaults and numbers in it may not match the current crate.
+> For current behaviour see [`PIPELINE.md`](../../PIPELINE.md) and the
+> [API documentation](https://docs.rs/stratum-dsp).
+
 **Date**: 2025-12-18  
 **Status**: ✅ **COMPLETE**  
 **Benchmark Suite**: `benches/audio_analysis_bench.rs` + batch throughput (`examples/analyze_batch.rs`)

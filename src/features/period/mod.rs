@@ -1,12 +1,14 @@
 //! Period estimation modules
 //!
 //! BPM detection using two approaches:
-//! - **Tempogram (NEW)**: Global temporal analysis using Fourier tempogram (85%+ accuracy)
+//! - **Tempogram** (used by default): global analysis of a novelty curve
 //!   - Novelty curve extraction (spectral flux, energy flux, HFC)
 //!   - FFT tempogram (frequency-domain analysis)
 //!   - Autocorrelation tempogram (direct hypothesis testing)
 //!   - Multi-resolution validation
-//! - **Legacy methods (deprecated)**: Frame-by-frame analysis (30% accuracy)
+//!   - Final BPM refinement ([`refine`])
+//! - **Legacy onset-list methods**: used only as a fallback when the tempogram fails, or when
+//!   `AnalysisConfig::force_legacy_bpm` is set. Much less accurate than the tempogram.
 //!   - Autocorrelation
 //!   - Comb filterbank
 //!   - Candidate filtering and merging
@@ -22,7 +24,7 @@
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 //!
-//! # Example (Legacy - Deprecated)
+//! # Example (Legacy fallback)
 //!
 //! ```no_run
 //! use stratum_dsp::features::period::estimate_bpm;
@@ -34,7 +36,7 @@
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
-// Legacy modules (deprecated, will be removed in v0.9.2)
+// Legacy onset-list estimators (fallback path), plus the v1.1 BPM refinement stage (`refine`)
 pub mod autocorrelation;
 pub mod candidate_filter;
 pub mod comb_filter;
@@ -48,7 +50,7 @@ pub mod tempogram;
 pub mod tempogram_autocorr;
 pub mod tempogram_fft;
 
-// Legacy exports (deprecated)
+// Legacy exports (fallback path)
 pub use autocorrelation::estimate_bpm_from_autocorrelation;
 pub use candidate_filter::merge_bpm_candidates;
 pub use comb_filter::{coarse_to_fine_search, estimate_bpm_from_comb_filter};

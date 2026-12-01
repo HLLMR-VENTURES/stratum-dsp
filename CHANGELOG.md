@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed phase-by-phase implementation history and tuning logs live in `docs/progress-reports/`.
 
+## [Unreleased]
+
+### Documentation
+- README rewritten for 1.2: corrected repository links, key notation, configuration defaults
+  and example commands; README code examples now run as doctests; accuracy and speed figures
+  labelled as v1.0.0 measurements on a private library.
+- `AnalysisConfig` field docs now state the actual defaults (about 20 were wrong) and mark
+  fields that have no effect. Result, confidence, error and `ml` docs describe what the code
+  does.
+- `PIPELINE.md`, `DEVELOPMENT.md`, `CONTRIBUTING.md` and `ROADMAP.md` updated for the 1.2
+  pipeline stages and the v2 roadmap. Development reports in `docs/` marked as historical.
+
 ## [1.2.0] - 2026-12-01
 
 Internal restructuring with no change in results, plus two focused entry points.
@@ -32,13 +44,13 @@ are deprecated but still work. Every fix below has a regression test
 ### Fixed
 - **Key detection mode bias and zero confidence.** Major and minor template scores were
   normalized separately, which forced the best major and best minor key to tie at 1.0. Ties
-  resolved to the major key and `key_confidence` collapsed to ~0 (reported in #1). The
+  resolved to the major key and `key_confidence` collapsed to ~0 (reported in [#1]). The
   per-mode normalization is removed; templates were already L2-normalized.
 - **Nondeterministic key results.** A "top-3 weighted vote" through a `HashMap` could only
   change the result on exact ties, where it depended on hash iteration order. Removed;
   sorting is now stable and deterministic.
 - **BPM precision.** The autocorrelation tempogram truncated the beat period to a whole number
-  of novelty frames, worth several BPM near 128–175 (e.g. 128 → 127.0, 140 → 139.85, #1).
+  of novelty frames, worth several BPM near 128–175 (e.g. 128 → 127.0, 140 → 139.85, [#1]).
   A new refinement stage (`features::period::refine`) searches ±3 % around the chosen tempo
   using harmonic phase coherence over the whole track, and reports the nearest whole BPM
   when it fits essentially as well. The tempo family (e.g. 87 vs 174) is never changed.
@@ -112,7 +124,11 @@ println!("BPM: {:.1} | Key: {} ({})",
 
 ---
 
-## [Unreleased]
+## Pre-1.0.0 development notes
+
+> This section was headed `[Unreleased]` and sat below the 1.0.0 entry. Everything in it
+> shipped in 1.0.0 or earlier; the heading was renamed so it no longer reads as pending work.
+> The "Planned" items are superseded by [`ROADMAP.md`](ROADMAP.md).
 
 ### Planned
 - Phase 2 ML refinement (feature-gated `ml`)
@@ -139,3 +155,9 @@ println!("BPM: {:.1} | Key: {} ({})",
 ### Removed
 - Unused dependencies: `ndarray`, `ndarray-linalg`
 - Unimplemented public IO stubs moved out of the crate (archived under `archive/`)
+
+[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/releases/tag/v1.0.0
+[#1]: https://github.com/HLLMR-VENTURES/stratum-dsp/issues/1

@@ -1,15 +1,8 @@
-//! Confidence scoring module
+//! Confidence scoring.
 //!
-//! Generates trustworthiness scores for analysis results. This module provides
-//! comprehensive confidence scoring that combines individual feature confidences
-//! into an overall assessment of analysis quality.
-//!
-//! # Confidence Components
-//!
-//! 1. **BPM Confidence**: Based on method agreement, peak prominence, and octave error handling
-//! 2. **Key Confidence**: Based on template matching score difference and key clarity
-//! 3. **Grid Stability**: Based on beat grid consistency and tempo variation
-//! 4. **Overall Confidence**: Weighted combination of all components
+//! [`compute_confidence`] combines the BPM confidence, key confidence (adjusted for key
+//! clarity) and grid stability of an [`AnalysisResult`] into an overall score, and adds flags
+//! for low scores.
 //!
 //! # Example
 //!
@@ -28,80 +21,38 @@
 use super::result::{AnalysisFlag, AnalysisResult};
 use serde::{Deserialize, Serialize};
 
-/// Analysis confidence scores
+/// Confidence scores computed by [`compute_confidence`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalysisConfidence {
-    /// BPM confidence (0.0-1.0)
-    ///
-    /// Based on:
-    /// - Method agreement (autocorrelation + comb filterbank)
-    /// - Peak prominence in period estimation
-    /// - Octave error handling
+    /// BPM confidence (0.0-1.0): the result's `bpm_confidence`, reduced by 30% when a
+    /// metadata warning mentions BPM; 0.0 when `bpm` is 0.
     pub bpm_confidence: f32,
 
-    /// Key confidence (0.0-1.0)
-    ///
-    /// Based on:
-    /// - Template matching score difference
-    /// - Key clarity (tonal strength)
-    /// - Chroma vector quality
+    /// Key confidence (0.0-1.0): the result's `key_confidence`, scaled down for low key
+    /// clarity (×0.6 below 0.2, ×0.85 below 0.5) and by 30% when a metadata warning concerns
+    /// the key.
     pub key_confidence: f32,
 
-    /// Grid stability (0.0-1.0)
-    ///
-    /// Based on:
-    /// - Beat grid consistency (coefficient of variation)
-    /// - Tempo variation detection
-    /// - Downbeat alignment
+    /// Grid stability (0.0-1.0): the result's `grid_stability`, clamped.
     pub grid_stability: f32,
 
-    /// Overall confidence (weighted average)
+    /// Overall confidence (0.0-1.0).
     ///
-    /// Weighted combination of BPM, key, and grid stability:
-    /// - BPM: 40% weight
-    /// - Key: 30% weight
-    /// - Grid: 30% weight
+    /// When both BPM and key confidence are above 0: 40% BPM + 30% key + 30% grid stability.
+    /// When only one of them is above 0: that one × 0.6. Otherwise 0.0.
     pub overall_confidence: f32,
 
-    /// Confidence flags indicating specific issues
+    /// The result's metadata flags, plus [`AnalysisFlag::MultimodalBpm`] (BPM confidence
+    /// below 0.3), [`AnalysisFlag::WeakTonality`] (key confidence below 0.2) and
+    /// [`AnalysisFlag::TempoVariation`] (grid stability below 0.3). A flag can appear twice.
     pub flags: Vec<AnalysisFlag>,
 }
 
-/// Compute confidence scores for analysis result
+/// Compute confidence scores for an analysis result.
 ///
-/// This function analyzes the analysis result and computes comprehensive
-/// confidence scores for each component (BPM, key, beat grid) as well as
-/// an overall confidence score.
-///
-/// # Arguments
-///
-/// * `result` - Analysis result from `analyze_audio()`
-///
-/// # Returns
-///
-/// `AnalysisConfidence` with individual and overall confidence scores
-///
-/// # Algorithm
-///
-/// 1. **BPM Confidence**: Uses the confidence from period estimation, adjusted for:
-///    - Method agreement (both autocorrelation and comb filterbank agree)
-///    - Peak prominence (strong vs weak peaks)
-///    - Edge cases (BPM = 0 indicates failure)
-///
-/// 2. **Key Confidence**: Uses the confidence from key detection, adjusted for:
-///    - Key clarity (tonal strength)
-///    - Template matching score difference
-///    - Edge cases (low confidence indicates ambiguous/atonal music)
-///
-/// 3. **Grid Stability**: Uses the grid stability from beat tracking, adjusted for:
-///    - Beat interval consistency
-///    - Tempo variation detection
-///    - Edge cases (empty grid indicates failure)
-///
-/// 4. **Overall Confidence**: Weighted average:
-///    - BPM: 40% weight (most important for DJ use case)
-///    - Key: 30% weight
-///    - Grid: 30% weight
+/// [`analyze_audio`](crate::analyze_audio) does not include these scores in its result; call
+/// this function on the result when you need them. The scores are derived only from the
+/// result's own fields. Each field of [`AnalysisConfidence`] documents its formula.
 ///
 /// # Example
 ///
@@ -225,8 +176,8 @@ impl AnalysisConfidence {
 /// Compute BPM confidence from analysis result
 ///
 /// BPM confidence is based on:
-/// - The confidence score from period estimation
-/// - Method agreement (both autocorrelation and comb filterbank agree)
+/// - The confidence reported by tempo estimation
+/// - BPM warnings in the metadata
 /// - Edge cases (BPM = 0 indicates failure)
 fn compute_bpm_confidence(result: &AnalysisResult) -> f32 {
     if result.bpm <= 0.0 {

@@ -1,9 +1,11 @@
-//! ML refinement modules (Phase 2)
+//! Placeholder for ML refinement (requires the `ml` feature).
 //!
-//! Optional ONNX model inference for edge case correction and confidence refinement.
+//! **Not implemented.** Model loading, inference and refinement return
+//! [`AnalysisError::NotImplemented`], and edge-case detection returns an empty list.
+//! [`analyze_audio`](crate::analyze_audio) does not call this module. Enabling the feature
+//! only adds the `ort` (ONNX Runtime) dependency.
 //!
-//! Note: This module is feature-gated behind `--features ml` and remains a Phase 2 integration
-//! point. Phase 1 ships as a pure DSP pipeline.
+//! [`AnalysisError::NotImplemented`]: crate::AnalysisError::NotImplemented
 
 #[cfg(feature = "ml")]
 pub mod onnx_model;
