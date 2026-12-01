@@ -78,6 +78,15 @@ pub(crate) fn preprocess(
         .map(|(_, end)| *end as f32 / sample_rate as f32)
         .unwrap_or(0.0);
 
+    // Checked last so inputs failing an earlier check keep returning that error. Same error
+    // `detect_energy_flux_onsets` returns; `analyze_key` skips onsets and would otherwise
+    // divide by zero in the STFT.
+    if config.hop_size == 0 {
+        return Err(AnalysisError::InvalidInput(
+            "Hop size must be > 0".to_string(),
+        ));
+    }
+
     Ok(Prepared {
         trimmed: trimmed_samples,
         trim_offset_seconds,

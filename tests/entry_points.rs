@@ -85,3 +85,15 @@ fn analyze_key_matches_analyze_audio_with_beat_synchronous_chroma() {
     assert_eq!(k.key_confidence, full.key_confidence);
     assert_eq!(k.key_clarity, full.key_clarity);
 }
+
+#[test]
+fn invalid_hop_size_is_an_error_for_every_entry_point() {
+    let cfg = || AnalysisConfig {
+        hop_size: 0,
+        ..AnalysisConfig::default()
+    };
+    let x = click_track(128.0, 0.0, 10.0);
+    assert!(analyze_audio(&x, SR, cfg()).is_err());
+    assert!(analyze_bpm(&x, SR, cfg()).is_err());
+    assert!(analyze_key(&x, SR, cfg()).is_err());
+}
