@@ -1,0 +1,58 @@
+{
+  "beat_grid": {
+    "bars": [
+      0.4676643908023834,
+      3.2801644802093506,
+      6.09266471862793
+    ],
+    "beats": [
+      0.4676643908023834,
+      0.936414361000061,
+      1.405164361000061,
+      1.873914361000061,
+      2.3426644802093506,
+      2.8114144802093506,
+      3.2801644802093506,
+      3.7489144802093506,
+      4.21766471862793,
+      4.68641471862793,
+      5.15516471862793,
+      5.62391471862793,
+      6.09266471862793,
+      6.56141471862793,
+      7.03016471862793
+    ],
+    "downbeats": [
+      0.4676643908023834,
+      3.2801644802093506,
+      6.09266471862793
+    ]
+  },
+  "bpm": 128.0,
+  "bpm_confidence": 0.13243825733661652,
+  "grid_stability": 0.9999998807907104,
+  "key": {
+    "Major": 6
+  },
+  "key_clarity": 0.7076379060745239,
+  "key_confidence": 0.06109476462006569,
+  "metadata": {
+    "algorithm_version": "1.1.0",
+    "confidence_warnings": [
+      "Low key detection confidence: 0.06 (may indicate ambiguous or atonal music)"
+    ],
+    "duration_seconds": 7.5,
+    "flags": [],
+    "methods_used": [
+      "energy_flux",
+      "chroma_extraction",
+      "key_detection"
+    ],
+    "onset_method_consensus": 1.0,
+    "processing_time_ms": 0.0,
+    "sample_rate": 44100,
+    "tempogram_multi_res_triggered": false,
+    "tempogram_multi_res_used": false,
+    "tempogram_percussive_triggered": false
+  }
+}

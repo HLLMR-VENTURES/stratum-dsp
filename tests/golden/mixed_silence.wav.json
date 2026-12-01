@@ -1,0 +1,41 @@
+{
+  "beat_grid": {
+    "bars": [
+      5.047007083892822
+    ],
+    "beats": [
+      5.047007083892822,
+      6.547007083892822
+    ],
+    "downbeats": [
+      5.047007083892822
+    ]
+  },
+  "bpm": 40.0,
+  "bpm_confidence": 0.30205127596855164,
+  "grid_stability": 1.0,
+  "key": {
+    "Major": 9
+  },
+  "key_clarity": 0.7230823040008545,
+  "key_confidence": 0.03722244128584862,
+  "metadata": {
+    "algorithm_version": "1.1.0",
+    "confidence_warnings": [
+      "Low key detection confidence: 0.04 (may indicate ambiguous or atonal music)"
+    ],
+    "duration_seconds": 5.038730144500732,
+    "flags": [],
+    "methods_used": [
+      "energy_flux",
+      "chroma_extraction",
+      "key_detection"
+    ],
+    "onset_method_consensus": 1.0,
+    "processing_time_ms": 0.0,
+    "sample_rate": 44100,
+    "tempogram_multi_res_triggered": false,
+    "tempogram_multi_res_used": false,
+    "tempogram_percussive_triggered": false
+  }
+}
