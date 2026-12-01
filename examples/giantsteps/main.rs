@@ -2,7 +2,7 @@
 //! for `analyze_key` and `analyze_bpm`. See `benchmarks/giantsteps/README.md`.
 //!
 //! ```text
-//! cargo run --release --example giantsteps -- [--data DIR] [--dataset key|tempo|all]
+//! cargo run --release --example giantsteps -- [--data DIR] [--dataset key|tempo|mtg-key|all]
 //!                                             [--limit N] [--jobs N] [--out DIR]
 //! ```
 //!
@@ -21,7 +21,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
-use stratum_dsp::{analyze_bpm, analyze_key, AnalysisConfig};
+use stratum_dsp::{analyze_bpm, analyze_key, AnalysisConfig, Key};
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error as SymError;
@@ -34,6 +34,7 @@ struct Args {
     data: PathBuf,
     key: bool,
     tempo: bool,
+    mtg_key: bool,
     limit: Option<usize>,
     jobs: usize,
     out: Option<PathBuf>,
@@ -48,6 +49,7 @@ fn parse_args() -> Result<Args, String> {
         data: repo_root().join(".bench-data"),
         key: true,
         tempo: true,
+        mtg_key: false,
         limit: None,
         jobs: std::thread::available_parallelism()
             .map(|n| n.get().saturating_sub(1).max(1))
@@ -62,8 +64,17 @@ fn parse_args() -> Result<Args, String> {
             "--dataset" => match value("--dataset")?.as_str() {
                 "key" => args.tempo = false,
                 "tempo" => args.key = false,
+                "mtg-key" => {
+                    args.key = false;
+                    args.tempo = false;
+                    args.mtg_key = true;
+                }
                 "all" => {}
-                other => return Err(format!("unknown dataset {other:?} (key, tempo or all)")),
+                other => {
+                    return Err(format!(
+                        "unknown dataset {other:?} (key, tempo, mtg-key or all)"
+                    ))
+                }
             },
             "--limit" => {
                 args.limit = Some(
@@ -244,19 +255,58 @@ fn class_name(c: TempoClass) -> &'static str {
     }
 }
 
-fn run_key(dir: &Path, limit: Option<usize>, timings: &mut Vec<Timing>) -> Result<Value, String> {
-    let mut annotations = list(&dir.join("annotations/key"), "key")?;
-    if let Some(n) = limit {
-        annotations.truncate(n);
-    }
-    let rows: Vec<(Value, Option<KeyRelation>, Timing)> = annotations
-        .par_iter()
+/// GiantSteps Key: one `<id>.LOFI.key` file per track.
+fn key_entries(dir: &Path) -> Result<Vec<(String, String)>, String> {
+    Ok(list(&dir.join("annotations/key"), "key")?
+        .iter()
         .map(|ann| {
-            let id = track_id(ann);
-            let label = fs::read_to_string(ann)
-                .unwrap_or_default()
-                .trim()
-                .to_string();
+            let label = fs::read_to_string(ann).unwrap_or_default();
+            (track_id(ann), label.trim().to_string())
+        })
+        .collect())
+}
+
+/// GiantSteps MTG Key: `annotations/annotations.txt`, tab-separated `ID, MANUAL KEY, C`.
+/// Keeps the tracks with a single key and annotator confidence `C` = 2, as Korzeniowski &
+/// Widmer (2017) did. Ambiguous (`-`) and multi-key (`C minor / F# minor`) labels are dropped.
+fn mtg_key_entries(dir: &Path) -> Result<Vec<(String, String)>, String> {
+    let path = dir.join("annotations/annotations.txt");
+    let text = fs::read_to_string(&path).map_err(|e| {
+        format!(
+            "{}: {e}. Fetch the data first: scripts/fetch_giantsteps.ps1 -Datasets mtg-key",
+            path.display()
+        )
+    })?;
+    let mut entries: Vec<(String, String)> = text
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let mut cols = line.split('\t');
+            let (id, label, conf) = (cols.next()?, cols.next()?.trim(), cols.next()?);
+            (conf.trim() == "2" && parse_key(label).is_some())
+                .then(|| (id.trim().to_string(), label.to_string()))
+        })
+        .collect();
+    entries.sort();
+    Ok(entries)
+}
+
+/// Per-track key outcome: relation to the reference, and whether reference and estimate are minor.
+type KeyOutcome = (KeyRelation, bool, bool);
+
+fn run_key(
+    dir: &Path,
+    mut entries: Vec<(String, String)>,
+    limit: Option<usize>,
+    timings: &mut Vec<Timing>,
+) -> Result<Value, String> {
+    if let Some(n) = limit {
+        entries.truncate(n);
+    }
+    let rows: Vec<(Value, Option<KeyOutcome>, Timing)> = entries
+        .par_iter()
+        .map(|(id, label)| {
+            let (id, label) = (id.clone(), label.clone());
             let Some(reference) = parse_key(&label) else {
                 let row = json!({"id": id, "reference": label, "error": "unparseable reference"});
                 return (row, None, (0.0, 0.0));
@@ -274,7 +324,8 @@ fn run_key(dir: &Path, limit: Option<usize>, timings: &mut Vec<Timing>) -> Resul
                         "confidence": round3(k.key_confidence as f64),
                         "relation": relation_name(rel),
                     });
-                    (row, Some(rel), t.timing)
+                    let minor = |k: Key| matches!(k, Key::Minor(_));
+                    (row, Some((rel, minor(reference), minor(k.key))), t.timing)
                 }
                 Err(e) => (
                     json!({"id": id, "reference": label, "error": e}),
@@ -299,13 +350,28 @@ fn run_key(dir: &Path, limit: Option<usize>, timings: &mut Vec<Timing>) -> Resul
         counts.insert(r, 0);
     }
     let (mut mirex, mut desc) = (0.0, 0.0);
-    for (_, rel, _) in &rows {
-        if let Some(rel) = rel {
+    // Per reference mode (0 = major, 1 = minor): tracks, MIREX sum, exact matches.
+    let mut by_mode = [(0usize, 0.0f64, 0usize); 2];
+    let mut estimated_minor = 0;
+    for (_, outcome, _) in &rows {
+        if let Some((rel, ref_minor, est_minor)) = outcome {
             *counts.get_mut(relation_name(*rel)).unwrap() += 1;
             mirex += rel.mirex_score();
             desc += rel.score_allow_descending_fifths();
+            let m = &mut by_mode[*ref_minor as usize];
+            m.0 += 1;
+            m.1 += rel.mirex_score();
+            m.2 += (*rel == KeyRelation::Same) as usize;
+            estimated_minor += *est_minor as usize;
         }
     }
+    let mode_summary = |(tracks, score, exact): (usize, f64, usize)| {
+        json!({
+            "tracks": tracks,
+            "mirex_weighted_score": round3(100.0 * score / tracks.max(1) as f64),
+            "exact_percent": pct(exact, tracks),
+        })
+    };
     timings.extend(rows.iter().map(|r| r.2));
     let relations: BTreeMap<&str, Value> = counts
         .iter()
@@ -319,6 +385,9 @@ fn run_key(dir: &Path, limit: Option<usize>, timings: &mut Vec<Timing>) -> Resul
             "weighted_score_with_descending_fifths": round3(100.0 * desc / n.max(1) as f64),
             "exact_percent": pct(counts["same"], n),
             "relations": relations,
+            "reference_major": mode_summary(by_mode[0]),
+            "reference_minor": mode_summary(by_mode[1]),
+            "estimated_minor_percent": pct(estimated_minor, n - errors),
         },
         "tracks": rows.into_iter().map(|r| r.0).collect::<Vec<_>>(),
     }))
@@ -479,6 +548,69 @@ fn utc_date() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+fn render_key(s: &mut String, key: &Value, title: &str) {
+    if key.is_null() {
+        return;
+    }
+    let _ = writeln!(s, "## {title}\n");
+    let _ = writeln!(s, "| Metric | Value |\n|---|---|");
+    let _ = writeln!(s, "| Tracks | {} |", key["tracks"]);
+    let _ = writeln!(
+        s,
+        "| MIREX weighted score | **{:.1} %** |",
+        key["mirex_weighted_score"].as_f64().unwrap_or(0.0)
+    );
+    let _ = writeln!(
+        s,
+        "| Exact key | {:.1} % |",
+        key["exact_percent"].as_f64().unwrap_or(0.0)
+    );
+    let _ = writeln!(
+        s,
+        "| Weighted score, fifths in both directions | {:.1} % |",
+        key["weighted_score_with_descending_fifths"]
+            .as_f64()
+            .unwrap_or(0.0)
+    );
+    let _ = writeln!(s, "| Errors (not analyzed) | {} |\n", key["errors"]);
+    let _ = writeln!(s, "| Estimate vs reference | Tracks | % |\n|---|---|---|");
+    for (name, label) in [
+        ("same", "Same key"),
+        ("fifth_above", "Fifth above (0.5)"),
+        ("fifth_below", "Fifth below (0 in MIREX)"),
+        ("relative", "Relative major/minor (0.3)"),
+        ("parallel", "Parallel major/minor (0.2)"),
+        ("other", "Other (0)"),
+    ] {
+        let r = &key["relations"][name];
+        let _ = writeln!(
+            s,
+            "| {label} | {} | {:.1} |",
+            r["count"],
+            r["percent"].as_f64().unwrap_or(0.0)
+        );
+    }
+    let _ = writeln!(
+        s,
+        "\n| Reference mode | Tracks | MIREX | Exact |\n|---|---|---|---|"
+    );
+    for (name, label) in [("reference_major", "Major"), ("reference_minor", "Minor")] {
+        let m = &key[name];
+        let _ = writeln!(
+            s,
+            "| {label} | {} | {:.1} % | {:.1} % |",
+            m["tracks"],
+            m["mirex_weighted_score"].as_f64().unwrap_or(0.0),
+            m["exact_percent"].as_f64().unwrap_or(0.0)
+        );
+    }
+    let _ = writeln!(
+        s,
+        "\nEstimates in a minor key: {:.1} %.\n",
+        key["estimated_minor_percent"].as_f64().unwrap_or(0.0)
+    );
+}
+
 fn render_markdown(results: &Value) -> String {
     let m = &results["meta"];
     let mut s = String::new();
@@ -494,48 +626,16 @@ fn render_markdown(results: &Value) -> String {
         m["arch"].as_str().unwrap_or("?"),
         m["jobs"],
     );
-    let key = &results["key"]["summary"];
-    if !key.is_null() {
-        let _ = writeln!(s, "## Key: GiantSteps Key (`analyze_key`)\n");
-        let _ = writeln!(s, "| Metric | Value |\n|---|---|");
-        let _ = writeln!(s, "| Tracks | {} |", key["tracks"]);
-        let _ = writeln!(
-            s,
-            "| MIREX weighted score | **{:.1} %** |",
-            key["mirex_weighted_score"].as_f64().unwrap_or(0.0)
-        );
-        let _ = writeln!(
-            s,
-            "| Exact key | {:.1} % |",
-            key["exact_percent"].as_f64().unwrap_or(0.0)
-        );
-        let _ = writeln!(
-            s,
-            "| Weighted score, fifths in both directions | {:.1} % |",
-            key["weighted_score_with_descending_fifths"]
-                .as_f64()
-                .unwrap_or(0.0)
-        );
-        let _ = writeln!(s, "| Errors (not analyzed) | {} |\n", key["errors"]);
-        let _ = writeln!(s, "| Estimate vs reference | Tracks | % |\n|---|---|---|");
-        for (name, label) in [
-            ("same", "Same key"),
-            ("fifth_above", "Fifth above (0.5)"),
-            ("fifth_below", "Fifth below (0 in MIREX)"),
-            ("relative", "Relative major/minor (0.3)"),
-            ("parallel", "Parallel major/minor (0.2)"),
-            ("other", "Other (0)"),
-        ] {
-            let r = &key["relations"][name];
-            let _ = writeln!(
-                s,
-                "| {label} | {} | {:.1} |",
-                r["count"],
-                r["percent"].as_f64().unwrap_or(0.0)
-            );
-        }
-        s.push('\n');
-    }
+    render_key(
+        &mut s,
+        &results["key"]["summary"],
+        "Key: GiantSteps Key (`analyze_key`)",
+    );
+    render_key(
+        &mut s,
+        &results["mtg_key"]["summary"],
+        "Key, development set: GiantSteps MTG Key (`analyze_key`)",
+    );
     let tempo = &results["tempo"]["summary"];
     if !tempo.is_null() {
         let _ = writeln!(s, "## Tempo: GiantSteps Tempo (`analyze_bpm`)\n");
@@ -628,18 +728,24 @@ fn main() {
     if args.tempo {
         datasets.push("tempo");
     }
+    if args.mtg_key {
+        datasets.push("mtg-key");
+    }
     for ds in datasets {
         let dir = args.data.join(ds);
         eprintln!("running {ds} ...");
-        let out = if ds == "key" {
-            run_key(&dir, args.limit, &mut timings)
-        } else {
-            run_tempo(&dir, args.limit, &mut timings)
+        let out = match ds {
+            "key" => key_entries(&dir).and_then(|e| run_key(&dir, e, args.limit, &mut timings)),
+            "mtg-key" => {
+                mtg_key_entries(&dir).and_then(|e| run_key(&dir, e, args.limit, &mut timings))
+            }
+            _ => run_tempo(&dir, args.limit, &mut timings),
         };
+        let name = ds.replace('-', "_");
         match out {
             Ok(v) => {
-                results[ds] = v;
-                results["meta"][format!("{ds}_dataset_commit")] =
+                results[&name] = v;
+                results["meta"][format!("{name}_dataset_commit")] =
                     json!(git(&dir, &["rev-parse", "--short", "HEAD"])
                         .unwrap_or_else(|| "unknown".into()));
             }
