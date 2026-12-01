@@ -626,7 +626,11 @@ fn frame_to_hpcp_tuned_band(
     let decay = harmonic_decay.clamp(0.0, 1.0);
     let p = mag_power.clamp(0.05, 1.0);
 
-    // 2) Add peak contributions across harmonics.
+    // 2) Add each peak's contribution to the fundamentals it could be a harmonic of.
+    //
+    // A peak at `f0` may be partial `h` of a note at `f0 / h`, so it is credited there with a
+    // weight that decays with `h` (HPCP, Gómez 2006). Crediting `f0 * h` instead would add every
+    // note's 3rd harmonic, a fifth above, and bias key detection towards the dominant.
     //
     // If whitening is enabled, we only use it to *select* peaks (robust local-max detection and
     // ranking), but we still weight peak strength using the original magnitudes. This avoids
@@ -642,13 +646,9 @@ fn frame_to_hpcp_tuned_band(
         }
 
         for h in 1..=hmax {
-            let fh = f0 * (h as f32);
-            if fh > fmax {
-                break;
-            }
-            if fh < fmin {
-                continue;
-            }
+            // Only the peak has to be in band. Its candidate fundamental may lie below `fmin`:
+            // chroma folds octaves, so only its pitch class matters.
+            let fh = f0 / (h as f32);
 
             let semitone = 12.0 * (fh / A4_FREQ).log2() + SEMITONE_OFFSET - tuning_offset_semitones;
             let semitone_pc = semitone.rem_euclid(12.0);
@@ -1621,5 +1621,39 @@ mod tests {
 
         assert_eq!(chroma_soft.len(), chroma_hard.len());
         assert!(!chroma_soft.is_empty());
+    }
+
+    /// Magnitude frame (8192-point FFT at 44.1 kHz) holding the first `n` partials of `f0`,
+    /// partial `h` with amplitude `1/h`.
+    fn harmonic_tone_frame(f0: f32, n: usize) -> Vec<f32> {
+        let (sr, fft) = (44_100.0f32, 8192usize);
+        let mut frame = vec![0.0f32; fft / 2 + 1];
+        for h in 1..=n {
+            let bin = (f0 * h as f32 * fft as f32 / sr).round() as usize;
+            frame[bin] += 1.0 / h as f32;
+        }
+        frame
+    }
+
+    fn hpcp(frame: &[f32], num_harmonics: usize) -> Vec<f32> {
+        frame_to_hpcp_tuned(frame, 44_100, 8192, 0.5, 0.0, 24, num_harmonics, 0.6, 1.0, false, 31)
+            .unwrap()
+    }
+
+    #[test]
+    fn hpcp_harmonic_summation_credits_the_fundamental_not_the_fifth() {
+        // C3 with six partials: C, C, G, C, E, G. Its 3rd and 6th partials are G, a fifth above.
+        let frame = harmonic_tone_frame(130.81, 6);
+        let (c, g) = (0, 7);
+        let plain = hpcp(&frame, 1);
+        let summed = hpcp(&frame, 4);
+        // Harmonic summation exists to move overtone energy back to the fundamental, so G
+        // relative to C must not grow when it is switched on.
+        assert!(
+            summed[g] / summed[c] <= plain[g] / plain[c] + 1e-6,
+            "G/C rose from {:.3} to {:.3} with harmonic summation",
+            plain[g] / plain[c],
+            summed[g] / summed[c]
+        );
     }
 }

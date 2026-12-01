@@ -122,7 +122,7 @@ pub(crate) fn shift_grid(grid: BeatGrid, offset_seconds: f32) -> BeatGrid;
 
 **Why these shapes (from the data-flow audit):**
 - **`detect_key` returns `Result`.** Its segment-voting loop propagates errors with `?` (lib.rs:1436, 1438), bypassing the `Key::Major(0)` fallbacks. Returning a plain tuple would change behaviour.
-- **`estimate_tempo` returns `Result`.** The legacy estimator's `?` (lib.rs:331, 340) aborts the whole analysis today. That stays as it is in this phase; changing it is Phase 5.
+- **`estimate_tempo` returns `Result`.** The legacy estimator's `?` (lib.rs:331, 340) aborts the whole analysis today. That stays as it is in this phase; changing it is the 2.0 API phase (phase 6 since the 2026-12-01 renumbering).
 - **The STFT is its own stage.** It is computed at lib.rs:182 but also read by key detection (1070, 1074). Splitting it out lets `analyze_key` skip tempo estimation.
 - **`processing_time_ms` keeps its current scope.** Today it is measured after key detection and before warnings/result build (lib.rs:1627), and `analyze_audio` keeps it there.
 

@@ -17,13 +17,14 @@ This page summarizes it.
 |---|---|---|---|
 | 1 | Pipeline split, `analyze_bpm` / `analyze_key` | No | Done (1.2.0) |
 | 2 | Public benchmark: GiantSteps Key and GiantSteps Tempo, a reproducible runner, results in the README | No | Done ([`benchmarks/giantsteps/`](benchmarks/giantsteps/README.md)) |
-| 3 | Beat tracker rework (HMM state model and numerical underflow) | No | Planned |
-| 4 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Planned |
-| 5 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence | **Yes** | Planned |
-| 6 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Planned |
-| 7 | Performance work, then re-measure the README's speed figures | No | Planned |
+| 3 | Key detection rework: fix the chroma front end, EDM key profiles, a separate development set, calibrated confidence | No | In progress ([plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md)) |
+| 4 | Beat tracker rework (HMM state model and numerical underflow) | No | Planned |
+| 5 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Planned |
+| 6 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence | **Yes** | Planned |
+| 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Planned |
+| 8 | Performance work, then re-measure the README's speed figures | No | Planned |
 
-The breaking changes are collected in phase 5 so that 2.0 breaks users once.
+The breaking changes are collected in phase 6 so that 2.0 breaks users once.
 
 ## Earlier history
 
