@@ -44,6 +44,7 @@ pub mod analysis;
 pub mod config;
 pub mod error;
 pub mod features;
+mod pipeline;
 pub mod preprocessing;
 
 #[cfg(feature = "ml")]
@@ -97,70 +98,10 @@ pub fn analyze_audio(
         sample_rate
     );
 
-    if samples.is_empty() {
-        return Err(AnalysisError::InvalidInput(
-            "Empty audio samples".to_string(),
-        ));
-    }
-
-    if sample_rate == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Invalid sample rate".to_string(),
-        ));
-    }
-
-    if let Some(idx) = samples.iter().position(|s| !s.is_finite()) {
-        return Err(AnalysisError::InvalidInput(format!(
-            "Non-finite sample (NaN or infinity) at index {}",
-            idx
-        )));
-    }
-
-    // Phase 1A: Preprocessing
-    let mut processed_samples = samples.to_vec();
-
-    // 1. Normalization
-    use preprocessing::normalization::{normalize, NormalizationConfig};
-    if config.enable_normalization {
-        let norm_config = NormalizationConfig {
-            method: config.normalization,
-            target_loudness_lufs: -14.0, // Default target
-            max_headroom_db: 1.0,
-        };
-        let _loudness_metadata =
-            normalize(&mut processed_samples, norm_config, sample_rate as f32)?;
-    } else {
-        log::debug!("Skipping normalization (enable_normalization=false)");
-    }
-
-    // 2. Silence detection and trimming
-    use preprocessing::silence::{detect_and_trim, SilenceDetector};
-    let (trimmed_samples, silence_regions) = if config.enable_silence_trimming {
-        let silence_detector = SilenceDetector {
-            threshold_db: config.min_amplitude_db,
-            min_duration_ms: 500,
-            frame_size: config.frame_size,
-        };
-        detect_and_trim(&processed_samples, sample_rate, silence_detector)?
-    } else {
-        log::debug!("Skipping silence trimming (enable_silence_trimming=false)");
-        (processed_samples.clone(), Vec::new())
-    };
-
-    if trimmed_samples.is_empty() {
-        return Err(AnalysisError::ProcessingError(
-            "Audio is entirely silent after trimming".to_string(),
-        ));
-    }
-
-    // All time positions below are computed on the trimmed audio. Leading silence removed by
-    // `detect_and_trim` (a silence region starting at sample 0) must be added back to every
-    // reported time so results line up with the caller's audio (v1.1 fix).
-    let trim_offset_seconds = silence_regions
-        .first()
-        .filter(|(start, _)| *start == 0)
-        .map(|(_, end)| *end as f32 / sample_rate as f32)
-        .unwrap_or(0.0);
+    let pipeline::preprocess::Prepared {
+        trimmed: trimmed_samples,
+        trim_offset_seconds,
+    } = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
 
     // Phase 1A: Onset Detection
     // Note: For now, we only have energy flux working directly on samples
