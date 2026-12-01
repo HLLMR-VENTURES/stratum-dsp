@@ -1,0 +1,235 @@
+{
+  "beat_grid": {
+    "bars": [
+      0.4676643908023834,
+      3.2801644802093506,
+      6.09266471862793
+    ],
+    "beats": [
+      0.4676643908023834,
+      0.936414361000061,
+      1.405164361000061,
+      1.873914361000061,
+      2.3426644802093506,
+      2.8114144802093506,
+      3.2801644802093506,
+      3.7489144802093506,
+      4.21766471862793,
+      4.68641471862793,
+      5.15516471862793,
+      5.62391471862793,
+      6.09266471862793,
+      6.56141471862793,
+      7.03016471862793
+    ],
+    "downbeats": [
+      0.4676643908023834,
+      3.2801644802093506,
+      6.09266471862793
+    ]
+  },
+  "bpm": 128.0,
+  "bpm_confidence": 0.13243825733661652,
+  "grid_stability": 0.9999998807907104,
+  "key": {
+    "Major": 6
+  },
+  "key_clarity": 0.7076379060745239,
+  "key_confidence": 0.06109476462006569,
+  "metadata": {
+    "algorithm_version": "<crate version>",
+    "confidence_warnings": [
+      "Low key detection confidence: 0.06 (may indicate ambiguous or atonal music)"
+    ],
+    "duration_seconds": 7.5,
+    "flags": [],
+    "methods_used": [
+      "energy_flux",
+      "chroma_extraction",
+      "key_detection"
+    ],
+    "onset_method_consensus": 1.0,
+    "processing_time_ms": 0.0,
+    "sample_rate": 44100,
+    "tempogram_candidates": [
+      {
+        "autocorr_norm": 0.978969931602478,
+        "bpm": 126.0,
+        "fft_norm": 1.0,
+        "score": 1.22565758228302,
+        "selected": true
+      },
+      {
+        "autocorr_norm": 0.8481190800666809,
+        "bpm": 131.21795654296875,
+        "fft_norm": 0.8690258264541626,
+        "score": 1.0633336305618286,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.8021516799926758,
+        "bpm": 121.124267578125,
+        "fft_norm": 0.3976178765296936,
+        "score": 0.7689382433891296,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 1.0,
+        "bpm": 127.0,
+        "fft_norm": 0.0,
+        "score": 0.6820000410079956,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 1.0,
+        "bpm": 128.0,
+        "fft_norm": 0.0,
+        "score": 0.6820000410079956,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 1.0,
+        "bpm": 129.0,
+        "fft_norm": 0.0,
+        "score": 0.6820000410079956,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.978969931602478,
+        "bpm": 124.0,
+        "fft_norm": 0.0,
+        "score": 0.6676575541496277,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.978969931602478,
+        "bpm": 125.0,
+        "fft_norm": 0.0,
+        "score": 0.6676575541496277,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.9548636674880981,
+        "bpm": 64.0,
+        "fft_norm": 0.0,
+        "score": 0.6512170433998108,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.8757249712944031,
+        "bpm": 63.0,
+        "fft_norm": 0.0,
+        "score": 0.5587125420570374,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.7345960736274719,
+        "bpm": 42.333335876464844,
+        "fft_norm": 0.0,
+        "score": 0.4218050539493561,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.6543864011764526,
+        "bpm": 62.0,
+        "fft_norm": 0.0,
+        "score": 0.41749849915504456,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.38424184918403625,
+        "bpm": 136.26480102539062,
+        "fft_norm": 0.24730901420116425,
+        "score": 0.37424159049987793,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.5689355134963989,
+        "bpm": 117.75970458984375,
+        "fft_norm": 0.0,
+        "score": 0.3629808723926544,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.5689355134963989,
+        "bpm": 118.60084533691406,
+        "fft_norm": 0.0,
+        "score": 0.3629808723926544,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.5283007025718689,
+        "bpm": 65.60897827148438,
+        "fft_norm": 0.00001679384513408877,
+        "score": 0.33706462383270264,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.4186202883720398,
+        "bpm": 60.5621337890625,
+        "fft_norm": 0.00003094364365097135,
+        "score": 0.2670958936214447,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.38424184918403625,
+        "bpm": 137.94708251953125,
+        "fft_norm": 0.0,
+        "score": 0.24514630436897278,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.33544477820396423,
+        "bpm": 116.07742309570312,
+        "fft_norm": 0.03420107439160347,
+        "score": 0.2318667322397232,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.2213781327009201,
+        "bpm": 43.73931884765625,
+        "fft_norm": 0.0,
+        "score": 0.10958217829465866,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.17792178690433502,
+        "bpm": 141.3116455078125,
+        "fft_norm": 0.010244486853480339,
+        "score": 0.10246700048446655,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.10192868113517761,
+        "bpm": 41.333335876464844,
+        "fft_norm": 0.0,
+        "score": 0.050454698503017426,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.049300748854875565,
+        "bpm": 146.35848999023438,
+        "fft_norm": 0.0007995819905772805,
+        "score": 0.027475224807858467,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.025804976001381874,
+        "bpm": 68.13240051269531,
+        "fft_norm": 0.0,
+        "score": 0.014192736707627773,
+        "selected": false
+      },
+      {
+        "autocorr_norm": 0.0073218317702412605,
+        "bpm": 58.879852294921875,
+        "fft_norm": 0.0,
+        "score": 0.003624306758865714,
+        "selected": false
+      }
+    ],
+    "tempogram_multi_res_triggered": false,
+    "tempogram_multi_res_used": false,
+    "tempogram_percussive_triggered": false
+  }
+}

@@ -271,6 +271,39 @@ pub struct BeatGrid {
     pub bars: Vec<f32>,
 }
 
+/// Result of [`crate::analyze_bpm`]: tempo and beat grid without key detection.
+///
+/// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
+/// still deserializes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TempoResult {
+    /// BPM (0.0 when no tempo could be estimated).
+    pub bpm: f32,
+    /// BPM confidence (0.0–1.0).
+    pub bpm_confidence: f32,
+    /// Beat grid; times are measured from the start of the input audio.
+    pub beat_grid: BeatGrid,
+    /// Beat-grid stability (0.0–1.0).
+    pub grid_stability: f32,
+}
+
+/// Result of [`crate::analyze_key`]: key detection without tempo or beat tracking
+/// (unless beat-synchronous chroma is enabled, which needs a beat grid).
+///
+/// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
+/// still deserializes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct KeyResult {
+    /// Detected key.
+    pub key: Key,
+    /// Key confidence (0.0–1.0).
+    pub key_confidence: f32,
+    /// Key clarity / tonal strength (0.0–1.0).
+    pub key_clarity: f32,
+}
+
 /// Analysis flags
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AnalysisFlag {

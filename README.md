@@ -31,7 +31,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-stratum-dsp = "1.0"
+stratum-dsp = "1.2"
 ```
 
 ### From Git (Development)
@@ -63,6 +63,17 @@ let conf = compute_confidence(&result);
 println!("BPM: {:.2} (confidence: {:.2})", result.bpm, conf.bpm_confidence);
 println!("Key: {} ({})", result.key.name(), result.key.alphanumeric()); // e.g., "C (8B)", "Am (8A)"
 println!("Beat grid stability: {:.2}", result.grid_stability);
+# Ok::<(), stratum_dsp::AnalysisError>(())
+```
+
+Only need tempo or key? `analyze_bpm` and `analyze_key` run just the stages they need and return the same values `analyze_audio` would:
+
+```rust
+use stratum_dsp::AnalysisConfig;
+
+let tempo = stratum_dsp::analyze_bpm(&samples, 44100, AnalysisConfig::default())?;
+let key = stratum_dsp::analyze_key(&samples, 44100, AnalysisConfig::default())?;
+println!("{:.2} BPM, {}", tempo.bpm, key.key.alphanumeric());
 # Ok::<(), stratum_dsp::AnalysisError>(())
 ```
 
