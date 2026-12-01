@@ -3,8 +3,10 @@
 //! until the public entry point shifts them back (see `Prepared::trim_offset_seconds`).
 
 pub(crate) mod beats;
+pub(crate) mod key;
 pub(crate) mod onsets;
 pub(crate) mod preprocess;
+pub(crate) mod report;
 pub(crate) mod spectrogram;
 pub(crate) mod tempo;
 
