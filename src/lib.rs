@@ -52,7 +52,7 @@ pub mod ml;
 
 // Re-export main types
 pub use analysis::confidence::{compute_confidence, AnalysisConfidence};
-pub use analysis::result::{AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyType};
+pub use analysis::result::{AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyType, TempoResult};
 pub use config::AnalysisConfig;
 pub use error::AnalysisError;
 
@@ -210,4 +210,42 @@ pub fn analyze_audio(
 
     // Return result with Phase 1E confidence scoring integrated
     Ok(result)
+}
+
+/// Tempo and beat grid only: skips key detection, so it is faster than [`analyze_audio`].
+/// Results are identical to the corresponding fields of [`analyze_audio`] for the same input
+/// and config.
+///
+/// # Errors
+///
+/// Same as [`analyze_audio`].
+pub fn analyze_bpm(
+    samples: &[f32],
+    sample_rate: u32,
+    config: AnalysisConfig,
+) -> Result<TempoResult, AnalysisError> {
+    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
+    let energy_onsets = pipeline::onsets::detect_onsets(&prepared.trimmed, &config)?;
+    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, &config)?;
+    let tempo = pipeline::tempo::estimate_tempo(
+        &prepared.trimmed,
+        sample_rate,
+        &energy_onsets,
+        &spec,
+        &config,
+    )?;
+    let (beat_grid, grid_stability) = pipeline::beats::track_beats(
+        &prepared.trimmed,
+        sample_rate,
+        tempo.bpm,
+        tempo.bpm_confidence,
+        &tempo.onsets_for_beat_tracking,
+        energy_onsets.len(),
+    );
+    Ok(TempoResult {
+        bpm: tempo.bpm,
+        bpm_confidence: tempo.bpm_confidence,
+        beat_grid: pipeline::shift_grid(beat_grid, prepared.trim_offset_seconds),
+        grid_stability,
+    })
 }

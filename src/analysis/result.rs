@@ -271,6 +271,20 @@ pub struct BeatGrid {
     pub bars: Vec<f32>,
 }
 
+/// Result of [`crate::analyze_bpm`]: tempo and beat grid without key detection.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TempoResult {
+    /// BPM (0.0 when no tempo could be estimated).
+    pub bpm: f32,
+    /// BPM confidence (0.0–1.0).
+    pub bpm_confidence: f32,
+    /// Beat grid; times are measured from the start of the input audio.
+    pub beat_grid: BeatGrid,
+    /// Beat-grid stability (0.0–1.0).
+    pub grid_stability: f32,
+}
+
 /// Analysis flags
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AnalysisFlag {
