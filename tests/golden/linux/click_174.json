@@ -109,15 +109,13 @@
   "bpm_confidence": 0.5197980403900146,
   "grid_stability": 0.999998927116394,
   "key": {
-    "Major": 0
+    "Minor": 0
   },
-  "key_clarity": 0.7062685489654541,
-  "key_confidence": 0.025740129873156548,
+  "key_clarity": 0.7554547190666199,
+  "key_confidence": 0.49564486742019653,
   "metadata": {
     "algorithm_version": "<crate version>",
-    "confidence_warnings": [
-      "Low key detection confidence: 0.03 (may indicate ambiguous or atonal music)"
-    ],
+    "confidence_warnings": [],
     "duration_seconds": 40.0,
     "flags": [],
     "methods_used": [

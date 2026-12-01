@@ -14,15 +14,14 @@
   "bpm_confidence": 0.30204421281814575,
   "grid_stability": 0.0,
   "key": {
-    "Major": 9
+    "Minor": 9
   },
-  "key_clarity": 0.7230815291404724,
-  "key_confidence": 0.037223611027002335,
+  "key_clarity": 0.7539960145950317,
+  "key_confidence": 0.5415940880775452,
   "metadata": {
     "algorithm_version": "<crate version>",
     "confidence_warnings": [
-      "Low beat grid stability: 0.00 (may indicate tempo variation)",
-      "Low key detection confidence: 0.04 (may indicate ambiguous or atonal music)"
+      "Low beat grid stability: 0.00 (may indicate tempo variation)"
     ],
     "duration_seconds": 5.038730144500732,
     "flags": [],
