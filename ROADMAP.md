@@ -16,7 +16,7 @@ This page summarizes it.
 | # | Phase | Breaking? | Status |
 |---|---|---|---|
 | 1 | Pipeline split, `analyze_bpm` / `analyze_key` | No | Done (1.2.0) |
-| 2 | Public benchmark: GiantSteps Key and GiantSteps Tempo, a reproducible runner, results in the README | No | In progress |
+| 2 | Public benchmark: GiantSteps Key and GiantSteps Tempo, a reproducible runner, results in the README | No | Done ([`benchmarks/giantsteps/`](benchmarks/giantsteps/README.md)) |
 | 3 | Beat tracker rework (HMM state model and numerical underflow) | No | Planned |
 | 4 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Planned |
 | 5 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence | **Yes** | Planned |

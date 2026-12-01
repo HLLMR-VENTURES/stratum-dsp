@@ -98,8 +98,9 @@ python -m validation.tools.run_validation --jobs 15
 python -m validation.analysis.analyze_results
 ```
 
-A public benchmark on GiantSteps Key and GiantSteps Tempo is being built for v2; see the
-[roadmap](ROADMAP.md).
+The public benchmark on GiantSteps Key and GiantSteps Tempo is the reference for accuracy
+claims. To fetch the data and run it, see
+[`benchmarks/giantsteps/README.md`](benchmarks/giantsteps/README.md).
 
 ---
 

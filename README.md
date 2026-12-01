@@ -151,42 +151,46 @@ to list them.
 
 ## Accuracy and speed
 
-> These numbers were measured on **v1.0.0**, before the 1.1.0 changes to key detection and
-> BPM precision, and have not been re-measured since. The accuracy figures come from a
-> **private music library** and can't be reproduced by others. A public benchmark
-> (GiantSteps Key and GiantSteps Tempo) is in progress for v2 and will replace this section.
+Measured on two public datasets of electronic dance music, [GiantSteps Key and GiantSteps
+Tempo](benchmarks/giantsteps/README.md), with `AnalysisConfig::default()`. Anyone can reproduce
+these numbers with one script and one `cargo run`; the method, metrics and per-track results
+are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
-**Accuracy** on 155 tracks from a private library (Beatport and ZipDJ purchases), with tempo
-and key taken from the vendors' tags:
+Version 1.2.0 on Linux, one thread, 2026-12-01:
 
-| Metric | Result |
-|---|---|
-| BPM within ±2 BPM | 87.7% (136/155) |
-| BPM within ±5 BPM | 88.4% (137/155) |
-| BPM within ±10 BPM | 89.0% (138/155) |
-| BPM mean absolute error | 6.08 BPM |
-| Key, exact match | 72.1% (of the 68 tracks with a key tag) |
+| Task | Tracks | Metric | Result |
+|---|---|---|---|
+| Key (`analyze_key`) | 604 | MIREX weighted score | **45.5 %** |
+| | | Exact key | 30.5 % |
+| Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **60.2 %** |
+| | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.6 % |
+| Speed | 1,268 | Median analysis time per 2-minute track | 1.21 s |
 
-On the same tracks, Mixed In Key's tags reached 98.1% within ±2 BPM and 72.1% key accuracy.
-On 30 tracks of the public FMA Small dataset, used during development, BPM accuracy within
-±2 BPM was 56.7%.
+The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). Against the
+original v1 annotations, Accuracy1 is 53.5 % and Accuracy2 78.6 %.
 
-**Speed** (v1.0.0; the machine was not recorded):
+**Where it goes wrong:**
+- **Tempo:** 150 of the 263 tempo misses are half the true tempo.
+- **Key:** 22 % of key estimates are a perfect fifth above the true key, and 11 % have the right tonic in the wrong mode.
 
-- 30 s synthetic sine wave, Criterion benchmark (`cargo bench`): about 205 ms.
-- 40 tracks from FMA Small, one worker: median 221 ms per track, 2.8 tracks/s.
-- The same 40 tracks with CPU−1 parallel workers: 21.3 tracks/s.
+The [roadmap](ROADMAP.md) targets both.
 
-Details: [`docs/progress-reports/PHASE_1F_VALIDATION.md`](docs/progress-reports/PHASE_1F_VALIDATION.md)
-and [`docs/progress-reports/PHASE_1F_BENCHMARKS.md`](docs/progress-reports/PHASE_1F_BENCHMARKS.md).
+Earlier releases quoted higher figures (for example 87.7 % within ±2 BPM and 72.1 % exact key).
+Those came from 155 tracks of a private library and can't be checked. They are retired; the
+records remain in [`docs/progress-reports/`](docs/progress-reports/README.md).
 
 ## Known limitations
 
-- **Half/double tempo.** In the v1.0.0 measurement about 12% of tracks got a tempo-family
-  error (½×, 2×, ⅔×). Fast tracks are sometimes reported at half speed (174 → 87), and tempos
-  below 60 BPM can be confused with their double.
-- **Key on weak tonality.** Tracks with heavy percussion or little harmonic content get low key
-  confidence. Treat a `key_confidence` below about 0.3 as unreliable.
+- **Half/double tempo.** On GiantSteps Tempo, 23 % of tracks are reported at half their tempo
+  (for example 174 → 87), and 3 % at double.
+- **Confidence scores are not calibrated.** On GiantSteps, `key_confidence` stays below 0.2,
+  and higher values are only slightly more often right. A high `bpm_confidence` doesn't mean
+  the right tempo: tracks scoring 0.4 or more were within ±4 % only half the time, often because
+  the estimate was half tempo.
+- **Parallel analysis on Windows.** Analyzing several tracks at once on separate threads is
+  currently much slower on Windows than analyzing them one at a time. With 4 threads, each track
+  took about 10× longer. Linux is not affected. Until this is fixed, use one worker on Windows
+  (for example `--jobs 1` in the `analyze_batch` example).
 - **Beat tracker.** The HMM beat tracker has known defects that the [roadmap](ROADMAP.md)
   schedules for rework.
 - **Sample rate.** Tuned at 44.1 kHz. Other rates work, but their accuracy hasn't been measured.
@@ -212,6 +216,7 @@ Summaries of these and other papers are in [`docs/literature/`](docs/literature/
 - [API documentation](https://docs.rs/stratum-dsp) on docs.rs
 - [`PIPELINE.md`](PIPELINE.md): runtime flow and decision points
 - [`DEVELOPMENT.md`](DEVELOPMENT.md): build, test, benchmark, validate
+- [`benchmarks/giantsteps/`](benchmarks/giantsteps/README.md): the public accuracy benchmark
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to contribute
 - [`ROADMAP.md`](ROADMAP.md): what is planned
 - [`CHANGELOG.md`](CHANGELOG.md): release history
