@@ -5,6 +5,7 @@
 pub(crate) mod onsets;
 pub(crate) mod preprocess;
 pub(crate) mod spectrogram;
+pub(crate) mod tempo;
 
 use crate::analysis::result::BeatGrid;
 
