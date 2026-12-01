@@ -79,6 +79,43 @@ fn cases() -> Vec<(&'static str, Vec<f32>, u32, AnalysisConfig)> {
         ..AnalysisConfig::default()
     };
     v.push(("128bpm_4bar_candidates", x, sr, cfg));
+    v.push((
+        "click_128_force_legacy",
+        click_track(128.0, 0.0, 30.0),
+        SR,
+        AnalysisConfig {
+            force_legacy_bpm: true,
+            ..AnalysisConfig::default()
+        },
+    ));
+    v.push((
+        "click_128_bpm_fusion",
+        click_track(128.0, 0.0, 30.0),
+        SR,
+        AnalysisConfig {
+            enable_bpm_fusion: true,
+            ..AnalysisConfig::default()
+        },
+    ));
+    v.push((
+        "click_70_percussive_fallback",
+        click_track(70.0, 2.0, 30.0),
+        SR,
+        AnalysisConfig {
+            enable_tempogram_percussive_fallback: true,
+            ..AnalysisConfig::default()
+        },
+    ));
+    let (x, sr) = load_wav("128bpm_4bar.wav");
+    v.push((
+        "128bpm_4bar_beat_sync_key",
+        x,
+        sr,
+        AnalysisConfig {
+            enable_key_beat_synchronous: true,
+            ..AnalysisConfig::default()
+        },
+    ));
     v
 }
 
@@ -86,9 +123,15 @@ fn result_json(samples: &[f32], sr: u32, cfg: AnalysisConfig) -> Value {
     let r = analyze_audio(samples, sr, cfg).unwrap();
     let mut j = serde_json::to_value(&r).unwrap();
     j["metadata"]["processing_time_ms"] = Value::from(0.0); // wall-clock, not a result
+    assert_eq!(
+        j["metadata"]["algorithm_version"],
+        env!("CARGO_PKG_VERSION")
+    );
+    j["metadata"]["algorithm_version"] = Value::from("<crate version>"); // checked above; not a result
     j
 }
 
+// Tolerance covers libm differences between operating systems (CI is Linux, development is Windows).
 fn assert_close(path: &str, got: &Value, want: &Value) {
     match (got, want) {
         (Value::Number(g), Value::Number(w)) if g.is_f64() || w.is_f64() => {
@@ -118,7 +161,9 @@ fn assert_close(path: &str, got: &Value, want: &Value) {
 
 #[test]
 fn analyze_audio_matches_golden_outputs() {
-    let update = std::env::var("STRATUM_UPDATE_GOLDEN").is_ok();
+    let update = std::env::var("STRATUM_UPDATE_GOLDEN")
+        .map(|v| v == "1")
+        .unwrap_or(false);
     let dir = root().join("tests/golden");
     for (name, x, sr, cfg) in cases() {
         let got = result_json(&x, sr, cfg);

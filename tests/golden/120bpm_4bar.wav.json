@@ -41,7 +41,7 @@
   "key_clarity": 0.7069560885429382,
   "key_confidence": 0.06180480867624283,
   "metadata": {
-    "algorithm_version": "1.2.0",
+    "algorithm_version": "<crate version>",
     "confidence_warnings": [
       "Low key detection confidence: 0.06 (may indicate ambiguous or atonal music)"
     ],
