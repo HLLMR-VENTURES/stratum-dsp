@@ -2,7 +2,9 @@
 //! of these functions. Times inside the pipeline are relative to the silence-trimmed audio
 //! until the public entry point shifts them back (see `Prepared::trim_offset_seconds`).
 
+pub(crate) mod onsets;
 pub(crate) mod preprocess;
+pub(crate) mod spectrogram;
 
 use crate::analysis::result::BeatGrid;
 

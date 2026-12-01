@@ -106,21 +106,12 @@ pub fn analyze_audio(
     // Phase 1A: Onset Detection
     // Note: For now, we only have energy flux working directly on samples
     // Spectral methods (spectral_flux, hfc, hpss) require STFT which will be added in Phase 1B
-    use features::onset::energy_flux::detect_energy_flux_onsets;
-
-    let energy_onsets = detect_energy_flux_onsets(
-        &trimmed_samples,
-        config.frame_size,
-        config.hop_size,
-        -20.0, // threshold_db
-    )?;
-
-    log::debug!("Detected {} onsets using energy flux", energy_onsets.len());
+    let energy_onsets = pipeline::onsets::detect_onsets(&trimmed_samples, &config)?;
 
     // Phase 1F: Tempogram-based BPM Detection (replaces Phase 1B period estimation)
     // Compute STFT once (used by tempogram BPM and STFT-based onset detectors)
-    use features::chroma::extractor::compute_stft;
-    let magnitude_spec_frames = compute_stft(&trimmed_samples, config.frame_size, config.hop_size)?;
+    let magnitude_spec_frames =
+        pipeline::spectrogram::magnitude_spectrogram(&trimmed_samples, &config)?;
 
     // Onset consensus (improves beat tracking + legacy BPM fallback robustness)
     //
@@ -970,6 +961,7 @@ pub fn analyze_audio(
         //
         // IMPORTANT: We already computed the STFT magnitudes for tempogram BPM. Reuse them here
         // to avoid a second STFT pass (and to enable spectrogram-domain conditioning for key).
+        use features::chroma::extractor::compute_stft;
         use features::chroma::extractor::{
             convert_linear_to_log_frequency_spectrogram,
             estimate_tuning_offset_semitones_from_spectrogram, extract_beat_synchronous_chroma,
