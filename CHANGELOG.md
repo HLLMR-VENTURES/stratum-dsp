@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed phase-by-phase implementation history and tuning logs live in `docs/progress-reports/`.
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-11-30
 
 Correctness release. No breaking API changes; `Key::numerical()` and `Key::from_numerical()`
 are deprecated but still work. Every fix below has a regression test
