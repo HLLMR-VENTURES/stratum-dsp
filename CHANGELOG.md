@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed phase-by-phase implementation history and tuning logs live in `docs/progress-reports/`.
 
-## [1.2.0] - Unreleased
+## [1.2.0] - 2026-12-01
 
 Internal restructuring with no change in results, plus two focused entry points.
 
