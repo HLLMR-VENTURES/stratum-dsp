@@ -60,6 +60,12 @@ path = "src/lib.rs"
 name = "audio_analysis_bench"
 harness = false
 
+# Public benchmark runner (GiantSteps Key/Tempo). `test = true` runs its scoring tests in `cargo test`.
+[[example]]
+name = "giantsteps"
+path = "examples/giantsteps/main.rs"
+test = true
+
 [profile.release]
 opt-level = 3
 lto = true
