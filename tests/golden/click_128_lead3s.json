@@ -120,7 +120,7 @@
   "key_clarity": 0.7067638039588928,
   "key_confidence": 0.026623394340276718,
   "metadata": {
-    "algorithm_version": "1.1.0",
+    "algorithm_version": "1.2.0",
     "confidence_warnings": [
       "Low key detection confidence: 0.03 (may indicate ambiguous or atonal music)"
     ],

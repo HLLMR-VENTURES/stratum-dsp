@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Detailed phase-by-phase implementation history and tuning logs live in `docs/progress-reports/`.
 
+## [1.2.0] - Unreleased
+
+Internal restructuring with no change in results, plus two focused entry points.
+
+### Added
+- `analyze_bpm()` → `TempoResult`: tempo and beat grid without key detection.
+- `analyze_key()` → `KeyResult`: key without tempo or beat tracking (unless
+  `enable_key_beat_synchronous` is set). Both return exactly the values `analyze_audio`
+  reports for the same input and config. `analyze_key` can succeed on input where
+  `analyze_audio` fails in the BPM stage, since it doesn't run that stage.
+
+### Changed
+- `analyze_audio` is now a sequence of internal pipeline stages (`src/pipeline/`) instead of
+  one 1,600-line function. Results are unchanged; a golden-output test (`tests/golden.rs`)
+  pins them.
+
 ## [1.1.0] - 2026-11-30
 
 Correctness release. No breaking API changes; `Key::numerical()` and `Key::from_numerical()`

@@ -66,6 +66,17 @@ println!("Beat grid stability: {:.2}", result.grid_stability);
 # Ok::<(), stratum_dsp::AnalysisError>(())
 ```
 
+Only need tempo or key? `analyze_bpm` and `analyze_key` run just the stages they need and return the same values `analyze_audio` would:
+
+```rust
+use stratum_dsp::AnalysisConfig;
+
+let tempo = stratum_dsp::analyze_bpm(&samples, 44100, AnalysisConfig::default())?;
+let key = stratum_dsp::analyze_key(&samples, 44100, AnalysisConfig::default())?;
+println!("{:.2} BPM, {}", tempo.bpm, key.key.alphanumeric());
+# Ok::<(), stratum_dsp::AnalysisError>(())
+```
+
 ### CLI Examples
 
 **Single file analysis:**
