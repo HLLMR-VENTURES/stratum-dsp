@@ -15,9 +15,10 @@ runtime dependencies are `rustfft`, `serde` and `log`.
 - **Tempo (BPM)** with a confidence score. FFT and autocorrelation tempograms (after Grosche et al.
   2010), multi-band and multi-resolution candidate scoring against half/double-tempo errors,
   and a final refinement step for sub-BPM precision.
-- **Key** (24 major and minor keys) with a confidence and a tonal-clarity score. Chroma/HPCP
-  features matched against Krumhansl-Kessler templates. Keys can be written as note names
-  (`Am`), in alphanumeric notation (`8A`) or in Open Key notation (`1m`).
+- **Key** (24 major and minor keys) with a confidence and a tonal-clarity score. HPCP chroma
+  features matched by correlation against key profiles measured on electronic dance music
+  (Faraldo 2017). The confidence estimates the probability that the key is right. Keys can be
+  written as note names (`Am`), in alphanumeric notation (`8A`) or in Open Key notation (`1m`).
 - **Beat grid**: beat, downbeat and bar times in seconds from the start of the input, with a
   stability score.
 - **Preprocessing**: peak, RMS or LUFS (ITU-R BS.1770-4) normalization, and leading/trailing
@@ -156,24 +157,31 @@ Tempo](benchmarks/giantsteps/README.md), with `AnalysisConfig::default()`. Anyon
 these numbers with one script and one `cargo run`; the method, metrics and per-track results
 are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
-Version 1.2.0 on Linux, one thread, 2026-12-01:
+Unreleased (commit `f1b8bae`, after 1.2.0) on Linux, one thread, 2026-12-01:
 
-| Task | Tracks | Metric | Result |
-|---|---|---|---|
-| Key (`analyze_key`) | 604 | MIREX weighted score | **45.5 %** |
-| | | Exact key | 30.5 % |
-| Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **60.2 %** |
-| | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.6 % |
-| Speed | 1,268 | Median analysis time per 2-minute track | 1.21 s |
+| Task | Tracks | Metric | Result | 1.2.0 |
+|---|---|---|---|---|
+| Key (`analyze_key`) | 604 | MIREX weighted score | **63.6 %** | 45.5 % |
+| | | Exact key | 56.3 % | 30.5 % |
+| Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **60.2 %** | 60.2 % |
+| | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.6 % | 85.6 % |
+| Speed | 1,268 | Median analysis time per 2-minute track | 1.23 s | 1.21 s |
+
+The key settings were chosen on a separate development set, GiantSteps MTG Key, where the
+same configuration scores 64.3 % (1,159 tracks). Published systems reach about 69 % (KeyFinder)
+to 75 % (Mixed In Key, and a CNN) MIREX on GiantSteps Key. Sources are in the
+[phase 3 plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md).
 
 The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). Against the
 original v1 annotations, Accuracy1 is 53.5 % and Accuracy2 78.6 %.
 
 **Where it goes wrong:**
 - **Tempo:** 150 of the 263 tempo misses are half the true tempo.
-- **Key:** 22 % of key estimates are a perfect fifth above the true key, and 11 % have the right tonic in the wrong mode.
+- **Key:** 19 % of estimates are unrelated to the true key, and 14 % are its relative or
+  parallel key. Accuracy on major-key tracks (47.7 % MIREX, 93 tracks) is well below minor-key
+  tracks (66.5 %).
 
-The [roadmap](ROADMAP.md) targets both.
+The [roadmap](ROADMAP.md) targets the tempo errors next.
 
 Earlier releases quoted higher figures (for example 87.7 % within ±2 BPM and 72.1 % exact key).
 Those came from 155 tracks of a private library and can't be checked. They are retired; the
@@ -183,10 +191,14 @@ records remain in [`docs/progress-reports/`](docs/progress-reports/README.md).
 
 - **Half/double tempo.** On GiantSteps Tempo, 23 % of tracks are reported at half their tempo
   (for example 174 → 87), and 3 % at double.
-- **Confidence scores are not calibrated.** On GiantSteps, `key_confidence` stays below 0.2,
-  and higher values are only slightly more often right. A high `bpm_confidence` doesn't mean
-  the right tempo: tracks scoring 0.4 or more were within ±4 % only half the time, often because
-  the estimate was half tempo.
+- **Confidence scores.**
+  - `key_confidence` estimates the probability that the key is exactly right. It was
+    calibrated on electronic dance music, so for other genres read it as a relative score. On
+    GiantSteps Key it matches the observed rate within a few points for most tracks, but it is
+    optimistic below 0.4 (see [RESULTS.md](benchmarks/giantsteps/RESULTS.md)).
+  - `bpm_confidence` is not calibrated. A high value doesn't mean the right tempo: tracks scoring
+    0.4 or more were within ±4 % only half the time, often because the estimate was half
+    tempo.
 - **Parallel analysis on Windows.** Analyzing several tracks at once on separate threads is
   currently much slower on Windows than analyzing them one at a time. With 4 threads, each track
   took about 10× longer. Linux is not affected. Until this is fixed, use one worker on Windows
@@ -203,8 +215,9 @@ main references are:
 
 - Tempo: Grosche, P., Müller, M., & Kurth, F. (2010). *Cyclic Tempogram—A Mid-Level Tempo
   Representation for Music Signals*. ICASSP.
-- Key: Krumhansl, C. L., & Kessler, E. J. (1982). *Tracing the Dynamic Changes in Perceived
-  Tonal Organization in a Spatial Representation of Musical Keys*. Psychological Review.
+- Key: Faraldo, Á. (2017). *Tonality Estimation in Electronic Dance Music*. PhD thesis,
+  Universitat Pompeu Fabra (key profiles); Gómez, E. (2006). *Tonal Description of Music Audio
+  Signals*. PhD thesis, Universitat Pompeu Fabra (HPCP).
 - Beat tracking: Ellis, D. P. W. (2007). *Beat Tracking by Dynamic Programming*. Journal of New
   Music Research.
 - Loudness: ITU-R BS.1770-4.

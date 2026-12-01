@@ -11,6 +11,19 @@ A public, reproducible measure of stratum-dsp's key and tempo accuracy, using tw
 
 Every track is analyzed with `AnalysisConfig::default()`.
 
+### Development set
+
+Key defaults are tuned on a separate dataset, so the numbers above are not fitted to the test
+set.
+- **Dataset:** [GiantSteps MTG Key](https://github.com/GiantSteps/giantsteps-mtg-key-dataset),
+  1,486 EDM tracks, none of them in GiantSteps Key.
+- **Tracks used:** the 1,159 with a single key and the highest annotator confidence (`C` = 2).
+- **Results:** its summary is quoted in the README and the phase 3 plan, but not committed
+  here. The annotation repository declares no licence, so per-track results, which repeat its
+  labels, stay local.
+- **Running it:** `--dataset mtg-key` runs it, after
+  `scripts\fetch_giantsteps.ps1 -Datasets mtg-key` (about 2.1 GB).
+
 **Limits of what it shows:**
 - All tracks are EDM, so other genres are not covered.
 - The audio is 2-minute previews (MP3), not full tracks.
@@ -36,6 +49,8 @@ The headline number is the mean score as a percentage. A fifth *below* scores 0,
 - **Accuracy2:** the estimate is within ±4 % of the reference times 1, 2, 3, ½ or ⅓. This forgives picking the wrong metrical level, such as half or double tempo.
 
 The gap between the two is the octave-error rate. RESULTS.md shows which level each wrong estimate landed on.
+
+**Key confidence:** RESULTS.md groups tracks by `key_confidence` and shows how often the key is exactly right in each range. For a calibrated confidence, the two numbers agree.
 
 **Speed:** the median analysis time per track, excluding MP3 decoding. The published run uses one worker thread, so the per-track time isn't inflated by other threads.
 

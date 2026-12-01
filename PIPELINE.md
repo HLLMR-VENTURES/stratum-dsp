@@ -61,7 +61,7 @@ analyze_audio(samples, sample_rate, config)
   │   ├─ Legacy onset-list BPM (fallback if the tempogram fails)
   │   └─ BPM refinement (±3%, never changes the tempo family)
   ├─ Beat tracking (HMM Viterbi) + phase alignment
-  ├─ Key detection (key-only STFT, harmonic mask, HPCP, templates, segment voting)
+  ├─ Key detection (key-only STFT, harmonic mask, HPCP, templates, calibrated confidence)
   ├─ Warnings and flags
   ├─ Shift beat grid to input time
   └─ Confidence scoring (computed and logged; not returned)
@@ -335,22 +335,33 @@ Default path:
 4. **Pitch-class features**, first enabled of:
    - beat-synchronous chroma (`enable_key_beat_synchronous`, default off; needs a beat grid)
    - log-frequency chroma
-   - **HPCP** (`enable_key_hpcp`, default **on**): spectral peaks + harmonic summation
+   - **HPCP** (`enable_key_hpcp`, default **on**): spectral peaks between 25 and 3500 Hz;
+     each peak also credits the fundamentals it could be a harmonic of (`f0/2`, `f0/3`, ...)
    - STFT-bin chroma (`extract_chroma_with_options` in `src/features/chroma/extractor.rs`)
 5. Optional sharpening (`chroma_sharpening_power` > 1; default 1.0, off), temporal smoothing,
    optional edge trimming (`enable_key_edge_trim`, default off).
-6. **Frame weighting** by tonalness and energy (`enable_key_frame_weighting`, default on).
+6. Optional frame weighting by tonalness and energy (`enable_key_frame_weighting`, default
+   off since 1.3.0).
 7. **Template matching** (`src/features/key/detector.rs`), first enabled of:
    - K-K + Temperley ensemble (`enable_key_ensemble`, default off)
    - multi-scale voting (`enable_key_multi_scale`, default off)
-   - **segment voting** (`enable_key_segment_voting`, default **on**): windowed detection with
-     clarity-weighted score accumulation
-   - single global detection
+   - segment voting (`enable_key_segment_voting`, default off since 1.3.0): windowed
+     detection with clarity-weighted score accumulation
+   - **single global detection** (default): the chroma frames are summed and scored against
+     all 24 templates
 
-   Templates: `key_template_set` (default: Krumhansl-Kessler). The mode heuristic
-   (`enable_key_mode_heuristic`) and minor harmonic bonus (`enable_key_minor_harmonic_bonus`)
-   are both off by default.
+   Templates: `key_template_set`, default `FaraldoBraw` since 1.3.0: Faraldo's profiles for
+   electronic dance music, mean-centred so the score ranks keys as Pearson correlation does.
+   The mode heuristic (`enable_key_mode_heuristic`) and minor harmonic bonus
+   (`enable_key_minor_harmonic_bonus`) are both off by default.
 8. Key clarity (`src/features/key/key_clarity.rs`).
+9. **Key confidence**: the Pearson correlation between the summed chroma and the chosen key's
+   template, mapped through a logistic curve fitted on the GiantSteps MTG Key development set.
+   It estimates the probability that the key is exactly right (`calibrated_key_confidence` in
+   `src/pipeline/key.rs`).
+
+The 1.3.0 defaults were chosen on GiantSteps MTG Key and are reported on GiantSteps Key; see
+[`benchmarks/giantsteps/`](benchmarks/giantsteps/README.md).
 
 ### Decision points
 

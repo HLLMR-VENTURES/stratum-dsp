@@ -1,4272 +1,4320 @@
 {
   "key": {
     "summary": {
+      "confidence_reliability": [
+        {
+          "exact_percent": 7.692,
+          "from": 0.0,
+          "mean_confidence": 0.149,
+          "to": 0.2,
+          "tracks": 13
+        },
+        {
+          "exact_percent": 19.403,
+          "from": 0.2,
+          "mean_confidence": 0.301,
+          "to": 0.4,
+          "tracks": 67
+        },
+        {
+          "exact_percent": 51.765,
+          "from": 0.4,
+          "mean_confidence": 0.525,
+          "to": 0.6,
+          "tracks": 170
+        },
+        {
+          "exact_percent": 67.045,
+          "from": 0.6,
+          "mean_confidence": 0.698,
+          "to": 0.8,
+          "tracks": 352
+        },
+        {
+          "exact_percent": 100.0,
+          "from": 0.8,
+          "mean_confidence": 0.803,
+          "to": 1.0,
+          "tracks": 2
+        }
+      ],
       "errors": 0,
-      "exact_percent": 30.464,
-      "mirex_weighted_score": 45.513,
+      "estimated_minor_percent": 71.689,
+      "exact_percent": 56.291,
+      "mirex_weighted_score": 63.642,
+      "reference_major": {
+        "exact_percent": 38.71,
+        "mirex_weighted_score": 47.742,
+        "tracks": 93
+      },
+      "reference_minor": {
+        "exact_percent": 59.491,
+        "mirex_weighted_score": 66.536,
+        "tracks": 511
+      },
       "relations": {
         "fifth_above": {
-          "count": 133,
-          "percent": 22.02
+          "count": 44,
+          "percent": 7.285
         },
         "fifth_below": {
-          "count": 7,
-          "percent": 1.159
+          "count": 20,
+          "percent": 3.311
         },
         "other": {
-          "count": 176,
-          "percent": 29.139
+          "count": 113,
+          "percent": 18.709
         },
         "parallel": {
-          "count": 68,
-          "percent": 11.258
+          "count": 37,
+          "percent": 6.126
         },
         "relative": {
-          "count": 36,
-          "percent": 5.96
+          "count": 50,
+          "percent": 8.278
         },
         "same": {
-          "count": 184,
-          "percent": 30.464
+          "count": 340,
+          "percent": 56.291
         }
       },
       "tracks": 604,
-      "weighted_score_with_descending_fifths": 46.093
+      "weighted_score_with_descending_fifths": 65.298
     },
     "tracks": [
       {
-        "confidence": 0.001,
-        "estimate": "Cm",
+        "confidence": 0.453,
+        "estimate": "Fm",
         "id": "1004923",
         "reference": "C minor",
-        "relation": "same"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.048,
+        "confidence": 0.696,
         "estimate": "Fm",
         "id": "1007941",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.022,
-        "estimate": "D",
+        "confidence": 0.651,
+        "estimate": "G",
         "id": "10089",
         "reference": "D major",
-        "relation": "same"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.028,
-        "estimate": "C#m",
+        "confidence": 0.402,
+        "estimate": "Fm",
         "id": "1009960",
         "reference": "Eb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.019,
-        "estimate": "A",
+        "confidence": 0.682,
+        "estimate": "Em",
         "id": "101069",
         "reference": "E minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.091,
+        "confidence": 0.72,
         "estimate": "B",
         "id": "1017921",
         "reference": "B major",
         "relation": "same"
       },
       {
-        "confidence": 0.011,
-        "estimate": "D#m",
+        "confidence": 0.267,
+        "estimate": "Gm",
         "id": "1026478",
         "reference": "F minor",
         "relation": "other"
       },
       {
-        "confidence": 0.07,
+        "confidence": 0.544,
         "estimate": "Fm",
         "id": "1033148",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.274,
         "estimate": "C#m",
         "id": "1034795",
         "reference": "B minor",
         "relation": "other"
       },
       {
-        "confidence": 0.087,
+        "confidence": 0.718,
         "estimate": "D",
         "id": "1037507",
         "reference": "G major",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.06,
-        "estimate": "G#",
+        "confidence": 0.232,
+        "estimate": "Gm",
         "id": "1041574",
         "reference": "Ab major",
-        "relation": "same"
+        "relation": "other"
       },
       {
-        "confidence": 0.05,
-        "estimate": "E",
+        "confidence": 0.468,
+        "estimate": "Am",
         "id": "1043194",
         "reference": "Db minor",
-        "relation": "relative"
+        "relation": "other"
       },
       {
-        "confidence": 0.008,
-        "estimate": "Dm",
+        "confidence": 0.251,
+        "estimate": "G",
         "id": "1052744",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.006,
+        "confidence": 0.554,
         "estimate": "Am",
         "id": "1056896",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.092,
+        "confidence": 0.399,
         "estimate": "Am",
         "id": "1074548",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.02,
+        "confidence": 0.716,
         "estimate": "Fm",
         "id": "1075123",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.06,
-        "estimate": "Cm",
+        "confidence": 0.521,
+        "estimate": "G#",
         "id": "1092676",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.054,
-        "estimate": "A#",
+        "confidence": 0.709,
+        "estimate": "A#m",
         "id": "1103512",
         "reference": "Bb minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.008,
-        "estimate": "C",
+        "confidence": 0.699,
+        "estimate": "Cm",
         "id": "1105632",
         "reference": "C minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.37,
+        "estimate": "C",
+        "id": "1140027",
+        "reference": "Db minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.586,
+        "estimate": "F#m",
+        "id": "1149778",
+        "reference": "Gb minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.759,
+        "estimate": "Cm",
+        "id": "1161234",
+        "reference": "C major",
         "relation": "parallel"
       },
       {
-        "confidence": 0.0,
-        "estimate": "G#m",
-        "id": "1140027",
-        "reference": "Db minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.047,
-        "estimate": "C#",
-        "id": "1149778",
-        "reference": "Gb minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.02,
-        "estimate": "Gm",
-        "id": "1161234",
-        "reference": "C major",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.066,
+        "confidence": 0.736,
         "estimate": "Gm",
         "id": "1161249",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.02,
+        "confidence": 0.689,
         "estimate": "C",
         "id": "1164898",
         "reference": "C major",
         "relation": "same"
       },
       {
-        "confidence": 0.063,
-        "estimate": "G",
+        "confidence": 0.668,
+        "estimate": "Gm",
         "id": "1178656",
         "reference": "C minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.053,
-        "estimate": "C#m",
-        "id": "1193612",
-        "reference": "Gb minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.026,
+        "confidence": 0.598,
+        "estimate": "F#m",
+        "id": "1193612",
+        "reference": "Gb minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.599,
         "estimate": "Dm",
         "id": "1194720",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.046,
-        "estimate": "A",
+        "confidence": 0.687,
+        "estimate": "Dm",
         "id": "1198688",
         "reference": "D minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.009,
-        "estimate": "G#m",
+        "confidence": 0.5,
+        "estimate": "C",
         "id": "1206025",
         "reference": "A minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.035,
-        "estimate": "Dm",
+        "confidence": 0.716,
+        "estimate": "A#",
         "id": "1209745",
         "reference": "Bb major",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.014,
+        "confidence": 0.746,
         "estimate": "G",
         "id": "1224698",
         "reference": "G major",
         "relation": "same"
       },
       {
-        "confidence": 0.037,
-        "estimate": "Dm",
+        "confidence": 0.601,
+        "estimate": "Gm",
         "id": "1234668",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.007,
-        "estimate": "G#m",
+        "confidence": 0.149,
+        "estimate": "Gm",
         "id": "1234669",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.024,
-        "estimate": "Cm",
+        "confidence": 0.739,
+        "estimate": "F",
         "id": "1234670",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.02,
+        "confidence": 0.625,
         "estimate": "A#",
         "id": "1234748",
         "reference": "G minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.082,
+        "confidence": 0.773,
         "estimate": "F",
         "id": "1234749",
         "reference": "Bb major",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.1,
-        "estimate": "Am",
+        "confidence": 0.548,
+        "estimate": "F",
         "id": "1234750",
         "reference": "D minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.054,
-        "estimate": "Cm",
+        "confidence": 0.705,
+        "estimate": "Fm",
         "id": "1234751",
         "reference": "Bb major",
         "relation": "other"
       },
       {
-        "confidence": 0.018,
-        "estimate": "F#m",
+        "confidence": 0.646,
+        "estimate": "D",
         "id": "1234752",
         "reference": "B minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.053,
+        "confidence": 0.331,
         "estimate": "F#m",
         "id": "1257593",
         "reference": "B minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.009,
-        "estimate": "Cm",
+        "confidence": 0.665,
+        "estimate": "Fm",
         "id": "1298595",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.027,
+        "confidence": 0.522,
         "estimate": "Cm",
         "id": "1316308",
         "reference": "G major",
         "relation": "other"
       },
       {
-        "confidence": 0.038,
-        "estimate": "A",
+        "confidence": 0.633,
+        "estimate": "Am",
         "id": "1353830",
         "reference": "D minor",
-        "relation": "other"
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.01,
+        "confidence": 0.772,
         "estimate": "D#m",
         "id": "1356281",
         "reference": "Eb major",
         "relation": "parallel"
       },
       {
-        "confidence": 0.022,
-        "estimate": "Gm",
+        "confidence": 0.233,
+        "estimate": "Am",
         "id": "1389887",
         "reference": "Ab minor",
         "relation": "other"
       },
       {
-        "confidence": 0.001,
+        "confidence": 0.585,
         "estimate": "Bm",
         "id": "1406309",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.025,
+        "confidence": 0.782,
         "estimate": "Cm",
         "id": "1415239",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.061,
+        "confidence": 0.6,
         "estimate": "E",
         "id": "1442809",
         "reference": "Db minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.056,
-        "estimate": "F#",
+        "confidence": 0.449,
+        "estimate": "B",
         "id": "1468437",
         "reference": "B minor",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.057,
-        "estimate": "D#",
+        "confidence": 0.723,
+        "estimate": "G#",
         "id": "1474122",
         "reference": "Ab major",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.665,
         "estimate": "Am",
         "id": "1486770",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.042,
-        "estimate": "D#",
+        "confidence": 0.688,
+        "estimate": "D#m",
         "id": "1494159",
         "reference": "Eb minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.028,
+        "confidence": 0.561,
         "estimate": "C#m",
         "id": "1549964",
         "reference": "Db minor",
         "relation": "same"
       },
       {
-        "confidence": 0.051,
-        "estimate": "Am",
+        "confidence": 0.564,
+        "estimate": "F",
         "id": "1568217",
         "reference": "F major",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.097,
+        "confidence": 0.361,
         "estimate": "F",
         "id": "1574723",
         "reference": "D minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.04,
-        "estimate": "Am",
+        "confidence": 0.317,
+        "estimate": "F",
         "id": "1575015",
         "reference": "A minor",
-        "relation": "same"
+        "relation": "other"
       },
       {
-        "confidence": 0.033,
+        "confidence": 0.556,
         "estimate": "G#m",
         "id": "1611446",
         "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.058,
-        "estimate": "C#m",
+        "confidence": 0.476,
+        "estimate": "F#m",
         "id": "1614715",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.035,
-        "estimate": "C",
+        "confidence": 0.401,
+        "estimate": "Cm",
         "id": "1626779",
         "reference": "Bb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.012,
+        "confidence": 0.643,
         "estimate": "D#m",
         "id": "1650933",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.039,
-        "estimate": "Cm",
+        "confidence": 0.469,
+        "estimate": "Fm",
         "id": "1650934",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.028,
-        "estimate": "D#m",
+        "confidence": 0.646,
+        "estimate": "D#",
         "id": "1652412",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.061,
+        "confidence": 0.273,
         "estimate": "Bm",
         "id": "1669939",
         "reference": "E major",
         "relation": "other"
       },
       {
-        "confidence": 0.012,
-        "estimate": "C#",
+        "confidence": 0.259,
+        "estimate": "F",
         "id": "1673811",
         "reference": "D major",
         "relation": "other"
       },
       {
-        "confidence": 0.007,
-        "estimate": "E",
+        "confidence": 0.105,
+        "estimate": "A#m",
         "id": "1678455",
         "reference": "Gb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.038,
-        "estimate": "G#",
+        "confidence": 0.135,
+        "estimate": "Dm",
         "id": "1681074",
         "reference": "F minor",
-        "relation": "relative"
+        "relation": "other"
       },
       {
-        "confidence": 0.011,
-        "estimate": "B",
+        "confidence": 0.237,
+        "estimate": "F",
         "id": "1681077",
         "reference": "Ab minor",
-        "relation": "relative"
+        "relation": "other"
       },
       {
-        "confidence": 0.016,
-        "estimate": "F#",
+        "confidence": 0.149,
+        "estimate": "Gm",
         "id": "1681085",
         "reference": "F major",
         "relation": "other"
       },
       {
-        "confidence": 0.012,
+        "confidence": 0.578,
         "estimate": "Cm",
         "id": "1682815",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.005,
-        "estimate": "Am",
+        "confidence": 0.635,
+        "estimate": "Dm",
         "id": "1690921",
         "reference": "D minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.03,
+        "confidence": 0.695,
         "estimate": "Am",
         "id": "1695408",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.086,
+        "confidence": 0.681,
         "estimate": "D#",
         "id": "1706844",
         "reference": "Eb major",
         "relation": "same"
       },
       {
-        "confidence": 0.046,
+        "confidence": 0.621,
         "estimate": "Bm",
         "id": "1725800",
         "reference": "G minor",
         "relation": "other"
       },
       {
-        "confidence": 0.018,
-        "estimate": "B",
+        "confidence": 0.74,
+        "estimate": "Em",
         "id": "1757071",
         "reference": "E minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.018,
-        "estimate": "C#m",
+        "confidence": 0.691,
+        "estimate": "F#m",
         "id": "1763782",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.52,
         "estimate": "Gm",
         "id": "1771576",
         "reference": "C minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.045,
-        "estimate": "D",
+        "confidence": 0.678,
+        "estimate": "Gm",
         "id": "1771577",
         "reference": "G minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.013,
-        "estimate": "G#m",
-        "id": "1776378",
-        "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.0,
-        "estimate": "G",
-        "id": "1781139",
-        "reference": "C minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.005,
-        "estimate": "F#",
-        "id": "1785226",
-        "reference": "Gb minor",
+        "confidence": 0.319,
+        "estimate": "G#",
+        "id": "1776378",
+        "reference": "Ab minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.002,
-        "estimate": "D#m",
+        "confidence": 0.748,
+        "estimate": "Cm",
+        "id": "1781139",
+        "reference": "C minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.507,
+        "estimate": "F#m",
+        "id": "1785226",
+        "reference": "Gb minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.203,
+        "estimate": "Gm",
         "id": "1787061",
         "reference": "Gb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.021,
-        "estimate": "Bm",
+        "confidence": 0.534,
+        "estimate": "G",
         "id": "1792026",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.023,
-        "estimate": "G",
+        "confidence": 0.675,
+        "estimate": "Cm",
         "id": "1792100",
         "reference": "C minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.031,
-        "estimate": "Dm",
-        "id": "1792506",
-        "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.064,
+        "confidence": 0.589,
+        "estimate": "Gm",
+        "id": "1792506",
+        "reference": "D minor",
+        "relation": "fifth_below"
+      },
+      {
+        "confidence": 0.736,
         "estimate": "D#m",
         "id": "1795653",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.008,
-        "estimate": "Gm",
+        "confidence": 0.649,
+        "estimate": "Cm",
         "id": "1796518",
         "reference": "Db minor",
         "relation": "other"
       },
       {
-        "confidence": 0.035,
+        "confidence": 0.572,
         "estimate": "Bm",
         "id": "1803909",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.029,
+        "confidence": 0.408,
         "estimate": "A#m",
         "id": "1808022",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.031,
-        "estimate": "C#m",
+        "confidence": 0.577,
+        "estimate": "A",
         "id": "1809174",
         "reference": "A major",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.044,
-        "estimate": "Cm",
+        "confidence": 0.45,
+        "estimate": "Fm",
         "id": "1814469",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.019,
+        "confidence": 0.215,
         "estimate": "C#",
         "id": "1822087",
         "reference": "B minor",
         "relation": "other"
       },
       {
-        "confidence": 0.032,
-        "estimate": "G",
+        "confidence": 0.618,
+        "estimate": "Gm",
         "id": "1822502",
         "reference": "D minor",
-        "relation": "other"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.003,
+        "confidence": 0.74,
         "estimate": "Bm",
         "id": "1837440",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.059,
+        "confidence": 0.476,
         "estimate": "Em",
         "id": "1850984",
         "reference": "A minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.006,
-        "estimate": "Dm",
+        "confidence": 0.381,
+        "estimate": "A#",
         "id": "1856889",
         "reference": "Gb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.006,
-        "estimate": "E",
+        "confidence": 0.638,
+        "estimate": "C#m",
         "id": "1864037",
         "reference": "Db minor",
-        "relation": "relative"
+        "relation": "same"
       },
       {
-        "confidence": 0.008,
-        "estimate": "D#",
+        "confidence": 0.453,
+        "estimate": "D#m",
         "id": "1880732",
         "reference": "Eb minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.046,
-        "estimate": "Am",
+        "confidence": 0.592,
+        "estimate": "G",
         "id": "1904501",
         "reference": "C minor",
         "relation": "other"
       },
       {
-        "confidence": 0.012,
-        "estimate": "Am",
+        "confidence": 0.73,
+        "estimate": "Dm",
         "id": "190477",
         "reference": "D minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.089,
-        "estimate": "A#m",
+        "confidence": 0.621,
+        "estimate": "D#m",
         "id": "191347",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.015,
-        "estimate": "A#m",
+        "confidence": 0.418,
+        "estimate": "D#m",
         "id": "1922470",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.019,
-        "estimate": "Dm",
+        "confidence": 0.215,
+        "estimate": "Gm",
         "id": "1927655",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.065,
+        "confidence": 0.746,
         "estimate": "D#m",
         "id": "1939732",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.015,
+        "confidence": 0.744,
         "estimate": "C",
         "id": "1944125",
         "reference": "C minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.016,
-        "estimate": "Cm",
+        "confidence": 0.268,
+        "estimate": "C",
         "id": "1948785",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.038,
-        "estimate": "Bm",
+        "confidence": 0.228,
+        "estimate": "Em",
         "id": "1949099",
         "reference": "E minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.052,
+        "confidence": 0.785,
         "estimate": "A#m",
         "id": "1950170",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.036,
+        "confidence": 0.756,
         "estimate": "Gm",
         "id": "1960032",
         "reference": "C minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.076,
-        "estimate": "Fm",
+        "confidence": 0.382,
+        "estimate": "Gm",
         "id": "1964905",
         "reference": "A minor",
         "relation": "other"
       },
       {
-        "confidence": 0.069,
-        "estimate": "G#",
+        "confidence": 0.507,
+        "estimate": "G#m",
         "id": "1970992",
         "reference": "Ab minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.028,
-        "estimate": "Bm",
+        "confidence": 0.204,
+        "estimate": "C",
         "id": "1978917",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.091,
+        "confidence": 0.723,
         "estimate": "Am",
         "id": "1981501",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.033,
-        "estimate": "D",
+        "confidence": 0.245,
+        "estimate": "Dm",
         "id": "1982269",
         "reference": "A minor",
-        "relation": "other"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.018,
-        "estimate": "C#m",
+        "confidence": 0.669,
+        "estimate": "F#m",
         "id": "1983975",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.06,
+        "confidence": 0.562,
         "estimate": "Fm",
         "id": "1984204",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.053,
-        "estimate": "G#m",
+        "confidence": 0.335,
+        "estimate": "G#",
         "id": "1986370",
         "reference": "Eb minor",
-        "relation": "fifth_below"
-      },
-      {
-        "confidence": 0.034,
-        "estimate": "Am",
-        "id": "1990297",
-        "reference": "A minor",
-        "relation": "same"
-      },
-      {
-        "confidence": 0.013,
-        "estimate": "B",
-        "id": "1991458",
-        "reference": "B minor",
-        "relation": "parallel"
-      },
-      {
-        "confidence": 0.034,
-        "estimate": "G#",
-        "id": "2006103",
-        "reference": "Db minor",
         "relation": "other"
       },
       {
-        "confidence": 0.077,
+        "confidence": 0.657,
+        "estimate": "F",
+        "id": "1990297",
+        "reference": "A minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.744,
+        "estimate": "Bm",
+        "id": "1991458",
+        "reference": "B minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.553,
+        "estimate": "G#m",
+        "id": "2006103",
+        "reference": "Db minor",
+        "relation": "fifth_above"
+      },
+      {
+        "confidence": 0.648,
         "estimate": "G#m",
         "id": "2007977",
         "reference": "Db minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.046,
+        "confidence": 0.634,
         "estimate": "A#m",
         "id": "2014445",
         "reference": "Eb minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.119,
+        "confidence": 0.726,
         "estimate": "Cm",
         "id": "2018991",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.038,
+        "confidence": 0.662,
         "estimate": "G",
         "id": "2024026",
         "reference": "G major",
         "relation": "same"
       },
       {
-        "confidence": 0.048,
-        "estimate": "G#",
+        "confidence": 0.535,
+        "estimate": "Cm",
         "id": "2025670",
         "reference": "C minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.029,
-        "estimate": "C#",
+        "confidence": 0.68,
+        "estimate": "F#",
         "id": "2026524",
         "reference": "Eb minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.012,
-        "estimate": "A",
+        "confidence": 0.617,
+        "estimate": "Am",
         "id": "2029598",
         "reference": "E minor",
-        "relation": "other"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.104,
+        "confidence": 0.591,
         "estimate": "Am",
         "id": "2031094",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.039,
+        "confidence": 0.715,
         "estimate": "Am",
         "id": "2031096",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.01,
-        "estimate": "Dm",
+        "confidence": 0.493,
+        "estimate": "F",
         "id": "203493",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "other"
       },
       {
-        "confidence": 0.025,
-        "estimate": "Fm",
+        "confidence": 0.575,
+        "estimate": "A#m",
         "id": "2046342",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.022,
+        "confidence": 0.721,
         "estimate": "C",
         "id": "2047796",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.071,
+        "confidence": 0.767,
         "estimate": "Cm",
         "id": "2048054",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.035,
+        "confidence": 0.573,
         "estimate": "Gm",
         "id": "2048940",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.019,
+        "confidence": 0.49,
         "estimate": "G#",
         "id": "2049680",
         "reference": "F minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.042,
+        "confidence": 0.527,
         "estimate": "Em",
         "id": "2051166",
         "reference": "E minor",
         "relation": "same"
       },
       {
-        "confidence": 0.02,
-        "estimate": "Cm",
+        "confidence": 0.269,
+        "estimate": "Gm",
         "id": "2052966",
         "reference": "Bb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.004,
-        "estimate": "F#",
+        "confidence": 0.643,
+        "estimate": "F#m",
         "id": "2053495",
         "reference": "B minor",
-        "relation": "other"
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.014,
-        "estimate": "Cm",
+        "confidence": 0.682,
+        "estimate": "C",
         "id": "2054968",
         "reference": "C major",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.062,
+        "confidence": 0.782,
         "estimate": "Gm",
         "id": "205597",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.021,
-        "estimate": "C",
+        "confidence": 0.677,
+        "estimate": "Fm",
         "id": "2059625",
         "reference": "Gb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.078,
-        "estimate": "Cm",
+        "confidence": 0.75,
+        "estimate": "Fm",
         "id": "2069519",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.041,
+        "confidence": 0.61,
         "estimate": "Am",
         "id": "2070773",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.014,
-        "estimate": "Dm",
+        "confidence": 0.766,
+        "estimate": "Gm",
         "id": "2075331",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.084,
+        "confidence": 0.719,
         "estimate": "D",
         "id": "208158",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.016,
-        "estimate": "F",
+        "confidence": 0.511,
+        "estimate": "Fm",
         "id": "2081732",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.036,
-        "estimate": "Em",
+        "confidence": 0.669,
+        "estimate": "Am",
         "id": "209206",
         "reference": "G major",
-        "relation": "relative"
+        "relation": "other"
       },
       {
-        "confidence": 0.082,
-        "estimate": "G",
+        "confidence": 0.737,
+        "estimate": "C",
         "id": "2434664",
         "reference": "C major",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.026,
-        "estimate": "Cm",
-        "id": "2435861",
-        "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.038,
-        "estimate": "A",
-        "id": "2436276",
-        "reference": "A minor",
-        "relation": "parallel"
+        "confidence": 0.297,
+        "estimate": "Gm",
+        "id": "2435861",
+        "reference": "C minor",
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.057,
+        "confidence": 0.746,
+        "estimate": "Am",
+        "id": "2436276",
+        "reference": "A minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.539,
         "estimate": "Cm",
         "id": "2436729",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.007,
-        "estimate": "A#",
+        "confidence": 0.689,
+        "estimate": "A#m",
         "id": "2438899",
         "reference": "Bb minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.053,
+        "confidence": 0.774,
         "estimate": "Am",
         "id": "2440193",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.042,
-        "estimate": "E",
+        "confidence": 0.22,
+        "estimate": "Am",
         "id": "2447748",
         "reference": "Ab minor",
         "relation": "other"
       },
       {
-        "confidence": 0.047,
+        "confidence": 0.787,
         "estimate": "Fm",
         "id": "2448121",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.071,
+        "confidence": 0.68,
         "estimate": "E",
         "id": "2666332",
         "reference": "A major",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.031,
+        "confidence": 0.489,
         "estimate": "C#m",
         "id": "2666528",
         "reference": "Db minor",
         "relation": "same"
       },
       {
-        "confidence": 0.049,
-        "estimate": "F#m",
+        "confidence": 0.158,
+        "estimate": "Gm",
         "id": "2667501",
         "reference": "B minor",
-        "relation": "fifth_above"
+        "relation": "other"
       },
       {
-        "confidence": 0.002,
+        "confidence": 0.593,
         "estimate": "Bm",
         "id": "2673157",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.003,
-        "estimate": "D#",
+        "confidence": 0.647,
+        "estimate": "D#m",
         "id": "2673251",
         "reference": "Eb minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.025,
-        "estimate": "C",
+        "confidence": 0.757,
+        "estimate": "Cm",
         "id": "2673252",
         "reference": "C minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.004,
-        "estimate": "Am",
+        "confidence": 0.581,
+        "estimate": "F",
         "id": "2673254",
         "reference": "D minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.484,
         "estimate": "Fm",
         "id": "2676506",
         "reference": "C minor",
         "relation": "fifth_below"
       },
       {
-        "confidence": 0.07,
-        "estimate": "A",
+        "confidence": 0.725,
+        "estimate": "Am",
         "id": "2680040",
         "reference": "A minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.121,
+        "confidence": 0.485,
         "estimate": "G#m",
         "id": "2725284",
         "reference": "G minor",
         "relation": "other"
       },
       {
-        "confidence": 0.014,
+        "confidence": 0.528,
         "estimate": "Gm",
         "id": "2725286",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.09,
-        "estimate": "E",
+        "confidence": 0.461,
+        "estimate": "Em",
         "id": "2725289",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.003,
-        "estimate": "D",
+        "confidence": 0.489,
+        "estimate": "Gm",
         "id": "2725290",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.001,
+        "confidence": 0.596,
         "estimate": "A#m",
         "id": "272788",
         "reference": "Bb major",
         "relation": "parallel"
       },
       {
-        "confidence": 0.11,
+        "confidence": 0.401,
         "estimate": "Am",
         "id": "2741219",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.002,
-        "estimate": "D",
+        "confidence": 0.27,
+        "estimate": "Cm",
         "id": "2760321",
         "reference": "C major",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.044,
+        "confidence": 0.698,
         "estimate": "Em",
         "id": "2996293",
         "reference": "D major",
         "relation": "other"
       },
       {
-        "confidence": 0.043,
-        "estimate": "G",
+        "confidence": 0.676,
+        "estimate": "Cm",
         "id": "3003894",
         "reference": "C minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.027,
-        "estimate": "E",
+        "confidence": 0.62,
+        "estimate": "Em",
         "id": "3005030",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.07,
-        "estimate": "Bm",
+        "confidence": 0.391,
+        "estimate": "Em",
         "id": "3014118",
         "reference": "E minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.53,
+        "estimate": "Fm",
+        "id": "3015217",
+        "reference": "F minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.739,
+        "estimate": "Em",
+        "id": "3024384",
+        "reference": "A minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.018,
-        "estimate": "C",
-        "id": "3015217",
-        "reference": "F minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.013,
-        "estimate": "Bm",
-        "id": "3024384",
-        "reference": "A minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.004,
+        "confidence": 0.771,
         "estimate": "Cm",
         "id": "3033991",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.043,
-        "estimate": "C",
+        "confidence": 0.707,
+        "estimate": "Cm",
         "id": "305771",
         "reference": "C minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.055,
+        "confidence": 0.637,
         "estimate": "C",
         "id": "3069201",
         "reference": "C major",
         "relation": "same"
       },
       {
-        "confidence": 0.015,
-        "estimate": "D",
+        "confidence": 0.689,
+        "estimate": "Dm",
         "id": "3070298",
         "reference": "D minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.015,
+        "confidence": 0.705,
         "estimate": "Am",
         "id": "3076768",
         "reference": "A major",
         "relation": "parallel"
       },
       {
-        "confidence": 0.008,
-        "estimate": "Dm",
+        "confidence": 0.714,
+        "estimate": "Gm",
         "id": "3093661",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.015,
-        "estimate": "G#",
+        "confidence": 0.43,
+        "estimate": "Gm",
         "id": "3095708",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.009,
-        "estimate": "A",
+        "confidence": 0.203,
+        "estimate": "F",
         "id": "3114501",
         "reference": "Bb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.065,
-        "estimate": "Dm",
+        "confidence": 0.379,
+        "estimate": "Am",
         "id": "3116329",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "other"
       },
       {
-        "confidence": 0.022,
-        "estimate": "F#",
+        "confidence": 0.581,
+        "estimate": "F#m",
         "id": "3129757",
         "reference": "Db minor",
-        "relation": "other"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.029,
-        "estimate": "Am",
+        "confidence": 0.198,
+        "estimate": "G#",
         "id": "3133794",
         "reference": "Ab minor",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.019,
+        "confidence": 0.737,
         "estimate": "Am",
         "id": "3137686",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.014,
+        "confidence": 0.481,
         "estimate": "F#m",
         "id": "3150078",
         "reference": "D major",
         "relation": "other"
       },
       {
-        "confidence": 0.071,
-        "estimate": "Cm",
+        "confidence": 0.756,
+        "estimate": "Fm",
         "id": "3151513",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.018,
-        "estimate": "A",
+        "confidence": 0.46,
+        "estimate": "Bm",
         "id": "3165770",
         "reference": "E minor",
-        "relation": "other"
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.019,
+        "confidence": 0.286,
         "estimate": "C#m",
         "id": "3172588",
         "reference": "B minor",
         "relation": "other"
       },
       {
-        "confidence": 0.035,
-        "estimate": "D",
+        "confidence": 0.317,
+        "estimate": "A",
         "id": "3178147",
         "reference": "A minor",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.055,
+        "confidence": 0.682,
         "estimate": "Fm",
         "id": "3178155",
         "reference": "A minor",
         "relation": "other"
       },
       {
-        "confidence": 0.016,
-        "estimate": "Cm",
+        "confidence": 0.706,
+        "estimate": "Fm",
         "id": "3186615",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.066,
+        "confidence": 0.671,
         "estimate": "Gm",
         "id": "3211603",
         "reference": "C minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.02,
-        "estimate": "D#",
+        "confidence": 0.551,
+        "estimate": "Fm",
         "id": "3211733",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.004,
-        "estimate": "A",
+        "confidence": 0.559,
+        "estimate": "D",
         "id": "3228297",
         "reference": "B minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.009,
-        "estimate": "G#",
+        "confidence": 0.678,
+        "estimate": "G#m",
         "id": "3228649",
         "reference": "Ab minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.105,
+        "confidence": 0.702,
         "estimate": "E",
         "id": "3228698",
         "reference": "E minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.068,
+        "confidence": 0.68,
         "estimate": "Cm",
         "id": "3229038",
         "reference": "Eb major",
         "relation": "relative"
       },
       {
-        "confidence": 0.018,
-        "estimate": "A",
+        "confidence": 0.361,
+        "estimate": "Am",
         "id": "3232851",
         "reference": "A minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.009,
-        "estimate": "G",
+        "confidence": 0.755,
+        "estimate": "Gm",
         "id": "3233653",
         "reference": "F major",
         "relation": "other"
       },
       {
-        "confidence": 0.028,
-        "estimate": "F",
+        "confidence": 0.531,
+        "estimate": "A#m",
         "id": "3246151",
         "reference": "Bb minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.079,
+        "confidence": 0.756,
         "estimate": "Fm",
         "id": "3249708",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.006,
+        "confidence": 0.662,
         "estimate": "Fm",
         "id": "3250632",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.128,
+        "confidence": 0.777,
         "estimate": "G",
         "id": "3257231",
         "reference": "E minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.024,
-        "estimate": "G#",
+        "confidence": 0.701,
+        "estimate": "G#m",
         "id": "3260121",
         "reference": "Ab minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.06,
+        "confidence": 0.642,
         "estimate": "D#",
         "id": "3262951",
         "reference": "C minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.087,
+        "confidence": 0.669,
         "estimate": "G",
         "id": "3270413",
         "reference": "A minor",
         "relation": "other"
       },
       {
-        "confidence": 0.078,
+        "confidence": 0.71,
         "estimate": "Am",
         "id": "3271514",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.02,
-        "estimate": "B",
+        "confidence": 0.752,
+        "estimate": "Bm",
         "id": "3272873",
         "reference": "B minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.017,
-        "estimate": "Am",
+        "confidence": 0.506,
+        "estimate": "F",
         "id": "3274260",
         "reference": "D minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.049,
+        "confidence": 0.571,
         "estimate": "Cm",
         "id": "3275147",
         "reference": "F minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.027,
+        "confidence": 0.753,
         "estimate": "B",
         "id": "3284384",
         "reference": "A minor",
         "relation": "other"
       },
       {
-        "confidence": 0.017,
-        "estimate": "A",
+        "confidence": 0.517,
+        "estimate": "Am",
         "id": "3288636",
         "reference": "A minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.029,
-        "estimate": "F",
+        "confidence": 0.78,
+        "estimate": "Fm",
         "id": "3298344",
         "reference": "F minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.054,
+        "confidence": 0.642,
         "estimate": "Cm",
         "id": "3302298",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.038,
-        "estimate": "A",
+        "confidence": 0.509,
+        "estimate": "D",
         "id": "3302451",
         "reference": "B minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.058,
+        "confidence": 0.767,
         "estimate": "D",
         "id": "3313070",
         "reference": "B minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.019,
-        "estimate": "G#m",
+        "confidence": 0.735,
+        "estimate": "C#m",
         "id": "3313145",
         "reference": "E major",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.084,
+        "confidence": 0.607,
         "estimate": "Gm",
         "id": "3317232",
         "reference": "C minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.012,
+        "confidence": 0.649,
         "estimate": "A#",
         "id": "3317417",
         "reference": "G minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.087,
-        "estimate": "Cm",
+        "confidence": 0.653,
+        "estimate": "Fm",
         "id": "3319290",
         "reference": "F major",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.052,
+        "confidence": 0.709,
         "estimate": "Em",
         "id": "3319589",
         "reference": "Gb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.02,
+        "confidence": 0.74,
         "estimate": "G#m",
         "id": "3324024",
         "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.019,
-        "estimate": "F",
+        "confidence": 0.751,
+        "estimate": "A#",
         "id": "3334441",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.065,
+        "confidence": 0.543,
         "estimate": "G#m",
         "id": "3334471",
         "reference": "Gb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.078,
-        "estimate": "Dm",
+        "confidence": 0.691,
+        "estimate": "Gm",
         "id": "3338963",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.055,
-        "estimate": "D",
+        "confidence": 0.622,
+        "estimate": "Gm",
         "id": "3339291",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.024,
+        "confidence": 0.322,
         "estimate": "C",
         "id": "3344291",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.03,
-        "estimate": "A",
+        "confidence": 0.379,
+        "estimate": "F",
         "id": "3345479",
         "reference": "D minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.09,
+        "confidence": 0.712,
         "estimate": "F",
         "id": "3349486",
         "reference": "F minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.056,
-        "estimate": "A#m",
+        "confidence": 0.295,
+        "estimate": "D#m",
         "id": "3349967",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.105,
+        "confidence": 0.636,
         "estimate": "A#m",
         "id": "3354212",
         "reference": "Gb major",
         "relation": "other"
       },
       {
-        "confidence": 0.028,
+        "confidence": 0.645,
         "estimate": "Am",
         "id": "3356535",
         "reference": "F minor",
         "relation": "other"
       },
       {
-        "confidence": 0.006,
-        "estimate": "A#",
+        "confidence": 0.682,
+        "estimate": "Gm",
         "id": "3361547",
         "reference": "G minor",
-        "relation": "relative"
+        "relation": "same"
       },
       {
-        "confidence": 0.046,
+        "confidence": 0.622,
         "estimate": "D#",
         "id": "3361909",
         "reference": "Eb major",
         "relation": "same"
       },
       {
-        "confidence": 0.011,
-        "estimate": "E",
+        "confidence": 0.719,
+        "estimate": "Em",
         "id": "3363196",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.094,
+        "confidence": 0.768,
         "estimate": "Dm",
         "id": "3363602",
         "reference": "B minor",
         "relation": "other"
       },
       {
-        "confidence": 0.009,
-        "estimate": "C#m",
+        "confidence": 0.568,
+        "estimate": "E",
         "id": "3364661",
         "reference": "A major",
-        "relation": "other"
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.129,
+        "confidence": 0.749,
         "estimate": "E",
         "id": "3367551",
         "reference": "Db minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.095,
+        "confidence": 0.729,
         "estimate": "E",
         "id": "3367553",
         "reference": "Db minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.055,
-        "estimate": "A#",
+        "confidence": 0.645,
+        "estimate": "D#",
         "id": "3367555",
         "reference": "Eb minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.052,
-        "estimate": "G#m",
-        "id": "3368117",
-        "reference": "E minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.016,
-        "estimate": "A#m",
-        "id": "3372108",
-        "reference": "Eb minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.049,
-        "estimate": "F",
-        "id": "3377323",
-        "reference": "F minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.016,
-        "estimate": "A#",
+        "confidence": 0.237,
+        "estimate": "E",
+        "id": "3368117",
+        "reference": "E minor",
+        "relation": "parallel"
+      },
+      {
+        "confidence": 0.551,
+        "estimate": "C#",
+        "id": "3372108",
+        "reference": "Eb minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.744,
+        "estimate": "Fm",
+        "id": "3377323",
+        "reference": "F minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.637,
+        "estimate": "D#",
         "id": "3379400",
         "reference": "C minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.037,
-        "estimate": "D",
+        "confidence": 0.709,
+        "estimate": "A",
         "id": "3383171",
         "reference": "A minor",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.06,
+        "confidence": 0.759,
         "estimate": "Am",
         "id": "3387619",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.056,
-        "estimate": "E",
+        "confidence": 0.675,
+        "estimate": "Em",
         "id": "3389317",
         "reference": "A minor",
-        "relation": "other"
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.071,
+        "confidence": 0.688,
         "estimate": "Cm",
         "id": "3390952",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.029,
+        "confidence": 0.602,
         "estimate": "F#m",
         "id": "3395666",
         "reference": "Gb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.029,
-        "estimate": "Bm",
+        "confidence": 0.545,
+        "estimate": "F",
         "id": "3397932",
         "reference": "B minor",
-        "relation": "same"
+        "relation": "other"
       },
       {
-        "confidence": 0.006,
-        "estimate": "F#",
+        "confidence": 0.194,
+        "estimate": "Gm",
         "id": "3400782",
         "reference": "F minor",
         "relation": "other"
       },
       {
-        "confidence": 0.005,
-        "estimate": "A#m",
+        "confidence": 0.278,
+        "estimate": "F#m",
         "id": "3402886",
         "reference": "Gb major",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.066,
+        "confidence": 0.775,
         "estimate": "Fm",
         "id": "3402887",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.044,
-        "estimate": "Am",
+        "confidence": 0.671,
+        "estimate": "Dm",
         "id": "3402888",
         "reference": "D minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.026,
-        "estimate": "A#",
+        "confidence": 0.474,
+        "estimate": "D#",
         "id": "3409548",
         "reference": "Eb minor",
+        "relation": "parallel"
+      },
+      {
+        "confidence": 0.473,
+        "estimate": "A#",
+        "id": "3415063",
+        "reference": "G minor",
+        "relation": "relative"
+      },
+      {
+        "confidence": 0.658,
+        "estimate": "Em",
+        "id": "3415421",
+        "reference": "E minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.744,
+        "estimate": "G",
+        "id": "341832",
+        "reference": "G major",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.288,
+        "estimate": "A",
+        "id": "3424038",
+        "reference": "Db minor",
         "relation": "other"
       },
       {
-        "confidence": 0.08,
-        "estimate": "Dm",
-        "id": "3415063",
-        "reference": "G minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.003,
-        "estimate": "Bm",
-        "id": "3415421",
-        "reference": "E minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.03,
-        "estimate": "D",
-        "id": "341832",
-        "reference": "G major",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.071,
-        "estimate": "F#m",
-        "id": "3424038",
-        "reference": "Db minor",
-        "relation": "fifth_below"
-      },
-      {
-        "confidence": 0.03,
+        "confidence": 0.778,
         "estimate": "Dm",
         "id": "3426022",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.491,
         "estimate": "A#m",
         "id": "3426285",
         "reference": "Eb minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.082,
+        "confidence": 0.489,
         "estimate": "Cm",
         "id": "3428673",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.064,
+        "confidence": 0.75,
         "estimate": "G",
         "id": "3432247",
         "reference": "E minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.083,
-        "estimate": "Am",
+        "confidence": 0.653,
+        "estimate": "F",
         "id": "3434746",
         "reference": "A minor",
-        "relation": "same"
+        "relation": "other"
       },
       {
-        "confidence": 0.014,
+        "confidence": 0.511,
         "estimate": "A#m",
         "id": "3443052",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.014,
-        "estimate": "G",
+        "confidence": 0.791,
+        "estimate": "Cm",
         "id": "3450181",
         "reference": "C minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.013,
-        "estimate": "G#",
+        "confidence": 0.773,
+        "estimate": "C#",
         "id": "3467773",
         "reference": "Bb minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.006,
+        "confidence": 0.677,
         "estimate": "D#m",
         "id": "3478184",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.047,
+        "confidence": 0.485,
         "estimate": "D#m",
         "id": "3479363",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.097,
+        "confidence": 0.721,
         "estimate": "F#m",
         "id": "3480108",
         "reference": "Gb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.044,
+        "confidence": 0.707,
         "estimate": "Gm",
         "id": "3482733",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.061,
-        "estimate": "Am",
+        "confidence": 0.449,
+        "estimate": "Dm",
         "id": "3516363",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.038,
+        "confidence": 0.618,
         "estimate": "G#",
         "id": "3517044",
         "reference": "F minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.063,
-        "estimate": "Cm",
+        "confidence": 0.593,
+        "estimate": "D#",
         "id": "3518768",
         "reference": "Eb major",
-        "relation": "relative"
+        "relation": "same"
       },
       {
-        "confidence": 0.01,
+        "confidence": 0.75,
         "estimate": "Bm",
         "id": "3518921",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.034,
+        "confidence": 0.472,
         "estimate": "D#m",
         "id": "3519499",
         "reference": "G minor",
         "relation": "other"
       },
       {
-        "confidence": 0.024,
-        "estimate": "C#m",
+        "confidence": 0.649,
+        "estimate": "C",
         "id": "3523229",
         "reference": "A minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.041,
-        "estimate": "C#m",
+        "confidence": 0.773,
+        "estimate": "F#m",
         "id": "3524408",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.064,
+        "confidence": 0.743,
         "estimate": "A#",
         "id": "3526370",
         "reference": "G minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.025,
+        "confidence": 0.584,
         "estimate": "B",
         "id": "3533310",
         "reference": "B major",
         "relation": "same"
       },
       {
-        "confidence": 0.03,
-        "estimate": "Bm",
+        "confidence": 0.57,
+        "estimate": "A",
         "id": "3533740",
         "reference": "B minor",
-        "relation": "same"
+        "relation": "other"
       },
       {
-        "confidence": 0.029,
+        "confidence": 0.742,
         "estimate": "Gm",
         "id": "3533956",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.088,
+        "confidence": 0.677,
         "estimate": "A#m",
         "id": "3535112",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.079,
-        "estimate": "Cm",
+        "confidence": 0.584,
+        "estimate": "Fm",
         "id": "3542099",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.038,
-        "estimate": "Cm",
+        "confidence": 0.702,
+        "estimate": "Fm",
         "id": "3545728",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.051,
-        "estimate": "C#m",
+        "confidence": 0.467,
+        "estimate": "Gm",
         "id": "3561744",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.098,
+        "confidence": 0.316,
         "estimate": "Cm",
         "id": "3568438",
         "reference": "Ab major",
         "relation": "other"
       },
       {
-        "confidence": 0.068,
+        "confidence": 0.503,
         "estimate": "Bm",
         "id": "3568459",
         "reference": "G major",
         "relation": "other"
       },
       {
-        "confidence": 0.032,
-        "estimate": "F#m",
+        "confidence": 0.284,
+        "estimate": "D",
         "id": "3568465",
         "reference": "A minor",
         "relation": "other"
       },
       {
-        "confidence": 0.084,
+        "confidence": 0.719,
         "estimate": "C#m",
         "id": "3571314",
         "reference": "Db minor",
         "relation": "same"
       },
       {
-        "confidence": 0.002,
-        "estimate": "C",
+        "confidence": 0.574,
+        "estimate": "Fm",
         "id": "3572701",
         "reference": "F minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.292,
+        "estimate": "Fm",
+        "id": "3572702",
+        "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.046,
-        "estimate": "Bm",
-        "id": "3572702",
-        "reference": "E minor",
+        "confidence": 0.694,
+        "estimate": "Em",
+        "id": "3574815",
+        "reference": "A minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.082,
-        "estimate": "Bm",
-        "id": "3574815",
-        "reference": "A minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.109,
+        "confidence": 0.694,
         "estimate": "Cm",
         "id": "3589347",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.001,
-        "estimate": "C#m",
+        "confidence": 0.675,
+        "estimate": "A",
         "id": "3590070",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.015,
-        "estimate": "C#m",
+        "confidence": 0.142,
+        "estimate": "G#m",
         "id": "3596904",
         "reference": "A major",
         "relation": "other"
       },
       {
-        "confidence": 0.032,
+        "confidence": 0.577,
         "estimate": "Cm",
         "id": "3602280",
         "reference": "G minor",
         "relation": "fifth_below"
       },
       {
-        "confidence": 0.013,
-        "estimate": "Bm",
+        "confidence": 0.312,
+        "estimate": "G",
         "id": "3602282",
         "reference": "E minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.009,
-        "estimate": "Dm",
+        "confidence": 0.631,
+        "estimate": "Gm",
         "id": "3625299",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.026,
+        "confidence": 0.594,
         "estimate": "Cm",
         "id": "3625787",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.011,
-        "estimate": "A#",
+        "confidence": 0.759,
+        "estimate": "Gm",
         "id": "3625788",
         "reference": "G minor",
-        "relation": "relative"
+        "relation": "same"
       },
       {
-        "confidence": 0.034,
-        "estimate": "B",
+        "confidence": 0.496,
+        "estimate": "Em",
         "id": "3628628",
         "reference": "B major",
-        "relation": "same"
+        "relation": "other"
       },
       {
-        "confidence": 0.025,
-        "estimate": "G#",
+        "confidence": 0.71,
+        "estimate": "C#m",
         "id": "3629467",
         "reference": "Db minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.052,
-        "estimate": "D",
-        "id": "3629920",
-        "reference": "G minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.093,
-        "estimate": "Bm",
-        "id": "3633852",
-        "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.004,
+        "confidence": 0.715,
+        "estimate": "Gm",
+        "id": "3629920",
+        "reference": "G minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.32,
+        "estimate": "Am",
+        "id": "3633852",
+        "reference": "B minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.733,
         "estimate": "F",
         "id": "3638836",
         "reference": "F major",
         "relation": "same"
       },
       {
-        "confidence": 0.01,
-        "estimate": "E",
+        "confidence": 0.772,
+        "estimate": "Em",
         "id": "3641166",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.065,
-        "estimate": "A#m",
+        "confidence": 0.526,
+        "estimate": "D#m",
         "id": "3642384",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.048,
+        "confidence": 0.63,
         "estimate": "G#m",
         "id": "3642409",
         "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.01,
+        "confidence": 0.718,
         "estimate": "Bm",
         "id": "3648814",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.007,
-        "estimate": "A",
+        "confidence": 0.591,
+        "estimate": "Am",
         "id": "3661550",
         "reference": "A minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.059,
-        "estimate": "D#m",
+        "confidence": 0.64,
+        "estimate": "G#m",
         "id": "3667215",
         "reference": "Ab minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.004,
+        "confidence": 0.583,
         "estimate": "Gm",
         "id": "3667683",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.099,
+        "confidence": 0.596,
         "estimate": "Bm",
         "id": "3668409",
         "reference": "E minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.045,
-        "estimate": "G",
+        "confidence": 0.572,
+        "estimate": "C",
         "id": "3681890",
         "reference": "C major",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.008,
+        "confidence": 0.801,
         "estimate": "Dm",
         "id": "3686302",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.04,
+        "confidence": 0.773,
         "estimate": "G#m",
         "id": "3687442",
         "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.047,
+        "confidence": 0.721,
         "estimate": "Fm",
         "id": "3695262",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.031,
-        "estimate": "G#",
+        "confidence": 0.538,
+        "estimate": "G#m",
         "id": "3696226",
         "reference": "Ab minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.017,
-        "estimate": "Am",
+        "confidence": 0.6,
+        "estimate": "F",
         "id": "3701975",
         "reference": "F major",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.047,
+        "confidence": 0.625,
         "estimate": "E",
         "id": "3703893",
         "reference": "E major",
         "relation": "same"
       },
       {
-        "confidence": 0.022,
-        "estimate": "A#m",
+        "confidence": 0.612,
+        "estimate": "D#m",
         "id": "3706570",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.018,
+        "confidence": 0.675,
         "estimate": "A#m",
         "id": "3713557",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.085,
+        "confidence": 0.608,
         "estimate": "Cm",
         "id": "3725440",
         "reference": "F minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.01,
+        "confidence": 0.719,
         "estimate": "G#",
         "id": "3740062",
         "reference": "F minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.037,
+        "confidence": 0.727,
         "estimate": "C",
         "id": "3753635",
         "reference": "F major",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.009,
-        "estimate": "Cm",
+        "confidence": 0.489,
+        "estimate": "D#",
         "id": "3757006",
         "reference": "Eb major",
-        "relation": "relative"
+        "relation": "same"
       },
       {
-        "confidence": 0.093,
+        "confidence": 0.48,
         "estimate": "Bm",
         "id": "3759800",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.007,
-        "estimate": "F",
+        "confidence": 0.771,
+        "estimate": "Fm",
         "id": "376240",
         "reference": "F minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.046,
+        "confidence": 0.665,
         "estimate": "Gm",
         "id": "3767408",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.066,
-        "estimate": "Am",
-        "id": "3772753",
-        "reference": "D minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.015,
+        "confidence": 0.671,
         "estimate": "Dm",
-        "id": "3773561",
+        "id": "3772753",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.017,
-        "estimate": "F#m",
+        "confidence": 0.582,
+        "estimate": "Gm",
+        "id": "3773561",
+        "reference": "D minor",
+        "relation": "fifth_below"
+      },
+      {
+        "confidence": 0.109,
+        "estimate": "A#m",
         "id": "3776015",
         "reference": "Ab minor",
         "relation": "other"
       },
       {
-        "confidence": 0.01,
-        "estimate": "F#m",
+        "confidence": 0.602,
+        "estimate": "Bm",
         "id": "3789116",
         "reference": "E minor",
-        "relation": "other"
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.049,
+        "confidence": 0.684,
         "estimate": "A#m",
         "id": "3789117",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.027,
-        "estimate": "E",
+        "confidence": 0.753,
+        "estimate": "Em",
         "id": "3792959",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.052,
-        "estimate": "C#",
+        "confidence": 0.668,
+        "estimate": "C#m",
         "id": "3794008",
         "reference": "Db minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.097,
+        "confidence": 0.669,
         "estimate": "Gm",
         "id": "3813682",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.004,
-        "estimate": "D#m",
+        "confidence": 0.598,
+        "estimate": "G#m",
         "id": "3822226",
         "reference": "Ab minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.032,
-        "estimate": "A",
+        "confidence": 0.534,
+        "estimate": "D",
         "id": "3826491",
         "reference": "D minor",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.021,
+        "confidence": 0.662,
         "estimate": "A#m",
         "id": "3829561",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.053,
+        "confidence": 0.63,
         "estimate": "C#",
         "id": "3833050",
         "reference": "Db major",
         "relation": "same"
       },
       {
-        "confidence": 0.026,
-        "estimate": "Cm",
+        "confidence": 0.782,
+        "estimate": "Fm",
         "id": "3836490",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.011,
-        "estimate": "Gm",
+        "confidence": 0.531,
+        "estimate": "A#",
         "id": "3841927",
         "reference": "C minor",
-        "relation": "fifth_above"
+        "relation": "other"
       },
       {
-        "confidence": 0.064,
+        "confidence": 0.726,
         "estimate": "Am",
         "id": "3858289",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.036,
+        "confidence": 0.673,
         "estimate": "Bm",
         "id": "3858324",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.121,
+        "confidence": 0.707,
         "estimate": "Cm",
         "id": "3858331",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.052,
+        "confidence": 0.622,
         "estimate": "D#m",
         "id": "3873733",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.098,
+        "confidence": 0.702,
         "estimate": "D",
         "id": "3892740",
         "reference": "D major",
         "relation": "same"
       },
       {
-        "confidence": 0.057,
-        "estimate": "C#m",
+        "confidence": 0.492,
+        "estimate": "A",
         "id": "3914630",
         "reference": "Gb major",
         "relation": "other"
       },
       {
-        "confidence": 0.037,
+        "confidence": 0.583,
         "estimate": "Dm",
         "id": "3930672",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.014,
+        "confidence": 0.669,
         "estimate": "Em",
         "id": "3935095",
         "reference": "E minor",
         "relation": "same"
       },
       {
-        "confidence": 0.003,
-        "estimate": "Bm",
+        "confidence": 0.578,
+        "estimate": "G",
         "id": "3938837",
         "reference": "E minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.006,
-        "estimate": "D",
+        "confidence": 0.754,
+        "estimate": "Gm",
         "id": "3939148",
         "reference": "G minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.645,
+        "estimate": "F",
+        "id": "3949799",
+        "reference": "A major",
         "relation": "other"
       },
       {
-        "confidence": 0.048,
-        "estimate": "Am",
-        "id": "3949799",
-        "reference": "A major",
-        "relation": "parallel"
-      },
-      {
-        "confidence": 0.042,
+        "confidence": 0.617,
         "estimate": "G",
         "id": "3954078",
         "reference": "A minor",
         "relation": "other"
       },
       {
-        "confidence": 0.001,
-        "estimate": "C",
+        "confidence": 0.72,
+        "estimate": "Fm",
         "id": "3954191",
         "reference": "F minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.028,
+        "confidence": 0.786,
         "estimate": "C",
         "id": "3958396",
         "reference": "A major",
         "relation": "other"
       },
       {
-        "confidence": 0.039,
+        "confidence": 0.707,
         "estimate": "C",
         "id": "3958397",
         "reference": "A minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.092,
+        "confidence": 0.639,
         "estimate": "F",
         "id": "3958398",
         "reference": "G minor",
         "relation": "other"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.506,
         "estimate": "D#",
         "id": "3958755",
         "reference": "Eb minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.013,
-        "estimate": "Bm",
+        "confidence": 0.658,
+        "estimate": "G",
         "id": "3958861",
         "reference": "E minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.039,
+        "confidence": 0.747,
         "estimate": "F#m",
         "id": "3963180",
         "reference": "Gb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.025,
-        "estimate": "D",
+        "confidence": 0.289,
+        "estimate": "Dm",
         "id": "3967462",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.018,
-        "estimate": "D#",
+        "confidence": 0.602,
+        "estimate": "Fm",
         "id": "3969868",
         "reference": "F minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.03,
+        "confidence": 0.638,
         "estimate": "Dm",
         "id": "3971416",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.012,
-        "estimate": "A#m",
+        "confidence": 0.48,
+        "estimate": "D#",
         "id": "3979989",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.047,
+        "confidence": 0.732,
         "estimate": "Fm",
         "id": "3980001",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.029,
-        "estimate": "A",
+        "confidence": 0.499,
+        "estimate": "D",
         "id": "398124",
         "reference": "D major",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.058,
+        "confidence": 0.734,
         "estimate": "A",
         "id": "3986537",
         "reference": "Gb minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.001,
-        "estimate": "Cm",
+        "confidence": 0.424,
+        "estimate": "D#",
         "id": "3992511",
         "reference": "Eb minor",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.103,
+        "confidence": 0.751,
         "estimate": "Cm",
         "id": "3995054",
         "reference": "C major",
         "relation": "parallel"
       },
       {
-        "confidence": 0.006,
-        "estimate": "C",
+        "confidence": 0.68,
+        "estimate": "Fm",
         "id": "3997722",
         "reference": "F minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.015,
-        "estimate": "Em",
+        "confidence": 0.536,
+        "estimate": "Am",
         "id": "4002242",
         "reference": "A minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.07,
-        "estimate": "Bm",
+        "confidence": 0.625,
+        "estimate": "Gm",
         "id": "400259",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.054,
+        "confidence": 0.49,
         "estimate": "Gm",
         "id": "4014747",
         "reference": "C minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.033,
+        "confidence": 0.693,
         "estimate": "Gm",
         "id": "4014749",
         "reference": "C minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.086,
-        "estimate": "Dm",
+        "confidence": 0.649,
+        "estimate": "Gm",
         "id": "4018247",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.022,
-        "estimate": "F",
+        "confidence": 0.792,
+        "estimate": "Fm",
         "id": "4021075",
         "reference": "F minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.046,
+        "confidence": 0.601,
         "estimate": "C#m",
         "id": "4045225",
         "reference": "Db minor",
         "relation": "same"
       },
       {
-        "confidence": 0.01,
+        "confidence": 0.748,
         "estimate": "D",
         "id": "4048367",
         "reference": "B minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.028,
-        "estimate": "Dm",
+        "confidence": 0.726,
+        "estimate": "Gm",
         "id": "4049579",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.09,
-        "estimate": "A#m",
+        "confidence": 0.756,
+        "estimate": "D#m",
         "id": "4060751",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.108,
-        "estimate": "Bm",
+        "confidence": 0.583,
+        "estimate": "Em",
         "id": "4062807",
         "reference": "E minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.026,
+        "confidence": 0.667,
         "estimate": "Cm",
         "id": "4066359",
         "reference": "Eb major",
         "relation": "relative"
       },
       {
-        "confidence": 0.042,
+        "confidence": 0.509,
         "estimate": "A#m",
         "id": "4066435",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.074,
-        "estimate": "D",
+        "confidence": 0.684,
+        "estimate": "G",
         "id": "4086909",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.036,
+        "confidence": 0.681,
         "estimate": "C",
         "id": "4088665",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.066,
-        "estimate": "A",
+        "confidence": 0.492,
+        "estimate": "Am",
         "id": "4091478",
         "reference": "A minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.0,
+        "confidence": 0.423,
         "estimate": "D#",
         "id": "4093657",
         "reference": "Db minor",
         "relation": "other"
       },
       {
-        "confidence": 0.068,
+        "confidence": 0.535,
         "estimate": "Gm",
         "id": "4093908",
         "reference": "C minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.007,
-        "estimate": "Dm",
+        "confidence": 0.68,
+        "estimate": "A#",
         "id": "4098993",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.012,
+        "confidence": 0.751,
         "estimate": "Fm",
         "id": "4104235",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.004,
-        "estimate": "Cm",
+        "confidence": 0.146,
+        "estimate": "G#",
         "id": "4107957",
         "reference": "Db minor",
         "relation": "other"
       },
       {
-        "confidence": 0.04,
-        "estimate": "Cm",
+        "confidence": 0.583,
+        "estimate": "G#",
         "id": "4125044",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.009,
+        "confidence": 0.712,
         "estimate": "Am",
         "id": "4153238",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.013,
-        "estimate": "A",
+        "confidence": 0.776,
+        "estimate": "Am",
         "id": "4162405",
         "reference": "A minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.081,
+        "confidence": 0.73,
         "estimate": "Em",
         "id": "4166222",
         "reference": "E minor",
         "relation": "same"
       },
       {
-        "confidence": 0.019,
+        "confidence": 0.633,
         "estimate": "F",
         "id": "4167325",
         "reference": "F minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.091,
+        "confidence": 0.533,
         "estimate": "Em",
         "id": "4173942",
         "reference": "C major",
         "relation": "other"
       },
       {
-        "confidence": 0.088,
-        "estimate": "D",
+        "confidence": 0.622,
+        "estimate": "Gm",
         "id": "4186982",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.033,
-        "estimate": "F",
+        "confidence": 0.443,
+        "estimate": "Fm",
         "id": "4188100",
         "reference": "Bb minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.077,
-        "estimate": "Bm",
-        "id": "4191993",
-        "reference": "E minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.066,
+        "confidence": 0.479,
+        "estimate": "Em",
+        "id": "4191993",
+        "reference": "E minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.727,
         "estimate": "F#m",
         "id": "4200490",
         "reference": "Gb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.067,
+        "confidence": 0.691,
         "estimate": "Am",
         "id": "4202763",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.042,
-        "estimate": "D",
+        "confidence": 0.774,
+        "estimate": "Dm",
         "id": "4206954",
         "reference": "D minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.05,
-        "estimate": "A#m",
+        "confidence": 0.608,
+        "estimate": "F#",
         "id": "4207145",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.037,
-        "estimate": "Am",
+        "confidence": 0.655,
+        "estimate": "Dm",
         "id": "423054",
         "reference": "D minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.084,
-        "estimate": "Cm",
+        "confidence": 0.491,
+        "estimate": "Gm",
         "id": "4231980",
         "reference": "C minor",
-        "relation": "same"
+        "relation": "fifth_above"
       },
       {
-        "confidence": 0.005,
-        "estimate": "G",
+        "confidence": 0.761,
+        "estimate": "Cm",
         "id": "4234612",
         "reference": "C minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.046,
-        "estimate": "Gm",
-        "id": "4254573",
-        "reference": "C minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.005,
-        "estimate": "D#m",
-        "id": "4262569",
-        "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.075,
-        "estimate": "F#m",
+        "confidence": 0.641,
+        "estimate": "Cm",
+        "id": "4254573",
+        "reference": "C minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.542,
+        "estimate": "F#",
+        "id": "4262569",
+        "reference": "Eb minor",
+        "relation": "relative"
+      },
+      {
+        "confidence": 0.535,
+        "estimate": "D",
         "id": "4275052",
         "reference": "D major",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.112,
-        "estimate": "Cm",
+        "confidence": 0.69,
+        "estimate": "Fm",
         "id": "4277742",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.025,
-        "estimate": "Bm",
+        "confidence": 0.576,
+        "estimate": "Am",
         "id": "4284574",
         "reference": "G major",
         "relation": "other"
       },
       {
-        "confidence": 0.006,
-        "estimate": "A",
+        "confidence": 0.616,
+        "estimate": "Am",
         "id": "4293025",
         "reference": "A minor",
-        "relation": "parallel"
-      },
-      {
-        "confidence": 0.043,
-        "estimate": "Bm",
-        "id": "4297635",
-        "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.021,
-        "estimate": "E",
+        "confidence": 0.759,
+        "estimate": "Em",
+        "id": "4297635",
+        "reference": "B minor",
+        "relation": "fifth_below"
+      },
+      {
+        "confidence": 0.786,
+        "estimate": "Em",
         "id": "4302974",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.006,
-        "estimate": "C",
+        "confidence": 0.714,
+        "estimate": "Fm",
         "id": "4315749",
         "reference": "F minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.049,
+        "confidence": 0.506,
         "estimate": "D#m",
         "id": "4320199",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.048,
+        "confidence": 0.679,
         "estimate": "A#",
         "id": "4325645",
         "reference": "C minor",
         "relation": "other"
       },
       {
-        "confidence": 0.016,
+        "confidence": 0.624,
         "estimate": "A",
         "id": "4325646",
         "reference": "Gb minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.086,
+        "confidence": 0.608,
         "estimate": "Em",
         "id": "4327665",
         "reference": "E minor",
         "relation": "same"
       },
       {
-        "confidence": 0.006,
-        "estimate": "C",
+        "confidence": 0.629,
+        "estimate": "Cm",
         "id": "4328155",
         "reference": "C minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.076,
-        "estimate": "Cm",
+        "confidence": 0.704,
+        "estimate": "Fm",
         "id": "4328388",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.047,
-        "estimate": "E",
+        "confidence": 0.501,
+        "estimate": "Em",
         "id": "435443",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.06,
-        "estimate": "Cm",
+        "confidence": 0.791,
+        "estimate": "Fm",
         "id": "4359736",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.01,
-        "estimate": "C#",
+        "confidence": 0.292,
+        "estimate": "F#",
         "id": "4360488",
         "reference": "F minor",
         "relation": "other"
       },
       {
-        "confidence": 0.002,
+        "confidence": 0.796,
         "estimate": "Cm",
         "id": "4361260",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.023,
-        "estimate": "Gm",
+        "confidence": 0.416,
+        "estimate": "D#",
         "id": "4364668",
         "reference": "Ab minor",
         "relation": "other"
       },
       {
-        "confidence": 0.063,
-        "estimate": "D#m",
+        "confidence": 0.357,
+        "estimate": "Gm",
         "id": "4366506",
         "reference": "Eb minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.657,
+        "estimate": "Dm",
+        "id": "4371042",
+        "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.003,
-        "estimate": "F#m",
-        "id": "4371042",
-        "reference": "D minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.046,
-        "estimate": "G",
+        "confidence": 0.651,
+        "estimate": "C",
         "id": "4399289",
         "reference": "C major",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.019,
-        "estimate": "F#",
+        "confidence": 0.544,
+        "estimate": "C#m",
         "id": "4424988",
         "reference": "Ab minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.02,
-        "estimate": "F",
-        "id": "4433083",
-        "reference": "Bb minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.034,
-        "estimate": "D#m",
-        "id": "4440292",
-        "reference": "Ab minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.063,
-        "estimate": "Bm",
-        "id": "4450726",
-        "reference": "E major",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.081,
-        "estimate": "Bm",
-        "id": "4452003",
-        "reference": "Gb minor",
         "relation": "fifth_below"
       },
       {
-        "confidence": 0.014,
+        "confidence": 0.731,
+        "estimate": "A#m",
+        "id": "4433083",
+        "reference": "Bb minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.568,
+        "estimate": "G#m",
+        "id": "4440292",
+        "reference": "Ab minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.521,
+        "estimate": "Em",
+        "id": "4450726",
+        "reference": "E major",
+        "relation": "parallel"
+      },
+      {
+        "confidence": 0.128,
+        "estimate": "D",
+        "id": "4452003",
+        "reference": "Gb minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.765,
         "estimate": "A#m",
         "id": "4452122",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.001,
+        "confidence": 0.66,
         "estimate": "Gm",
         "id": "4453556",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.113,
-        "estimate": "A#m",
+        "confidence": 0.529,
+        "estimate": "D#m",
         "id": "4476610",
         "reference": "Eb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.109,
+        "confidence": 0.713,
         "estimate": "G#m",
         "id": "4483817",
         "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.097,
+        "confidence": 0.729,
         "estimate": "Fm",
         "id": "4485436",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.015,
+        "confidence": 0.558,
         "estimate": "Dm",
         "id": "4498388",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.066,
-        "estimate": "A#m",
+        "confidence": 0.599,
+        "estimate": "F#",
         "id": "4505122",
         "reference": "Eb major",
         "relation": "other"
       },
       {
-        "confidence": 0.009,
-        "estimate": "F#m",
+        "confidence": 0.439,
+        "estimate": "Bm",
         "id": "4508323",
         "reference": "B minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.071,
+        "confidence": 0.632,
         "estimate": "A#m",
         "id": "4540971",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.091,
+        "confidence": 0.787,
         "estimate": "F#m",
         "id": "4566667",
         "reference": "Gb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.039,
-        "estimate": "E",
+        "confidence": 0.587,
+        "estimate": "Em",
         "id": "4573655",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.02,
-        "estimate": "Cm",
+        "confidence": 0.73,
+        "estimate": "Fm",
         "id": "4596347",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.112,
+        "confidence": 0.694,
         "estimate": "Am",
         "id": "4609349",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.028,
-        "estimate": "D#m",
+        "confidence": 0.5,
+        "estimate": "G#m",
         "id": "4615188",
         "reference": "Ab minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.021,
-        "estimate": "C#m",
+        "confidence": 0.7,
+        "estimate": "F#m",
         "id": "4657878",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.006,
-        "estimate": "A#",
+        "confidence": 0.594,
+        "estimate": "Gm",
         "id": "4661735",
         "reference": "G minor",
-        "relation": "relative"
+        "relation": "same"
       },
       {
-        "confidence": 0.034,
-        "estimate": "A#",
+        "confidence": 0.481,
+        "estimate": "Fm",
         "id": "4666231",
         "reference": "F minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.073,
+        "confidence": 0.707,
         "estimate": "E",
         "id": "4666417",
         "reference": "A major",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.026,
+        "confidence": 0.523,
         "estimate": "Am",
         "id": "4688833",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.002,
+        "confidence": 0.688,
         "estimate": "G#",
         "id": "4693198",
         "reference": "E major",
         "relation": "other"
       },
       {
-        "confidence": 0.048,
+        "confidence": 0.651,
         "estimate": "D",
         "id": "4702235",
         "reference": "D major",
         "relation": "same"
       },
       {
-        "confidence": 0.008,
+        "confidence": 0.749,
         "estimate": "Fm",
         "id": "4723905",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.037,
+        "confidence": 0.475,
         "estimate": "Am",
         "id": "472626",
         "reference": "G minor",
         "relation": "other"
       },
       {
-        "confidence": 0.095,
+        "confidence": 0.614,
         "estimate": "D#m",
         "id": "4735775",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.115,
+        "confidence": 0.745,
         "estimate": "Gm",
         "id": "4755348",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.011,
-        "estimate": "G#",
+        "confidence": 0.714,
+        "estimate": "Fm",
         "id": "4758620",
         "reference": "F minor",
-        "relation": "relative"
+        "relation": "same"
       },
       {
-        "confidence": 0.037,
+        "confidence": 0.697,
         "estimate": "F",
         "id": "4779657",
         "reference": "Bb major",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.083,
+        "confidence": 0.618,
         "estimate": "Cm",
         "id": "4786362",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.008,
+        "confidence": 0.313,
         "estimate": "Bm",
         "id": "4802314",
         "reference": "E minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.018,
-        "estimate": "Gm",
+        "confidence": 0.772,
+        "estimate": "Cm",
         "id": "4815758",
         "reference": "C minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.012,
+        "confidence": 0.545,
         "estimate": "C#m",
         "id": "4817706",
         "reference": "Db minor",
         "relation": "same"
       },
       {
-        "confidence": 0.055,
-        "estimate": "Fm",
+        "confidence": 0.345,
+        "estimate": "C#",
         "id": "4823611",
         "reference": "A minor",
         "relation": "other"
       },
       {
-        "confidence": 0.022,
+        "confidence": 0.589,
         "estimate": "Gm",
         "id": "4824580",
         "reference": "C minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.021,
+        "confidence": 0.659,
         "estimate": "F#m",
         "id": "4827420",
         "reference": "Gb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.012,
+        "confidence": 0.642,
         "estimate": "Dm",
         "id": "4834156",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.044,
-        "estimate": "E",
+        "confidence": 0.428,
+        "estimate": "Em",
         "id": "4840289",
         "reference": "E minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.017,
-        "estimate": "G",
+        "confidence": 0.74,
+        "estimate": "Gm",
         "id": "4842349",
         "reference": "G minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.001,
-        "estimate": "E",
+        "confidence": 0.604,
+        "estimate": "Bm",
         "id": "4846004",
         "reference": "B minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.019,
+        "confidence": 0.692,
         "estimate": "G#m",
         "id": "4846007",
         "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.001,
+        "confidence": 0.383,
         "estimate": "A#m",
         "id": "4857650",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.059,
-        "estimate": "F",
+        "confidence": 0.734,
+        "estimate": "Fm",
         "id": "4863806",
         "reference": "F minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.01,
+        "confidence": 0.511,
         "estimate": "G#",
         "id": "4868146",
         "reference": "F minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.054,
-        "estimate": "C#m",
+        "confidence": 0.556,
+        "estimate": "F#m",
         "id": "4873286",
         "reference": "Gb major",
-        "relation": "other"
+        "relation": "parallel"
       },
       {
-        "confidence": 0.006,
-        "estimate": "Cm",
+        "confidence": 0.676,
+        "estimate": "Fm",
         "id": "4877006",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.059,
+        "confidence": 0.692,
         "estimate": "D#m",
         "id": "4898445",
         "reference": "Ab minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.043,
+        "confidence": 0.607,
         "estimate": "Fm",
         "id": "4898455",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.012,
-        "estimate": "C#m",
+        "confidence": 0.684,
+        "estimate": "F#m",
         "id": "4900482",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.018,
-        "estimate": "C",
+        "confidence": 0.619,
+        "estimate": "Fm",
         "id": "4917941",
         "reference": "F minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.026,
-        "estimate": "C#",
+        "confidence": 0.332,
+        "estimate": "C#m",
         "id": "4920936",
         "reference": "Db minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.093,
-        "estimate": "Dm",
+        "confidence": 0.616,
+        "estimate": "Gm",
         "id": "4926785",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.006,
-        "estimate": "C",
+        "confidence": 0.724,
+        "estimate": "Fm",
         "id": "4927548",
         "reference": "F minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.076,
+        "confidence": 0.69,
         "estimate": "G#",
         "id": "4927724",
         "reference": "Ab major",
         "relation": "same"
       },
       {
-        "confidence": 0.005,
+        "confidence": 0.656,
         "estimate": "D#m",
         "id": "4927725",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.049,
-        "estimate": "F",
+        "confidence": 0.759,
+        "estimate": "Fm",
         "id": "4928111",
         "reference": "F minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.022,
+        "confidence": 0.651,
         "estimate": "Am",
         "id": "4934196",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.027,
+        "confidence": 0.582,
         "estimate": "C",
         "id": "4934251",
         "reference": "C minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.027,
-        "estimate": "Cm",
+        "confidence": 0.753,
+        "estimate": "Fm",
         "id": "4935536",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.007,
-        "estimate": "C#",
+        "confidence": 0.66,
+        "estimate": "A#m",
         "id": "4939812",
         "reference": "Bb minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.601,
+        "estimate": "G#",
+        "id": "4941208",
+        "reference": "F minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.079,
-        "estimate": "D#",
-        "id": "4941208",
-        "reference": "F minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.046,
+        "confidence": 0.728,
         "estimate": "Fm",
         "id": "4945105",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.049,
-        "estimate": "F",
+        "confidence": 0.784,
+        "estimate": "Fm",
         "id": "4950604",
         "reference": "F minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.001,
-        "estimate": "A#m",
+        "confidence": 0.492,
+        "estimate": "F",
         "id": "4950614",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.069,
+        "confidence": 0.744,
         "estimate": "Cm",
         "id": "4953926",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.032,
+        "confidence": 0.725,
         "estimate": "A#m",
         "id": "4955428",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.006,
-        "estimate": "Cm",
+        "confidence": 0.592,
+        "estimate": "G#m",
         "id": "4955940",
         "reference": "Ab minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.027,
+        "confidence": 0.665,
         "estimate": "D#m",
         "id": "4956417",
         "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.06,
+        "confidence": 0.71,
         "estimate": "Dm",
         "id": "4957129",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.079,
-        "estimate": "Fm",
+        "confidence": 0.63,
+        "estimate": "A#m",
         "id": "495905",
         "reference": "Bb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.02,
-        "estimate": "Dm",
+        "confidence": 0.525,
+        "estimate": "Gm",
         "id": "4960012",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.041,
-        "estimate": "Dm",
+        "confidence": 0.714,
+        "estimate": "Gm",
         "id": "4965571",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.003,
+        "confidence": 0.575,
         "estimate": "Bm",
         "id": "4969568",
         "reference": "B minor",
         "relation": "same"
       },
       {
-        "confidence": 0.004,
+        "confidence": 0.725,
         "estimate": "Fm",
         "id": "4970082",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.024,
-        "estimate": "C#m",
+        "confidence": 0.753,
+        "estimate": "F#m",
         "id": "4981539",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.004,
+        "confidence": 0.742,
         "estimate": "Fm",
         "id": "4981541",
         "reference": "Bb minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.583,
         "estimate": "Dm",
         "id": "4983645",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.076,
+        "confidence": 0.75,
         "estimate": "Gm",
         "id": "4983728",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.051,
+        "confidence": 0.685,
         "estimate": "C#",
         "id": "4992190",
         "reference": "Db minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.083,
-        "estimate": "C#m",
+        "confidence": 0.292,
+        "estimate": "F#m",
         "id": "4995394",
         "reference": "Gb minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.036,
+        "confidence": 0.703,
         "estimate": "C",
         "id": "4995597",
         "reference": "C major",
         "relation": "same"
       },
       {
-        "confidence": 0.079,
+        "confidence": 0.7,
         "estimate": "Fm",
         "id": "4996031",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.056,
+        "confidence": 0.742,
         "estimate": "Am",
         "id": "4996389",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.007,
+        "confidence": 0.608,
         "estimate": "G#m",
         "id": "4997194",
         "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.061,
+        "confidence": 0.431,
         "estimate": "C#m",
         "id": "4997222",
         "reference": "Db minor",
         "relation": "same"
       },
       {
-        "confidence": 0.0,
-        "estimate": "Dm",
+        "confidence": 0.76,
+        "estimate": "Gm",
         "id": "5005412",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.009,
-        "estimate": "A#",
+        "confidence": 0.592,
+        "estimate": "A#m",
         "id": "5009084",
         "reference": "Bb minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.081,
-        "estimate": "B",
+        "confidence": 0.326,
+        "estimate": "Em",
         "id": "5013063",
         "reference": "E minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.018,
-        "estimate": "D",
+        "confidence": 0.716,
+        "estimate": "Gm",
         "id": "5013910",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.047,
+        "confidence": 0.572,
         "estimate": "G",
         "id": "5015793",
         "reference": "C major",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.018,
-        "estimate": "F",
+        "confidence": 0.772,
+        "estimate": "Fm",
         "id": "5026646",
         "reference": "F minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.493,
         "estimate": "F#m",
         "id": "5030517",
         "reference": "Gb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.058,
-        "estimate": "G#m",
+        "confidence": 0.378,
+        "estimate": "Em",
         "id": "5035524",
         "reference": "E minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.041,
-        "estimate": "F#m",
-        "id": "5036476",
-        "reference": "Gb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.013,
+        "confidence": 0.584,
+        "estimate": "D",
+        "id": "5036476",
+        "reference": "Gb minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.684,
         "estimate": "C#m",
         "id": "5039015",
         "reference": "Db minor",
         "relation": "same"
       },
       {
-        "confidence": 0.046,
+        "confidence": 0.798,
         "estimate": "Gm",
         "id": "5039016",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.021,
-        "estimate": "Am",
+        "confidence": 0.636,
+        "estimate": "C",
         "id": "5048249",
         "reference": "A minor",
-        "relation": "same"
+        "relation": "relative"
       },
       {
-        "confidence": 0.093,
+        "confidence": 0.755,
         "estimate": "Gm",
         "id": "5048263",
         "reference": "G minor",
         "relation": "same"
       },
       {
-        "confidence": 0.078,
+        "confidence": 0.674,
         "estimate": "G#",
         "id": "5049808",
         "reference": "Ab minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.021,
+        "confidence": 0.77,
         "estimate": "Fm",
         "id": "5070608",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.018,
-        "estimate": "F#",
+        "confidence": 0.601,
+        "estimate": "B",
         "id": "5073839",
         "reference": "B major",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.012,
-        "estimate": "A#m",
+        "confidence": 0.359,
+        "estimate": "Fm",
         "id": "5078640",
         "reference": "F minor",
-        "relation": "fifth_below"
+        "relation": "same"
       },
       {
-        "confidence": 0.023,
+        "confidence": 0.806,
         "estimate": "G#m",
         "id": "5079918",
         "reference": "Ab minor",
         "relation": "same"
       },
       {
-        "confidence": 0.002,
-        "estimate": "A",
+        "confidence": 0.228,
+        "estimate": "Gm",
         "id": "5081990",
         "reference": "Gb minor",
-        "relation": "relative"
+        "relation": "other"
       },
       {
-        "confidence": 0.071,
+        "confidence": 0.68,
         "estimate": "E",
         "id": "5085261",
         "reference": "A major",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.031,
+        "confidence": 0.732,
         "estimate": "Fm",
         "id": "5103693",
         "reference": "F major",
         "relation": "parallel"
       },
       {
-        "confidence": 0.003,
+        "confidence": 0.563,
         "estimate": "Em",
         "id": "511348",
         "reference": "E minor",
         "relation": "same"
       },
       {
-        "confidence": 0.009,
-        "estimate": "Cm",
+        "confidence": 0.421,
+        "estimate": "Fm",
         "id": "5120298",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.016,
+        "confidence": 0.759,
         "estimate": "Am",
         "id": "5159593",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.118,
-        "estimate": "Cm",
+        "confidence": 0.568,
+        "estimate": "G#",
         "id": "5171396",
         "reference": "Ab major",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.003,
-        "estimate": "F",
+        "confidence": 0.593,
+        "estimate": "A#",
         "id": "5263098",
         "reference": "G minor",
-        "relation": "other"
+        "relation": "relative"
       },
       {
-        "confidence": 0.044,
+        "confidence": 0.344,
         "estimate": "A#m",
         "id": "5264038",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.06,
+        "confidence": 0.759,
         "estimate": "Cm",
         "id": "5276059",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.026,
-        "estimate": "C",
+        "confidence": 0.663,
+        "estimate": "Cm",
         "id": "5302340",
         "reference": "C minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.004,
-        "estimate": "Cm",
+        "confidence": 0.749,
+        "estimate": "Fm",
         "id": "5304804",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.057,
-        "estimate": "G#m",
+        "confidence": 0.696,
+        "estimate": "E",
         "id": "5308082",
         "reference": "Db minor",
-        "relation": "fifth_above"
+        "relation": "relative"
       },
       {
-        "confidence": 0.062,
-        "estimate": "A",
+        "confidence": 0.673,
+        "estimate": "Am",
         "id": "5362946",
         "reference": "A minor",
-        "relation": "parallel"
+        "relation": "same"
       },
       {
-        "confidence": 0.081,
-        "estimate": "D#m",
+        "confidence": 0.54,
+        "estimate": "G#m",
         "id": "5417860",
         "reference": "Ab minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.003,
+        "confidence": 0.427,
         "estimate": "D#",
         "id": "5431709",
         "reference": "C minor",
         "relation": "relative"
       },
       {
-        "confidence": 0.01,
+        "confidence": 0.499,
         "estimate": "D",
         "id": "5450838",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.109,
-        "estimate": "Cm",
+        "confidence": 0.683,
+        "estimate": "Fm",
         "id": "571009",
         "reference": "F minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.053,
-        "estimate": "G#m",
+        "confidence": 0.335,
+        "estimate": "G#",
         "id": "5740146",
         "reference": "Eb minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.744,
+        "estimate": "Cm",
+        "id": "582991",
+        "reference": "G minor",
         "relation": "fifth_below"
       },
       {
-        "confidence": 0.011,
-        "estimate": "C",
-        "id": "582991",
-        "reference": "G minor",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.01,
-        "estimate": "C#m",
+        "confidence": 0.549,
+        "estimate": "A",
         "id": "611797",
         "reference": "A major",
-        "relation": "other"
+        "relation": "same"
       },
       {
-        "confidence": 0.001,
+        "confidence": 0.764,
         "estimate": "Fm",
         "id": "61415",
         "reference": "F minor",
         "relation": "same"
       },
       {
-        "confidence": 0.004,
-        "estimate": "Dm",
+        "confidence": 0.335,
+        "estimate": "Gm",
         "id": "631240",
         "reference": "G minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.004,
+        "confidence": 0.773,
         "estimate": "Cm",
         "id": "631883",
         "reference": "C minor",
         "relation": "same"
       },
       {
-        "confidence": 0.02,
+        "confidence": 0.287,
         "estimate": "D#",
         "id": "634032",
         "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.034,
+        "confidence": 0.632,
         "estimate": "Dm",
         "id": "667508",
         "reference": "D minor",
         "relation": "same"
       },
       {
-        "confidence": 0.01,
+        "confidence": 0.742,
         "estimate": "Am",
         "id": "671546",
         "reference": "A minor",
         "relation": "same"
       },
       {
-        "confidence": 0.023,
-        "estimate": "A#m",
+        "confidence": 0.355,
+        "estimate": "F#m",
         "id": "677299",
         "reference": "Gb major",
-        "relation": "other"
-      },
-      {
-        "confidence": 0.033,
-        "estimate": "E",
-        "id": "678406",
-        "reference": "E minor",
         "relation": "parallel"
       },
       {
-        "confidence": 0.054,
-        "estimate": "G",
-        "id": "682724",
-        "reference": "C major",
-        "relation": "fifth_above"
+        "confidence": 0.74,
+        "estimate": "Em",
+        "id": "678406",
+        "reference": "E minor",
+        "relation": "same"
       },
       {
-        "confidence": 0.016,
+        "confidence": 0.701,
+        "estimate": "Gm",
+        "id": "682724",
+        "reference": "C major",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.678,
         "estimate": "G#",
         "id": "74982",
         "reference": "C minor",
         "relation": "other"
       },
       {
-        "confidence": 0.043,
-        "estimate": "A",
+        "confidence": 0.499,
+        "estimate": "G",
         "id": "774871",
         "reference": "B major",
         "relation": "other"
       },
       {
-        "confidence": 0.002,
+        "confidence": 0.604,
         "estimate": "F#m",
         "id": "774874",
         "reference": "B minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.002,
-        "estimate": "D",
+        "confidence": 0.228,
+        "estimate": "F",
         "id": "774875",
         "reference": "Gb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.087,
-        "estimate": "E",
+        "confidence": 0.547,
+        "estimate": "A",
         "id": "781373",
         "reference": "E major",
-        "relation": "same"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.064,
-        "estimate": "C",
+        "confidence": 0.666,
+        "estimate": "F",
         "id": "781995",
         "reference": "C major",
-        "relation": "same"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.038,
-        "estimate": "G#",
+        "confidence": 0.19,
+        "estimate": "C#m",
         "id": "796860",
         "reference": "Ab minor",
-        "relation": "parallel"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.059,
+        "confidence": 0.717,
         "estimate": "E",
         "id": "814290",
         "reference": "E major",
         "relation": "same"
       },
       {
-        "confidence": 0.079,
+        "confidence": 0.698,
         "estimate": "A",
         "id": "814505",
         "reference": "A major",
         "relation": "same"
       },
       {
-        "confidence": 0.006,
+        "confidence": 0.69,
         "estimate": "A#m",
         "id": "822664",
         "reference": "Bb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.002,
-        "estimate": "A",
+        "confidence": 0.696,
+        "estimate": "Am",
         "id": "835903",
         "reference": "D major",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.078,
-        "estimate": "D",
-        "id": "839886",
-        "reference": "D minor",
-        "relation": "parallel"
-      },
-      {
-        "confidence": 0.029,
-        "estimate": "E",
-        "id": "846900",
-        "reference": "E major",
-        "relation": "same"
-      },
-      {
-        "confidence": 0.002,
-        "estimate": "Em",
-        "id": "847422",
-        "reference": "A minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.021,
-        "estimate": "E",
-        "id": "853834",
-        "reference": "E major",
-        "relation": "same"
-      },
-      {
-        "confidence": 0.059,
-        "estimate": "D",
-        "id": "873455",
-        "reference": "E minor",
         "relation": "other"
       },
       {
-        "confidence": 0.051,
+        "confidence": 0.693,
+        "estimate": "Gm",
+        "id": "839886",
+        "reference": "D minor",
+        "relation": "fifth_below"
+      },
+      {
+        "confidence": 0.538,
+        "estimate": "A",
+        "id": "846900",
+        "reference": "E major",
+        "relation": "fifth_below"
+      },
+      {
+        "confidence": 0.549,
+        "estimate": "Am",
+        "id": "847422",
+        "reference": "A minor",
+        "relation": "same"
+      },
+      {
+        "confidence": 0.681,
+        "estimate": "Em",
+        "id": "853834",
+        "reference": "E major",
+        "relation": "parallel"
+      },
+      {
+        "confidence": 0.571,
+        "estimate": "Am",
+        "id": "873455",
+        "reference": "E minor",
+        "relation": "fifth_below"
+      },
+      {
+        "confidence": 0.732,
         "estimate": "D#",
         "id": "877345",
         "reference": "Eb major",
         "relation": "same"
       },
       {
-        "confidence": 0.024,
-        "estimate": "D#",
+        "confidence": 0.611,
+        "estimate": "A#m",
         "id": "883724",
         "reference": "F minor",
-        "relation": "other"
+        "relation": "fifth_below"
       },
       {
-        "confidence": 0.002,
-        "estimate": "Bm",
+        "confidence": 0.512,
+        "estimate": "Em",
         "id": "890568",
         "reference": "E minor",
-        "relation": "fifth_above"
+        "relation": "same"
       },
       {
-        "confidence": 0.087,
+        "confidence": 0.707,
         "estimate": "D",
         "id": "891993",
         "reference": "D major",
         "relation": "same"
       },
       {
-        "confidence": 0.011,
-        "estimate": "F#m",
+        "confidence": 0.621,
+        "estimate": "Bm",
         "id": "896478",
         "reference": "B minor",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.038,
-        "estimate": "C",
-        "id": "903963",
-        "reference": "F major",
-        "relation": "fifth_above"
-      },
-      {
-        "confidence": 0.085,
-        "estimate": "A#",
-        "id": "907837",
-        "reference": "G minor",
-        "relation": "relative"
-      },
-      {
-        "confidence": 0.002,
-        "estimate": "A#",
-        "id": "923397",
-        "reference": "Bb minor",
-        "relation": "parallel"
-      },
-      {
-        "confidence": 0.075,
-        "estimate": "D#m",
-        "id": "945256",
-        "reference": "Eb minor",
         "relation": "same"
       },
       {
-        "confidence": 0.03,
+        "confidence": 0.669,
+        "estimate": "Fm",
+        "id": "903963",
+        "reference": "F major",
+        "relation": "parallel"
+      },
+      {
+        "confidence": 0.386,
+        "estimate": "D#",
+        "id": "907837",
+        "reference": "G minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.668,
+        "estimate": "D#",
+        "id": "923397",
+        "reference": "Bb minor",
+        "relation": "other"
+      },
+      {
+        "confidence": 0.384,
+        "estimate": "A#m",
+        "id": "945256",
+        "reference": "Eb minor",
+        "relation": "fifth_above"
+      },
+      {
+        "confidence": 0.675,
         "estimate": "Cm",
         "id": "973819",
         "reference": "F minor",
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.073,
-        "estimate": "F#",
+        "confidence": 0.282,
+        "estimate": "F#m",
         "id": "975137",
         "reference": "C minor",
         "relation": "other"
       },
       {
-        "confidence": 0.096,
-        "estimate": "D#m",
+        "confidence": 0.215,
+        "estimate": "D#",
         "id": "975138",
         "reference": "D minor",
         "relation": "other"
       },
       {
-        "confidence": 0.026,
-        "estimate": "B",
+        "confidence": 0.134,
+        "estimate": "Bm",
         "id": "981591",
         "reference": "Bb minor",
         "relation": "other"
       },
       {
-        "confidence": 0.029,
-        "estimate": "B",
+        "confidence": 0.569,
+        "estimate": "Bm",
         "id": "992081",
         "reference": "E major",
-        "relation": "fifth_above"
+        "relation": "other"
       },
       {
-        "confidence": 0.017,
-        "estimate": "Gm",
+        "confidence": 0.725,
+        "estimate": "Cm",
         "id": "997308",
         "reference": "C major",
-        "relation": "other"
+        "relation": "parallel"
       }
     ]
   },
   "meta": {
     "arch": "x86_64",
-    "commit": "b02272f",
+    "commit": "f1b8bae",
     "config": "AnalysisConfig::default()",
     "crate_version": "1.2.0",
     "date": "2026-12-01",
@@ -10939,9 +10987,9 @@
     ]
   },
   "timing": {
-    "median_analysis_ms": 1210.856,
-    "median_decode_ms": 89.949,
+    "median_analysis_ms": 1232.287,
+    "median_decode_ms": 97.063,
     "tracks": 1268,
-    "wall_seconds": 1446.114
+    "wall_seconds": 1466.622
   }
 }

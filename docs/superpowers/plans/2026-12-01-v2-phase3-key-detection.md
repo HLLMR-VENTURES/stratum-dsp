@@ -135,6 +135,52 @@ often is visible.
 - Every default that changed was chosen on the development set, and the plan records the
   development-set numbers behind each choice.
 
+## Results (2026-12-01)
+
+Development set: GiantSteps MTG Key, 1,159 tracks (377 major, 782 minor). Test set:
+GiantSteps Key, 604 tracks (93 major, 511 minor).
+
+**Choices, with the development-set MIREX score behind each.** Back end for the front-end
+rows: `braw` profiles scored by correlation, from an unweighted chroma sum.
+
+| Step | Dev MIREX | Decision |
+|---|---|---|
+| 1.2.0 defaults plus the HPCP fix (task 1) | 47.2 | Bug fix, kept |
+| `braw` profiles, correlation, unweighted, global decision | 61.4 | Kept |
+| `braw`, cosine (no centring) | 65.0 | Rejected: 85 % minor estimates, 40 % on major-key references |
+| `bgate` / `edma` profiles, correlation | 57.8 / 54.6 | Rejected |
+| HPCP band 25–3500 Hz (was 100–5000) | 64.3 | **Kept**: 64.0 on major, 64.5 on minor |
+| Band 40–2000 / 50–3500 / 25–5000 Hz | 64.0 / 64.2 / 64.2 | No better |
+| Spectral whitening | 60.9 | Rejected |
+| 60 peaks per frame (was 24) | 59.6 | Rejected |
+| 8 harmonics (was 4), on top of the band | 64.2 | No better |
+| Tuning compensation, on top of the band | 64.2 | No better |
+| Linear magnitudes, on top of the band | 58.9 | Rejected |
+| Harmonic mask off, on top of the band | 61.9 | Rejected |
+| Minor-mode prior (+0.005 to +0.05), measured with band and tuning | 64.7–65.6 (64.2 without) | Rejected: trades major accuracy (61 → 51) for minor |
+
+**Confidence.** The top correlation predicts a correct key better than score margins do (dev
+AUC 0.685, against 0.618 for the correlation margin and 0.580 for the 1.2.0 formula). Logistic
+fit on dev: `a = -3.6629`, `b = 5.1939`.
+
+**Test set, 1.3.0 defaults** (Linux; per track in `benchmarks/giantsteps/results.json`):
+
+| | 1.2.0 | Now |
+|---|---|---|
+| MIREX weighted | 45.5 % | 63.6 % |
+| Exact | 30.5 % | 56.3 % |
+| MIREX on major-key references | 41.3 % | 47.7 % |
+| Fifth above | 133 | 44 |
+| Parallel | 68 | 37 |
+| Other | 176 | 113 |
+
+**Against "Done when":**
+- **MIREX target missed:** 63.6 % against 65 %. Dev and test agree (64.3 % against 63.6 %),
+  so the shortfall is not overfitting. The template approach has largely plateaued. The
+  remaining errors are mostly "other" (19 %) and relative or parallel (14 %).
+- **Major-key accuracy:** 47.7 % against the 41.3 % floor. Met.
+- **Confidence reliability:** the table is in RESULTS.md. Met.
+
 ## References
 
 - Á. Faraldo, E. Gómez, S. Jordà, P. Herrera. "Key Estimation in Electronic Dance Music."
