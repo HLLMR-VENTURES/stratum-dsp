@@ -285,7 +285,8 @@ pub struct AnalysisConfig {
     pub key_spectrogram_smooth_margin: usize,
 
     /// Enable weighted key aggregation (frame weights based on tonality + energy).
-    /// Default: true.
+    /// Default: false since 1.3.0 (an unweighted sum scored better on the GiantSteps MTG Key
+    /// development set).
     pub enable_key_frame_weighting: bool,
 
     /// Minimum per-frame "tonalness" required to include the frame in key aggregation.
@@ -395,8 +396,10 @@ pub struct AnalysisConfig {
     ///
     /// - `KrumhanslKessler`: Krumhansl-Kessler (1982) templates (empirical, from listening experiments)
     /// - `Temperley`: Temperley (1999) templates (statistical, from corpus analysis)
+    /// - `FaraldoBraw`: Faraldo (2017) profiles measured on electronic dance music, scored by
+    ///   correlation
     ///
-    /// Default: `KrumhanslKessler`.
+    /// Default: `FaraldoBraw` since 1.3.0 (`KrumhanslKessler` before).
     pub key_template_set: crate::features::key::templates::TemplateSet,
 
     /// Enable ensemble key detection (combine K-K and Temperley template scores).
@@ -506,7 +509,8 @@ pub struct AnalysisConfig {
     /// Rationale: long-form DJ tracks can modulate, have breakdowns, or contain beat-only sections.
     /// Segment voting helps focus on harmonically stable portions without requiring full key-change tracking.
     ///
-    /// Default: true.
+    /// Default: false since 1.3.0 (one global decision scored better on the GiantSteps MTG Key
+    /// development set).
     pub enable_key_segment_voting: bool,
 
     /// Segment length in chroma frames for key voting.
@@ -698,7 +702,7 @@ impl Default for AnalysisConfig {
             chroma_sharpening_power: 1.0, // No sharpening by default (can be enabled with 1.5-2.0)
             enable_key_spectrogram_time_smoothing: true,
             key_spectrogram_smooth_margin: 12,
-            enable_key_frame_weighting: true,
+            enable_key_frame_weighting: false,
             // Default: do not hard-gate frames by tonalness; use soft weighting instead.
             key_min_tonalness: 0.0,
             key_tonalness_power: 2.0,
@@ -722,7 +726,7 @@ impl Default for AnalysisConfig {
             key_multi_scale_hop: 60,                      // ~1s
             key_multi_scale_min_clarity: 0.20,
             key_multi_scale_weights: vec![], // Equal weights by default
-            key_template_set: TemplateSet::KrumhanslKessler,
+            key_template_set: TemplateSet::FaraldoBraw,
             enable_key_ensemble: false,
             key_ensemble_kk_weight: 0.5,
             key_ensemble_temperley_weight: 0.5,
@@ -740,7 +744,7 @@ impl Default for AnalysisConfig {
             // Prefer harmonic masking + frame weighting; keep edge-trim available for experimentation.
             enable_key_edge_trim: false,
             key_edge_trim_fraction: 0.15,
-            enable_key_segment_voting: true,
+            enable_key_segment_voting: false,
             key_segment_len_frames: 1024,
             key_segment_hop_frames: 512,
             key_segment_min_clarity: 0.20,

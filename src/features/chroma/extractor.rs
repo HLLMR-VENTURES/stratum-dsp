@@ -47,6 +47,12 @@ const SEMITONE_OFFSET: f32 = 57.0;
 const DEFAULT_CHROMA_FMIN_HZ: f32 = 100.0;
 const DEFAULT_CHROMA_FMAX_HZ: f32 = 5000.0;
 
+/// Band for HPCP peak picking: 25-3500 Hz, as in Faraldo et al. (ECIR 2016). Unlike the plain
+/// chroma band above, it keeps the bass line, which in electronic dance music usually states the
+/// tonic. Chosen on the GiantSteps MTG Key development set (see `benchmarks/giantsteps/`).
+const HPCP_FMIN_HZ: f32 = 25.0;
+const HPCP_FMAX_HZ: f32 = 3500.0;
+
 /// Estimate a global tuning offset (in semitones) from a magnitude spectrogram.
 ///
 /// Many real-world mixes are slightly detuned vs. A4=440Hz (playback decks, mastering, vintage samples).
@@ -520,8 +526,8 @@ fn frame_to_hpcp_tuned(
         mag_power,
         enable_whitening,
         whitening_smooth_bins,
-        DEFAULT_CHROMA_FMIN_HZ,
-        DEFAULT_CHROMA_FMAX_HZ,
+        HPCP_FMIN_HZ,
+        HPCP_FMAX_HZ,
     )
 }
 
@@ -1636,8 +1642,20 @@ mod tests {
     }
 
     fn hpcp(frame: &[f32], num_harmonics: usize) -> Vec<f32> {
-        frame_to_hpcp_tuned(frame, 44_100, 8192, 0.5, 0.0, 24, num_harmonics, 0.6, 1.0, false, 31)
-            .unwrap()
+        frame_to_hpcp_tuned(
+            frame,
+            44_100,
+            8192,
+            0.5,
+            0.0,
+            24,
+            num_harmonics,
+            0.6,
+            1.0,
+            false,
+            31,
+        )
+        .unwrap()
     }
 
     #[test]
