@@ -110,9 +110,37 @@ pub struct TempoHit {
     pub acc2: bool,
 }
 
+/// Which metrical level a tempo estimate landed on, relative to the reference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TempoClass {
+    Correct,
+    Double,
+    Half,
+    Triple,
+    Third,
+    Other,
+}
+
+// The 1e-9 keeps an estimate exactly on the 4 % boundary inside it despite float rounding.
+fn within(estimate: f64, target: f64) -> bool {
+    (estimate - target).abs() <= 0.04 * target + 1e-9
+}
+
+pub fn tempo_class(reference: f64, estimate: f64) -> TempoClass {
+    [
+        (1.0, TempoClass::Correct),
+        (2.0, TempoClass::Double),
+        (0.5, TempoClass::Half),
+        (3.0, TempoClass::Triple),
+        (1.0 / 3.0, TempoClass::Third),
+    ]
+    .iter()
+    .find(|(f, _)| within(estimate, reference * f))
+    .map_or(TempoClass::Other, |&(_, class)| class)
+}
+
 pub fn tempo_accuracy(reference: f64, estimate: f64) -> TempoHit {
-    // The 1e-9 keeps an estimate exactly on the 4 % boundary inside it despite float rounding.
-    let within = |target: f64| (estimate - target).abs() <= 0.04 * target + 1e-9;
+    let within = |target: f64| within(estimate, target);
     let acc1 = within(reference);
     let acc2 = [1.0, 2.0, 3.0, 0.5, 1.0 / 3.0]
         .iter()
@@ -171,6 +199,17 @@ mod tests {
         assert_eq!(FifthAbove.score_allow_descending_fifths(), 0.5);
         assert_eq!(Same.score_allow_descending_fifths(), 1.0);
         assert_eq!(Other.score_allow_descending_fifths(), 0.0);
+    }
+
+    #[test]
+    fn tempo_errors_are_classified_by_ratio() {
+        assert_eq!(tempo_class(120.0, 121.0), TempoClass::Correct);
+        assert_eq!(tempo_class(174.0, 87.0), TempoClass::Half);
+        assert_eq!(tempo_class(87.0, 174.0), TempoClass::Double);
+        assert_eq!(tempo_class(120.0, 40.0), TempoClass::Third);
+        assert_eq!(tempo_class(40.0, 120.0), TempoClass::Triple);
+        assert_eq!(tempo_class(120.0, 180.0), TempoClass::Other);
+        assert_eq!(tempo_class(120.0, 0.0), TempoClass::Other);
     }
 
     #[test]

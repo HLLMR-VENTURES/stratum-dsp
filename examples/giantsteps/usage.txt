@@ -1,0 +1,18 @@
+GiantSteps benchmark for stratum-dsp (key: analyze_key, tempo: analyze_bpm)
+
+USAGE:
+    cargo run --release --example giantsteps -- [OPTIONS]
+
+OPTIONS:
+    --data DIR        Dataset folder (default: .bench-data in the repo root)
+    --dataset NAME    key, tempo or all (default: all)
+    --limit N         Only the first N tracks of each dataset
+    --jobs N          Worker threads (default: CPU threads - 1)
+    --out DIR         Write results.json and RESULTS.md here
+    -h, --help        Show this help
+
+A full run (all datasets, no --limit) writes benchmarks/giantsteps/ by default;
+partial runs only print unless --out is given.
+
+Fetch the data first (Windows PowerShell, from the repo root):
+    powershell -ExecutionPolicy Bypass -File scripts\fetch_giantsteps.ps1

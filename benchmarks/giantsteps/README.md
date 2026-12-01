@@ -1,0 +1,80 @@
+# GiantSteps benchmark
+
+A public, reproducible measure of stratum-dsp's key and tempo accuracy, using two standard datasets of electronic dance music. Results: [RESULTS.md](RESULTS.md) (generated) and [results.json](results.json) (summary plus one row per track).
+
+## What it measures
+
+| Dataset | Tracks | Function | Reference |
+|---|---|---|---|
+| [GiantSteps Key](https://github.com/GiantSteps/giantsteps-key-dataset) | 604 | `analyze_key` | One global key per track |
+| [GiantSteps Tempo](https://github.com/GiantSteps/giantsteps-tempo-dataset) | 664 | `analyze_bpm` | One global tempo per track: v2 (crowdsourced, primary) and v1 (original) |
+
+Every track is analyzed with `AnalysisConfig::default()`.
+
+**Limits of what it shows:**
+- All tracks are EDM, so other genres are not covered.
+- The audio is 2-minute previews (MP3), not full tracks.
+- Each track has a single global key and tempo, so key changes and tempo changes are not scored.
+- Beat-grid accuracy is not measured: GiantSteps has no beat annotations.
+
+## Metrics
+
+**Key**, scored like [mir_eval](https://github.com/mir-evaluation/mir_eval) `key.weighted_score` (the MIREX key metric):
+
+| Estimate vs reference | Score |
+|---|---|
+| Same key | 1.0 |
+| Same mode, a perfect fifth above | 0.5 |
+| Relative major/minor (same key signature) | 0.3 |
+| Parallel major/minor (same tonic) | 0.2 |
+| Anything else | 0.0 |
+
+The headline number is the mean score as a percentage. A fifth *below* scores 0, as in mir_eval's current default. mir_eval has announced it will start counting fifths in both directions, so `results.json` and `RESULTS.md` also give that variant, plus the exact-match rate and how many tracks fall into each category.
+
+**Tempo** (Gouyon et al. 2006):
+- **Accuracy1:** the estimate is within ±4 % of the reference.
+- **Accuracy2:** the estimate is within ±4 % of the reference times 1, 2, 3, ½ or ⅓. This forgives picking the wrong metrical level, such as half or double tempo.
+
+The gap between the two is the octave-error rate. RESULTS.md shows which level each wrong estimate landed on.
+
+**Speed:** the median analysis time per track, excluding MP3 decoding. The published run uses one worker thread, so the per-track time isn't inflated by other threads.
+
+## Reproducing
+
+You need git, Rust and about 2 GB of disk space.
+
+**1. Get the data.**
+
+Run in PowerShell, from the repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\fetch_giantsteps.ps1
+```
+
+This clones the two annotation repositories into `.bench-data\` (git-ignored) and downloads the audio previews from the dataset authors' mirror at JKU. Every file is checked against the dataset's md5 list. Re-running resumes the download and repairs bad files.
+
+On Linux or macOS, clone the two repositories into `.bench-data/key` and `.bench-data/tempo`, then run `bash audio_dl.sh` inside each one. Their scripts download from the same mirror.
+
+**2. Run the benchmark.**
+
+```powershell
+cargo run --release --example giantsteps -- --jobs 1
+```
+
+A full run writes `benchmarks/giantsteps/results.json` and `RESULTS.md`. A run with `--dataset key`, `--dataset tempo` or `--limit N` only prints its results, unless you pass `--out DIR`. Run with `--help` for all options.
+
+**Notes on reproducing:**
+- **Linux vs Windows:** results can differ slightly between the two, by a few tracks, because floating-point results aren't identical across platforms. The published numbers come from Linux (Ubuntu 24.04 under WSL2).
+- **Parallel runs on Windows:** these are currently much slower than serial ones (see "Known Limitations" in the main README). Use `--jobs 1` on Windows.
+
+## Data and licences
+
+- **Annotations:** CC BY-SA 4.0, by the GiantSteps project. They are not copied into this repository; the fetch script clones them.
+- **Audio:** owned by its rights holders, and not redistributed here. Each user downloads it from the dataset's own mirror. The original Beatport preview host stopped serving these files; it was returning 404 as of 2026-12-01.
+
+## References
+
+- P. Knees, Á. Faraldo, P. Herrera, R. Vogl, S. Böck, F. Hörschläger, M. Le Goff. "Two Data Sets for Tempo Estimation and Key Detection in Electronic Dance Music Annotated from User Corrections." ISMIR 2015.
+- H. Schreiber, M. Müller. "A Crowdsourced Experiment for Tempo Estimation of Electronic Dance Music." ISMIR 2018. (Tempo annotations v2.)
+- F. Gouyon, A. Klapuri, S. Dixon, M. Alonso, G. Tzanetakis, C. Uhle, P. Cano. "An Experimental Comparison of Audio Tempo Induction Algorithms." IEEE TASLP, 2006.
+- C. Raffel et al. "mir_eval: A Transparent Implementation of Common MIR Metrics." ISMIR 2014.
