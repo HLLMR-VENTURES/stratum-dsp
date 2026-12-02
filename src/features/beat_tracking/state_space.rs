@@ -63,9 +63,14 @@ impl Default for Params {
     }
 }
 
-/// Bands centred below this count towards the low-frequency onset strength (kick and bass),
-/// which `bar_phase` uses to find beat 1.
-const LOW_BAND_HZ: f32 = 150.0;
+/// Upper edges of the band groups in `OnsetStrength::groups`: kick and bass (below 150 Hz),
+/// low mids (snare body), mids, and highs (hi-hats) above the last edge. A log band belongs to
+/// the group its lowest FFT bin falls in. The first group is `OnsetStrength::low`, which
+/// `bar_phase` uses to find beat 1.
+const GROUP_EDGES_HZ: [f32; 3] = [150.0, 500.0, 2500.0];
+
+/// Number of band groups in `OnsetStrength::groups`.
+pub(crate) const N_GROUPS: usize = GROUP_EDGES_HZ.len() + 1;
 
 /// Tempos the tracker accepts. Below 20 BPM the state space grows as 1/bpm² (time and
 /// memory); above 300 BPM a beat is under 20 frames and whole-frame periods can no longer
@@ -76,8 +81,12 @@ pub(crate) const TRACKABLE_BPM: std::ops::RangeInclusive<f32> = 20.0..=300.0;
 pub(crate) struct OnsetStrength {
     /// All bands, normalised to [0, 1]. Drives the beat tracker.
     pub full: Vec<f32>,
-    /// Bands below `LOW_BAND_HZ` only, normalised to [0, 1]. Used for downbeats.
+    /// Bands below 150 Hz only, normalised to [0, 1]. Used for downbeats. The same curve as
+    /// `groups[0]`.
     pub low: Vec<f32>,
+    /// Onset strength per band group (`GROUP_EDGES_HZ`), each normalised to [0, 1]. Used to
+    /// choose between tempo octaves (v2 phase 5).
+    pub groups: [Vec<f32>; N_GROUPS],
     /// Actual frames per second, `sample_rate / hop`. Close to `Params::fps` but not equal
     /// when `sample_rate / fps` is not a whole number (99.77 at 22.05 kHz), so every
     /// frame-to-time conversion must use this.
@@ -105,6 +114,7 @@ pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params)
         return OnsetStrength {
             full: Vec::new(),
             low: Vec::new(),
+            groups: Default::default(),
             fps,
         };
     }
@@ -120,7 +130,7 @@ pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params)
     let bin_hz = sample_rate as f32 / n_fft as f32;
     let f_max = (sample_rate as f32 / 2.0).min(16_000.0);
     let mut band_of_bin = vec![usize::MAX; n_bins];
-    let mut band_is_low: Vec<bool> = Vec::new();
+    let mut band_group: Vec<usize> = Vec::new();
     let mut n_bands = 0;
     let mut last = usize::MAX;
     for (b, slot) in band_of_bin.iter_mut().enumerate().skip(1) {
@@ -132,7 +142,7 @@ pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params)
         if band != last {
             last = band;
             n_bands += 1;
-            band_is_low.push(f < LOW_BAND_HZ);
+            band_group.push(GROUP_EDGES_HZ.iter().filter(|&&e| f >= e).count());
         }
         *slot = n_bands - 1;
     }
@@ -142,7 +152,8 @@ pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params)
     let mut prev = vec![0.0f32; n_bands];
     let mut cur = vec![0.0f32; n_bands];
     let mut flux = Vec::with_capacity(n_frames);
-    let mut low_flux = Vec::with_capacity(n_frames);
+    let mut group_flux: [Vec<f32>; N_GROUPS] =
+        std::array::from_fn(|_| Vec::with_capacity(n_frames));
     for i in 0..n_frames {
         let centre = i * hop;
         for (k, c) in buf.iter_mut().enumerate() {
@@ -164,7 +175,7 @@ pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params)
         // SuperFlux: compare against the maximum of the neighbouring bands in the previous
         // frame, which suppresses vibrato and slow pitch changes.
         let mut sum = 0.0;
-        let mut low_sum = 0.0;
+        let mut group_sum = [0.0f32; N_GROUPS];
         if i > 0 {
             for b in 0..n_bands {
                 let lo = b.saturating_sub(1);
@@ -172,21 +183,24 @@ pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params)
                 let ref_max = prev[lo..hi].iter().copied().fold(0.0f32, f32::max);
                 let d = (cur[b] - ref_max).max(0.0);
                 sum += d;
-                if band_is_low[b] {
-                    low_sum += d;
-                }
+                group_sum[band_group[b]] += d;
             }
         }
         flux.push(sum);
-        low_flux.push(low_sum);
+        for (g, v) in group_flux.iter_mut().zip(group_sum) {
+            g.push(v);
+        }
         std::mem::swap(&mut prev, &mut cur);
     }
 
     normalise(&mut flux, params.norm_quantile);
-    normalise(&mut low_flux, params.norm_quantile);
+    for g in group_flux.iter_mut() {
+        normalise(g, params.norm_quantile);
+    }
     OnsetStrength {
         full: flux,
-        low: low_flux,
+        low: group_flux[0].clone(),
+        groups: group_flux,
         fps,
     }
 }

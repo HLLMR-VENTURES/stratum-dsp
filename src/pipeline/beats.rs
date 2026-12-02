@@ -1,6 +1,7 @@
 use crate::analysis::result::BeatGrid;
 use crate::features::beat_tracking::grid_from_beat_times;
 use crate::features::beat_tracking::state_space::{bar_phase, onset_strength, track, Params};
+use crate::features::period::octave;
 
 /// Meters `bar_phase` chooses from; the first is the default.
 const METERS: [usize; 2] = [4, 3];
@@ -19,6 +20,14 @@ const MIN_EVIDENCE: f32 = 1.1;
 /// 1.5 or more have a mean beat F-measure of 84 %, against 42–68 % between 1.1 and 1.5.
 const FULL_EVIDENCE: f32 = 1.5;
 
+/// Result of the rhythm stage: the reported BPM (after the octave choice), the beat grid and
+/// its stability.
+pub(crate) struct Rhythm {
+    pub bpm: f32,
+    pub grid: BeatGrid,
+    pub stability: f32,
+}
+
 fn empty_grid() -> BeatGrid {
     BeatGrid {
         downbeats: vec![],
@@ -27,16 +36,22 @@ fn empty_grid() -> BeatGrid {
     }
 }
 
-/// State-space beat tracking on the trimmed audio (v2 phase 4). Times are in trimmed-audio
-/// seconds. Returns (grid, stability); an empty grid with stability 0.0 when tracking is
-/// impossible.
+/// Tempo octave choice (v2 phase 5) and state-space beat tracking (v2 phase 4) on the trimmed
+/// audio, sharing one onset-strength computation. `bpm` is the tempo stage's estimate; the
+/// returned BPM is that or double it (`octave::choose`, never above `max_bpm`). Beat times are
+/// in trimmed-audio seconds; the grid is empty with stability 0.0 when tracking is impossible.
 ///
-/// The tracker searches tempos within ±10 % of the tempo stage's `bpm`, so the grid follows
-/// the reported tempo family.
-pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32) -> (BeatGrid, f32) {
+/// The tracker searches tempos within ±10 % of the returned BPM, so the grid follows the
+/// reported tempo family.
+pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32, max_bpm: f32) -> Rhythm {
+    let empty = |bpm| Rhythm {
+        bpm,
+        grid: empty_grid(),
+        stability: 0.0,
+    };
     if !bpm.is_finite() || bpm <= 0.0 || trimmed.is_empty() || sample_rate == 0 {
         log::debug!("Skipping beat tracking: BPM={:.2}", bpm);
-        return (empty_grid(), 0.0);
+        return empty(bpm);
     }
     let params = Params::default();
     let strength = onset_strength(trimmed, sample_rate, &params);
@@ -46,8 +61,22 @@ pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32) -> (BeatG
             "No beat grid: onset evidence {:.2} below {MIN_EVIDENCE} (no clear rhythm)",
             tracked.evidence
         );
-        return (empty_grid(), 0.0);
+        return empty(bpm);
     }
+    // The octave choice runs only where there is a beat to follow: on rhythmless input the
+    // periodicity of a near-empty band is noise. A doubled tempo is tracked again, and kept
+    // only if its beats also land on onsets.
+    let (bpm, tracked) = match octave::choose(&strength, bpm, max_bpm) {
+        doubled if doubled != bpm => {
+            let retracked = track(&strength.full, strength.fps, doubled, &params);
+            if retracked.evidence >= MIN_EVIDENCE {
+                (doubled, retracked)
+            } else {
+                (bpm, tracked)
+            }
+        }
+        _ => (bpm, tracked),
+    };
     // Stability: steady intervals (before smoothing) and beats that sit on onsets. Smoothed
     // intervals alone would be near 1 for any grid.
     let support =
@@ -78,11 +107,15 @@ pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32) -> (BeatG
                 meter,
                 stability
             );
-            (grid, stability)
+            Rhythm {
+                bpm,
+                grid,
+                stability,
+            }
         }
         None => {
             log::debug!("Beat tracking found no beats");
-            (empty_grid(), 0.0)
+            empty(bpm)
         }
     }
 }

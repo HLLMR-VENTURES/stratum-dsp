@@ -46,6 +46,7 @@ pub mod refine;
 // New tempogram modules (Phase 1F)
 pub mod multi_resolution;
 pub mod novelty;
+pub(crate) mod octave;
 pub mod tempogram;
 pub mod tempogram_autocorr;
 pub mod tempogram_fft;

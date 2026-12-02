@@ -2,7 +2,7 @@
 //! for `analyze_key` and `analyze_bpm`. See `benchmarks/giantsteps/README.md`.
 //!
 //! ```text
-//! cargo run --release --example giantsteps -- [--data DIR] [--dataset key|tempo|mtg-key|all]
+//! cargo run --release --example giantsteps -- [--data DIR] [--dataset key|tempo|mtg-key|mtg-tempo|all]
 //!                                             [--limit N] [--jobs N] [--out DIR]
 //! ```
 //!
@@ -35,6 +35,7 @@ struct Args {
     key: bool,
     tempo: bool,
     mtg_key: bool,
+    mtg_tempo: bool,
     limit: Option<usize>,
     jobs: usize,
     out: Option<PathBuf>,
@@ -50,6 +51,7 @@ fn parse_args() -> Result<Args, String> {
         key: true,
         tempo: true,
         mtg_key: false,
+        mtg_tempo: false,
         limit: None,
         jobs: std::thread::available_parallelism()
             .map(|n| n.get().saturating_sub(1).max(1))
@@ -69,10 +71,15 @@ fn parse_args() -> Result<Args, String> {
                     args.tempo = false;
                     args.mtg_key = true;
                 }
+                "mtg-tempo" => {
+                    args.key = false;
+                    args.tempo = false;
+                    args.mtg_tempo = true;
+                }
                 "all" => {}
                 other => {
                     return Err(format!(
-                        "unknown dataset {other:?} (key, tempo, mtg-key or all)"
+                        "unknown dataset {other:?} (key, tempo, mtg-key, mtg-tempo or all)"
                     ))
                 }
             },
@@ -451,18 +458,66 @@ struct TempoRow {
     timing: Timing,
 }
 
-fn run_tempo(dir: &Path, limit: Option<usize>, timings: &mut Vec<Timing>) -> Result<Value, String> {
-    let mut annotations = list(&dir.join("annotations_v2/tempo"), "bpm")?;
-    if let Some(n) = limit {
-        annotations.truncate(n);
-    }
-    let rows: Vec<TempoRow> = annotations
-        .par_iter()
+/// One tempo track: id, primary reference and (GiantSteps only) the v1 reference.
+type TempoEntry = (String, Option<f64>, Option<f64>);
+
+/// GiantSteps Tempo: `annotations_v2/tempo/<id>.LOFI.bpm` (primary) and
+/// `annotations/tempo/<id>.LOFI.bpm` (v1).
+fn tempo_entries(dir: &Path) -> Result<Vec<TempoEntry>, String> {
+    Ok(list(&dir.join("annotations_v2/tempo"), "bpm")?
+        .iter()
         .map(|ann| {
             let id = track_id(ann);
             let v2 = read_number(ann).filter(|&b| b > 0.0);
             let v1 = read_number(&dir.join(format!("annotations/tempo/{id}.LOFI.bpm")))
                 .filter(|&b| b > 0.0);
+            (id, v2, v1)
+        })
+        .collect())
+}
+
+/// GiantSteps MTG Tempo (Schreiber & Müller 2018): tapped tempos for 1,159 MTG Key tracks, in
+/// `mtg-tempo/giantsteps_mtg_tempo.tsv` as `id, bpm, key, genre`. The audio is MTG Key's.
+/// Two tracks have tempo 0 and are kept without a reference, like GiantSteps tracks without a
+/// v2 tempo.
+fn mtg_tempo_entries(data: &Path) -> Result<Vec<TempoEntry>, String> {
+    let path = data.join("mtg-tempo/giantsteps_mtg_tempo.tsv");
+    let text = fs::read_to_string(&path).map_err(|e| {
+        format!(
+            "{}: {e}. Fetch the data first: scripts/fetch_giantsteps.ps1 -Datasets mtg-key,mtg-tempo",
+            path.display()
+        )
+    })?;
+    let mut entries = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|line| {
+            let mut cols = line.split('\t');
+            let id = cols.next().unwrap_or_default().trim().to_string();
+            let bpm = cols.next().and_then(parse_number);
+            match (id.is_empty(), bpm) {
+                (false, Some(b)) => Ok((id, Some(b).filter(|&b| b > 0.0), None)),
+                _ => Err(format!("{}: bad line {line:?}", path.display())),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(entries)
+}
+
+fn run_tempo(
+    dir: &Path,
+    mut entries: Vec<TempoEntry>,
+    limit: Option<usize>,
+    timings: &mut Vec<Timing>,
+) -> Result<Value, String> {
+    if let Some(n) = limit {
+        entries.truncate(n);
+    }
+    let rows: Vec<TempoRow> = entries
+        .par_iter()
+        .map(|(id, v2, v1)| {
+            let (id, v2, v1) = (id.clone(), *v2, *v1);
             let t = timed(&audio_path(dir, &id), |s, sr| {
                 analyze_bpm(s, sr, AnalysisConfig::default()).map_err(|e| e.to_string())
             });
@@ -800,23 +855,38 @@ fn main() {
     if args.mtg_key {
         datasets.push("mtg-key");
     }
+    if args.mtg_tempo {
+        datasets.push("mtg-tempo");
+    }
     for ds in datasets {
-        let dir = args.data.join(ds);
+        // MTG Tempo annotates MTG Key's audio.
+        let dir = args
+            .data
+            .join(if ds == "mtg-tempo" { "mtg-key" } else { ds });
         eprintln!("running {ds} ...");
         let out = match ds {
             "key" => key_entries(&dir).and_then(|e| run_key(&dir, e, args.limit, &mut timings)),
             "mtg-key" => {
                 mtg_key_entries(&dir).and_then(|e| run_key(&dir, e, args.limit, &mut timings))
             }
-            _ => run_tempo(&dir, args.limit, &mut timings),
+            "mtg-tempo" => mtg_tempo_entries(&args.data)
+                .and_then(|e| run_tempo(&dir, e, args.limit, &mut timings)),
+            _ => tempo_entries(&dir).and_then(|e| run_tempo(&dir, e, args.limit, &mut timings)),
         };
         let name = ds.replace('-', "_");
         match out {
             Ok(v) => {
                 results[&name] = v;
+                // MTG Tempo is a single file fetched at a pinned commit, recorded in COMMIT.
+                let commit = if ds == "mtg-tempo" {
+                    fs::read_to_string(args.data.join("mtg-tempo/COMMIT"))
+                        .ok()
+                        .map(|c| c.trim().chars().take(7).collect())
+                } else {
+                    git(&dir, &["rev-parse", "--short", "HEAD"])
+                };
                 results["meta"][format!("{name}_dataset_commit")] =
-                    json!(git(&dir, &["rev-parse", "--short", "HEAD"])
-                        .unwrap_or_else(|| "unknown".into()));
+                    json!(commit.unwrap_or_else(|| "unknown".into()));
             }
             Err(e) => {
                 eprintln!("error: {e}");
