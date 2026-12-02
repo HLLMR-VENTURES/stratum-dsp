@@ -10,6 +10,10 @@ This page summarizes it.
 - **1.1.0** (2026-11-30): correctness release (key mode bias, BPM precision, beat-grid timing).
 - **1.2.0** (2026-12-01): `analyze_audio` split into pipeline stages; `analyze_bpm` and
   `analyze_key` added. Results unchanged. This is v2 phase 1.
+- **1.3.0** (2026-12-01): key detection rework (v2 phase 3) and the public GiantSteps benchmark
+  (v2 phase 2).
+- **1.4.0** (2026-12-02): state-space beat tracker with downbeats from the audio (v2 phase 4)
+  and the Ballroom/GTZAN beat benchmark.
 
 ## v2 phases
 
@@ -18,7 +22,7 @@ This page summarizes it.
 | 1 | Pipeline split, `analyze_bpm` / `analyze_key` | No | Done (1.2.0) |
 | 2 | Public benchmark: GiantSteps Key and GiantSteps Tempo, a reproducible runner, results in the README | No | Done ([`benchmarks/giantsteps/`](benchmarks/giantsteps/README.md)) |
 | 3 | Key detection rework: fix the chroma front end, EDM key profiles, a separate development set, calibrated confidence | No | Done in 1.3.0 ([plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md)) |
-| 4 | Beat tracker rework (HMM state model and numerical underflow) | No | Done, unreleased ([plan](docs/superpowers/plans/2026-12-01-v2-phase4-beat-tracker.md), [`benchmarks/beats/`](benchmarks/beats/README.md)) |
+| 4 | Beat tracker rework (HMM state model and numerical underflow) | No | Done in 1.4.0 ([plan](docs/superpowers/plans/2026-12-01-v2-phase4-beat-tracker.md), [`benchmarks/beats/`](benchmarks/beats/README.md)) |
 | 5 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Planned |
 | 6 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence | **Yes** | Planned |
 | 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Planned |

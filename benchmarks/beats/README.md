@@ -6,7 +6,7 @@ beat annotations, so beats are measured here.
 
 ## Results
 
-stratum-dsp 1.4.0 (unreleased, branch `v2/beats` at `6d4c971`), `AnalysisConfig::default()`,
+stratum-dsp 1.4.0 (measured at commit `6d4c971`, which has the same analysis code), `AnalysisConfig::default()`,
 Linux, one thread, 2026-12-01. The 1.3.0 column is the previous tracker on the same data.
 
 | Dataset | Tracks | Metric | 1.3.0 | 1.4.0 |
