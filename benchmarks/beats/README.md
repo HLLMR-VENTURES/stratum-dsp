@@ -8,8 +8,8 @@ beat annotations, so beats are measured here.
 
 `AnalysisConfig::default()`, Linux, one thread. 1.3.0 is the previous tracker; 1.4.0 the
 state-space tracker (measured at commit `6d4c971`, 2026-12-01; 1.4.1 gives the same results);
-"Phase 5" is the current code on `main` with the tempo octave choice (commit `5d287a4`,
-2026-12-02, unreleased).
+"Phase 5" is 1.5.0, with the tempo octave choice (measured at commit `5d287a4`,
+2026-12-02, which has the same analysis code).
 
 | Dataset | Tracks | Metric | 1.3.0 | 1.4.0 | Phase 5 |
 |---|---|---|---|---|---|

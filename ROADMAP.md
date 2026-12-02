@@ -16,6 +16,8 @@ This page summarizes it.
   and the Ballroom/GTZAN beat benchmark.
 - **1.4.1** (2026-12-02): fixes from the 1.3.0 code review (no-rhythm input, confidence range,
   config validation, BS.1770 loudness). Results unchanged.
+- **1.5.0** (2026-12-02): tempo octave choice (v2 phase 5): fast music is no longer
+  reported at half speed as often. GiantSteps Tempo Accuracy1 60.2 % → 71.9 %.
 
 ## v2 phases
 
@@ -25,7 +27,7 @@ This page summarizes it.
 | 2 | Public benchmark: GiantSteps Key and GiantSteps Tempo, a reproducible runner, results in the README | No | Done ([`benchmarks/giantsteps/`](benchmarks/giantsteps/README.md)) |
 | 3 | Key detection rework: fix the chroma front end, EDM key profiles, a separate development set, calibrated confidence | No | Done in 1.3.0 ([plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md)) |
 | 4 | Beat tracker rework (HMM state model and numerical underflow) | No | Done in 1.4.0 ([plan](docs/superpowers/plans/2026-12-01-v2-phase4-beat-tracker.md), [`benchmarks/beats/`](benchmarks/beats/README.md)) |
-| 5 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Done, unreleased ([plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)) |
+| 5 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Done in 1.5.0 ([plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)) |
 | 6 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence | **Yes** | Planned |
 | 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Planned |
 | 8 | Performance work, then re-measure the README's speed figures | No | Planned |

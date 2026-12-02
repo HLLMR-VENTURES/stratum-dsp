@@ -34,7 +34,7 @@ runtime dependencies are `rustfft`, `serde` and `log`.
 
 ```toml
 [dependencies]
-stratum-dsp = "1.4"
+stratum-dsp = "1.5"
 ```
 
 ## Usage
@@ -161,8 +161,8 @@ Tempo](benchmarks/giantsteps/README.md), with `AnalysisConfig::default()`. Anyon
 these numbers with one script and one `cargo run`; the method, metrics and per-track results
 are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
-The current code (v2 phase 5, unreleased) on Linux, one thread, 2026-12-02, measured at commit
-`5d287a4`. The 1.4.1 column is the latest release on the same data.
+Version 1.5.0 on Linux, one thread, 2026-12-02 (measured at commit `5d287a4`, which has the
+same analysis code). The 1.4.1 column is the previous release on the same data.
 
 | Task | Tracks | Metric | Result | 1.4.1 |
 |---|---|---|---|---|
@@ -173,7 +173,7 @@ The current code (v2 phase 5, unreleased) on Linux, one thread, 2026-12-02, meas
 | | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.9 % | 85.6 % |
 | Speed | 1,268 | Median analysis time per 2-minute track | 1.18 s | 1.22 s |
 
-Phase 5 changes the tempo only: slow estimates are doubled when the snare and hi-hats move at
+1.5.0 (v2 phase 5) changes the tempo only: slow estimates are doubled when the snare and hi-hats move at
 twice the speed, so drum & bass at 174 BPM is no longer reported as 87. On GiantSteps Tempo
 it fixes 94 tracks and breaks 17. The rule was chosen on a separate development set, MTG
 Tempo (1,157 tracks), where Accuracy1 rose from 79.1 % to 83.1 %; GiantSteps Tempo was run
@@ -193,7 +193,7 @@ The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). A
 original v1 annotations, Accuracy1 is 63.4 % and Accuracy2 78.8 % (1.4.1: 53.5 % and 78.6 %).
 
 **Beat grid.** GiantSteps has no beat annotations, so beats are measured on two other public
-datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). The current code, Linux,
+datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Version 1.5.0, Linux,
 2026-12-02, measured at commit `5d287a4`:
 
 | Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.4.1 beat F |
