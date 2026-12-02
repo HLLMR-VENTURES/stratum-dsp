@@ -63,8 +63,9 @@ so the phase 5 GTZAN column is not a clean held-out result.
 - **No grid.** When the beats the tracker decodes don't land on onsets more than other frames
   do (onset evidence below 1.1), the grid is empty. That happens on rhythmless audio, and on
   about 2 % of Ballroom tracks, whose grids were mostly wrong anyway (mean beat F 28 %).
-- **Speed.** Median analysis time per 30-second excerpt (whole `analyze_bpm`): 331 ms on
-  Ballroom (44.1 kHz) and 62 ms on GTZAN (22.05 kHz).
+- **Speed.** Median analysis time per 30-second excerpt (whole `analyze_bpm`), phase 5:
+  338 ms on Ballroom (44.1 kHz) and 59 ms on GTZAN (22.05 kHz). 1.4.0 measured 331 ms and
+  62 ms; run back to back on GTZAN, both take 59 ms.
 
 ## Datasets
 
