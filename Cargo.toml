@@ -1,6 +1,6 @@
 [package]
 name = "stratum-dsp"
-version = "1.4.1"
+version = "1.5.0"
 edition = "2021"
 authors = ["HLLMR"]
 description = "Professional-grade audio analysis engine for DJ applications: BPM detection, key detection, and beat tracking"
