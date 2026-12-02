@@ -18,7 +18,7 @@ This page summarizes it.
 | 1 | Pipeline split, `analyze_bpm` / `analyze_key` | No | Done (1.2.0) |
 | 2 | Public benchmark: GiantSteps Key and GiantSteps Tempo, a reproducible runner, results in the README | No | Done ([`benchmarks/giantsteps/`](benchmarks/giantsteps/README.md)) |
 | 3 | Key detection rework: fix the chroma front end, EDM key profiles, a separate development set, calibrated confidence | No | Done in 1.3.0 ([plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md)) |
-| 4 | Beat tracker rework (HMM state model and numerical underflow) | No | Planned |
+| 4 | Beat tracker rework (HMM state model and numerical underflow) | No | In progress ([plan](docs/superpowers/plans/2026-12-01-v2-phase4-beat-tracker.md)) |
 | 5 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Planned |
 | 6 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence | **Yes** | Planned |
 | 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Planned |
