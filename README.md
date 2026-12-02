@@ -2,8 +2,6 @@
 
 [![Crates.io](https://img.shields.io/crates/v/stratum-dsp.svg)](https://crates.io/crates/stratum-dsp)
 [![Docs.rs](https://docs.rs/stratum-dsp/badge.svg)](https://docs.rs/stratum-dsp)
-[![CI](https://github.com/HLLMR-VENTURES/stratum-dsp/actions/workflows/ci.yml/badge.svg)](https://github.com/HLLMR-VENTURES/stratum-dsp/actions/workflows/ci.yml)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
 Audio analysis for DJ software, in Rust: tempo (BPM), musical key and beat grid.
 
