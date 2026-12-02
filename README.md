@@ -21,7 +21,8 @@ runtime dependencies are `rustfft`, `serde` and `log`.
   (Faraldo 2017). The confidence estimates the probability that the key is right. Keys can be
   written as note names (`Am`), in alphanumeric notation (`8A`) or in Open Key notation (`1m`).
 - **Beat grid**: beat, downbeat and bar times in seconds from the start of the input, with a
-  stability score.
+  stability score. A tempo-and-phase state-space tracker (after Krebs et al. 2015) follows tempo
+  drift and keeps its phase through breakdowns. Downbeats come from where the kick and bass land.
 - **Preprocessing**: peak, RMS or LUFS (ITU-R BS.1770-4) normalization, and leading/trailing
   silence trimming.
 - **Confidence scoring**: `compute_confidence` combines the BPM, key and grid scores into an
@@ -166,7 +167,10 @@ Version 1.3.0 on Linux, one thread, 2026-12-01 (measured at commit `f1b8bae`, wh
 | | | Exact key | 56.3 % | 30.5 % |
 | Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **60.2 %** | 60.2 % |
 | | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.6 % | 85.6 % |
-| Speed | 1,268 | Median analysis time per 2-minute track | 1.23 s | 1.21 s |
+| Speed | 1,268 | Median analysis time per 2-minute track | 1.20 s* | 1.21 s |
+
+\* Measured with the unreleased beat tracker (commit `865b549`); 1.3.0 took 1.23 s. Key and
+tempo results are the same at that commit.
 
 The key settings were chosen on a separate development set, GiantSteps MTG Key, where the
 same configuration scores 64.3 % (1,159 tracks). Published systems reach about 69 % (KeyFinder)
@@ -175,6 +179,19 @@ to 75 % (Mixed In Key, and a CNN) MIREX on GiantSteps Key. Sources are in the
 
 The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). Against the
 original v1 annotations, Accuracy1 is 53.5 % and Accuracy2 78.6 %.
+
+**Beat grid.** GiantSteps has no beat annotations, so beats are measured on two other public
+datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Unreleased (branch `v2/beats`),
+Linux, 2026-12-01:
+
+| Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.3.0 beat F |
+|---|---|---|---|---|---|
+| Ballroom (development) | 698 | **78.6 %** | 85.3 % | 40.4 % | 30.0 % |
+| GTZAN, 10 genres (test) | 998 | **68.1 %** | 78.6 % | 31.2 % | 26.2 % |
+
+The F-measure counts a beat within ±70 ms of the annotation. AMLt also accepts a grid at double
+or half tempo, or on the off-beat. The tracker's settings were chosen on Ballroom; GTZAN was run
+once afterwards. On GTZAN's disco tracks, the closest to dance music, beat F is 86.2 %.
 
 **Where it goes wrong:**
 - **Tempo:** 150 of the 263 tempo misses are half the true tempo.
@@ -204,8 +221,12 @@ records remain in [`docs/progress-reports/`](docs/progress-reports/README.md).
   currently much slower on Windows than analyzing them one at a time. With 4 threads, each track
   took about 10× longer. Linux is not affected. Until this is fixed, use one worker on Windows
   (for example `--jobs 1` in the `analyze_batch` example).
-- **Beat tracker.** The HMM beat tracker has known defects that the [roadmap](ROADMAP.md)
-  schedules for rework.
+- **Beat grid.**
+  - The grid follows the reported BPM, so a half-tempo BPM gives a half-tempo grid.
+  - Downbeats are found on about 40 % of Ballroom bars and 31 % of GTZAN bars. They are most
+    reliable with a steady kick drum.
+  - 3/4 is detected only when it fits clearly better than 4/4, so many waltzes are reported in
+    4/4.
 - **Sample rate.** Tuned at 44.1 kHz. Other rates work, but their accuracy hasn't been measured.
 - **CPU only.** There is no GPU path.
 
@@ -219,8 +240,9 @@ main references are:
 - Key: Faraldo, Á. (2017). *Tonality Estimation in Electronic Dance Music*. PhD thesis,
   Universitat Pompeu Fabra (key profiles); Gómez, E. (2006). *Tonal Description of Music Audio
   Signals*. PhD thesis, Universitat Pompeu Fabra (HPCP).
-- Beat tracking: Ellis, D. P. W. (2007). *Beat Tracking by Dynamic Programming*. Journal of New
-  Music Research.
+- Beat tracking: Krebs, F., Böck, S., & Widmer, G. (2015). *An Efficient State-Space Model for
+  Joint Tempo and Meter Tracking*. ISMIR; Böck, S., & Widmer, G. (2013). *Maximum Filter
+  Vibrato Suppression for Onset Detection*. DAFx (SuperFlux onset strength).
 - Loudness: ITU-R BS.1770-4.
 
 Summaries of these and other papers are in [`docs/literature/`](docs/literature/README.md).

@@ -39,7 +39,7 @@
 //! ```text
 //! samples -> validate -> normalize -> trim silence
 //!         -> onsets + STFT -> tempo (tempogram, legacy fallback) -> BPM refinement
-//!         -> beat grid (HMM) -> phase alignment
+//!         -> beat grid (tempo/phase state space, downbeats)
 //!         -> key (chroma/HPCP + templates)
 //!         -> AnalysisResult
 //! ```
