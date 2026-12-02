@@ -13,6 +13,7 @@ OPTIONS:
     --limit N         Only the first N tracks of each dataset
     --jobs N          Worker threads (default: CPU threads - 1)
     --out DIR         Write results.json and RESULTS.md here
+    --experiment NAME Turn on one off-by-default switch (temporary, phase 6)
     -h, --help        Show this help
 
 A full run (all datasets, no --limit) writes benchmarks/giantsteps/ by default;
