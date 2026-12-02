@@ -15,7 +15,9 @@ runtime dependencies are `rustfft`, `serde` and `log`.
 
 - **Tempo (BPM)** with a confidence score. FFT and autocorrelation tempograms (after Grosche et al.
   2010), multi-band and multi-resolution candidate scoring against half/double-tempo errors,
-  and a final refinement step for sub-BPM precision.
+  a check that doubles slow estimates when the snare and hi-hats move at twice the speed
+  (174 BPM drum & bass is not reported as 87), and a final refinement step for sub-BPM
+  precision.
 - **Key** (24 major and minor keys) with a confidence and a tonal-clarity score. HPCP chroma
   features matched by correlation against key profiles measured on electronic dance music
   (Faraldo 2017). The confidence estimates the probability that the key is right. Keys can be
@@ -159,19 +161,25 @@ Tempo](benchmarks/giantsteps/README.md), with `AnalysisConfig::default()`. Anyon
 these numbers with one script and one `cargo run`; the method, metrics and per-track results
 are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
-Version 1.4.1 on Linux, one thread, 2026-12-02 (measured at commit `3d5e773`, which gives the same results):
+The current code (v2 phase 5, unreleased) on Linux, one thread, 2026-12-02, measured at commit
+`5d287a4`. The 1.4.1 column is the latest release on the same data.
 
-| Task | Tracks | Metric | Result | 1.2.0 |
+| Task | Tracks | Metric | Result | 1.4.1 |
 |---|---|---|---|---|
-| Key (`analyze_key`) | 604 | Weighted score, mir_eval default | **63.6 %** | 45.5 % |
-| | | Weighted score, MIREX since 2017 | 65.3 % | |
-| | | Exact key | 56.3 % | 30.5 % |
-| Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **60.2 %** | 60.2 % |
-| | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.6 % | 85.6 % |
-| Speed | 1,268 | Median analysis time per 2-minute track | 1.22 s | 1.21 s |
+| Key (`analyze_key`) | 604 | Weighted score, mir_eval default | **63.6 %** | 63.6 % |
+| | | Weighted score, MIREX since 2017 | 65.3 % | 65.3 % |
+| | | Exact key | 56.3 % | 56.3 % |
+| Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **71.9 %** | 60.2 % |
+| | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.9 % | 85.6 % |
+| Speed | 1,268 | Median analysis time per 2-minute track | 1.18 s | 1.22 s |
 
-Key and tempo scores are the same as in 1.3.0. 1.4.0 changed the beat grid only, and 1.4.1 fixes
-edge cases found in code review.
+Phase 5 changes the tempo only: slow estimates are doubled when the snare and hi-hats move at
+twice the speed, so drum & bass at 174 BPM is no longer reported as 87. On GiantSteps Tempo
+it fixes 94 tracks and breaks 17. The rule was chosen on a separate development set, MTG
+Tempo (1,157 tracks), where Accuracy1 rose from 79.1 % to 83.1 %; GiantSteps Tempo was run
+once, after the rule was fixed. Details are in the
+[phase 5 plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md). Key scores are
+the same as in 1.3.0.
 
 The key settings were chosen on a separate development set, GiantSteps MTG Key, where the
 same configuration scores 64.3 % (1,159 tracks). Published systems reach about 69 % (KeyFinder)
@@ -182,28 +190,31 @@ not all say which fifth rule they use. The mir_eval default gives a fifth below 
 65.3 %.
 
 The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). Against the
-original v1 annotations, Accuracy1 is 53.5 % and Accuracy2 78.6 %.
+original v1 annotations, Accuracy1 is 63.4 % and Accuracy2 78.8 % (1.4.1: 53.5 % and 78.6 %).
 
 **Beat grid.** GiantSteps has no beat annotations, so beats are measured on two other public
-datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Version 1.4.0 (measured at commit
-`6d4c971`, which has the same analysis code), Linux, 2026-12-01:
+datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). The current code, Linux,
+2026-12-02, measured at commit `5d287a4`:
 
-| Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.3.0 beat F |
+| Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.4.1 beat F |
 |---|---|---|---|---|---|
-| Ballroom (development) | 698 | **78.1 %** | 84.8 % | 40.5 % | 30.0 % |
-| GTZAN, 10 genres (test) | 998 | **76.9 %** | 81.9 % | 35.4 % | 26.2 % |
+| Ballroom (development) | 698 | **78.8 %** | 84.7 % | 41.6 % | 78.1 % |
+| GTZAN, 10 genres (test) | 998 | **77.0 %** | 81.9 % | 35.0 % | 76.9 % |
 
 The F-measure counts a beat within ±70 ms of the annotation. AMLt also accepts a grid at double
 or half tempo, or on the off-beat. The tracker's settings were chosen on Ballroom; GTZAN was run
-once afterwards. On GTZAN's disco tracks, the closest to dance music, beat F is 94.3 %.
+once afterwards. Phase 5 looked at GTZAN's tempo accuracy while choosing its rule, so its GTZAN
+figure is not a clean held-out result. On GTZAN's disco tracks, the closest to dance music,
+beat F is 94.3 %.
 
 **Where it goes wrong:**
-- **Tempo:** 150 of the 263 tempo misses are half the true tempo.
+- **Tempo:** of the 186 tempo misses, 58 are half the true tempo, 35 double, and 93 another
+  ratio (mostly 5/4, 2/3 and 4/3).
 - **Key:** 19 % of estimates are unrelated to the true key, and 14 % are its relative or
   parallel key. Accuracy on major-key tracks (47.7 % weighted score, 93 tracks) is well below minor-key
   tracks (66.5 %).
 
-The [roadmap](ROADMAP.md) targets the tempo errors next.
+The [roadmap](ROADMAP.md) lists the work still planned.
 
 Earlier releases quoted higher figures (for example 87.7 % within ±2 BPM and 72.1 % exact key).
 Those came from 155 tracks of a private library and can't be checked. They are retired; the
@@ -211,16 +222,19 @@ records remain in [`docs/progress-reports/`](docs/progress-reports/README.md).
 
 ## Known limitations
 
-- **Half/double tempo.** On GiantSteps Tempo, 23 % of tracks are reported at half their tempo
-  (for example 174 → 87), and 3 % at double.
+- **Half/double tempo.** On GiantSteps Tempo, 9 % of tracks are still reported at half their
+  tempo and 5 % at double. Slow estimates are only ever doubled, never halved, so half-time
+  dubstep and hip-hop (70 BPM) are often reported at 140. A slow loop with steady
+  eighth-note hi-hats can be reported at double speed.
 - **Confidence scores.**
   - `key_confidence` estimates the probability that the key is exactly right. It was
     calibrated on electronic dance music, so for other genres read it as a relative score. On
     GiantSteps Key it matches the observed rate within a few points for most tracks, but it is
     optimistic below 0.4 (see [RESULTS.md](benchmarks/giantsteps/RESULTS.md)).
-  - `bpm_confidence` is not calibrated. A high value doesn't mean the right tempo: tracks scoring
-    0.4 or more were within ±4 % only half the time, often because the estimate was half
-    tempo.
+  - `bpm_confidence` is not calibrated. A high value doesn't mean the right tempo: in 1.4.1,
+    tracks scoring 0.4 or more were within ±4 % only half the time, often because the
+    estimate was half tempo. It is the tempo stage's score and does not reflect the octave
+    choice.
 - **Parallel analysis on Windows.** Analyzing several tracks at once on separate threads is
   currently much slower on Windows than analyzing them one at a time. With 4 threads, each track
   took about 10× longer. Linux is not affected. Until this is fixed, use one worker on Windows

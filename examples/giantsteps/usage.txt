@@ -5,9 +5,11 @@ USAGE:
 
 OPTIONS:
     --data DIR        Dataset folder (default: .bench-data in the repo root)
-    --dataset NAME    key, tempo, mtg-key or all (default: all = key and tempo).
-                      mtg-key is the key development set (GiantSteps MTG Key,
-                      single-key tracks with annotator confidence 2).
+    --dataset NAME    key, tempo, mtg-key, mtg-tempo or all (default: all = key
+                      and tempo). mtg-key is the key development set (GiantSteps
+                      MTG Key, single-key tracks with annotator confidence 2).
+                      mtg-tempo is the tempo development set (tapped tempos for
+                      1,159 MTG Key tracks, Schreiber & Mueller 2018).
     --limit N         Only the first N tracks of each dataset
     --jobs N          Worker threads (default: CPU threads - 1)
     --out DIR         Write results.json and RESULTS.md here

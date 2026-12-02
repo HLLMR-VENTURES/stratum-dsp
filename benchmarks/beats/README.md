@@ -6,19 +6,21 @@ beat annotations, so beats are measured here.
 
 ## Results
 
-stratum-dsp 1.4.0 (measured at commit `6d4c971`, which has the same analysis code), `AnalysisConfig::default()`,
-Linux, one thread, 2026-12-01. The 1.3.0 column is the previous tracker on the same data.
+`AnalysisConfig::default()`, Linux, one thread. 1.3.0 is the previous tracker; 1.4.0 the
+state-space tracker (measured at commit `6d4c971`, 2026-12-01; 1.4.1 gives the same results);
+"Phase 5" is the current code on `main` with the tempo octave choice (commit `5d287a4`,
+2026-12-02, unreleased).
 
-| Dataset | Tracks | Metric | 1.3.0 | 1.4.0 |
-|---|---|---|---|---|
-| Ballroom (development) | 698 | Beat F-measure | 30.0 % | **78.1 %** |
-| | | CMLt | 11.1 % | 58.9 % |
-| | | AMLt | 16.0 % | 84.8 % |
-| | | Downbeat F-measure | 2.4 % | 40.5 % |
-| GTZAN (test) | 998 | Beat F-measure | 26.2 % | **76.9 %** |
-| | | CMLt | 13.2 % | 61.6 % |
-| | | AMLt | 18.7 % | 81.9 % |
-| | | Downbeat F-measure | 2.0 % | 35.4 % |
+| Dataset | Tracks | Metric | 1.3.0 | 1.4.0 | Phase 5 |
+|---|---|---|---|---|---|
+| Ballroom (development) | 698 | Beat F-measure | 30.0 % | 78.1 % | **78.8 %** |
+| | | CMLt | 11.1 % | 58.9 % | 61.1 % |
+| | | AMLt | 16.0 % | 84.8 % | 84.7 % |
+| | | Downbeat F-measure | 2.4 % | 40.5 % | 41.6 % |
+| GTZAN (test) | 998 | Beat F-measure | 26.2 % | 76.9 % | **77.0 %** |
+| | | CMLt | 13.2 % | 61.6 % | 61.8 % |
+| | | AMLt | 18.7 % | 81.9 % | 81.9 % |
+| | | Downbeat F-measure | 2.0 % | 35.4 % | 35.0 % |
 
 **The tracker's settings were chosen on Ballroom.** GTZAN was run after they were fixed, and
 again after the fixes from code review (a frame-rate error at 22.05 kHz had cost GTZAN about
@@ -26,26 +28,32 @@ again after the fixes from code review (a frame-rate error at 22.05 kHz had cost
 The choices and the numbers behind them are in the
 [phase 4 plan](../../docs/superpowers/plans/2026-12-01-v2-phase4-beat-tracker.md).
 
-**GTZAN by genre (1.4.0):**
+**Phase 5** doubles slow tempo estimates when the snare and hi-hats move at twice the speed,
+and the grid follows the reported tempo. Its rule was chosen on a tempo development set (MTG
+Tempo), but GTZAN's *tempo* accuracy was looked at while choosing between candidate rules
+(see the [phase 5 plan](../../docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)),
+so the phase 5 GTZAN column is not a clean held-out result.
+
+**GTZAN by genre (phase 5; 1.4.0 beat F in brackets):**
 
 | Genre | Beat F | AMLt |
 |---|---|---|
-| Disco | 94.3 % | 95.7 % |
-| Reggae | 87.1 % | 96.2 % |
-| Hip-hop | 82.2 % | 80.8 % |
-| Metal | 81.6 % | 88.2 % |
-| Rock | 80.4 % | 83.0 % |
-| Pop | 80.2 % | 84.3 % |
-| Country | 79.4 % | 91.2 % |
-| Blues | 75.0 % | 78.7 % |
-| Jazz | 58.3 % | 66.9 % |
-| Classical | 50.9 % | 53.9 % |
+| Disco | 94.3 % (94.3 %) | 95.7 % |
+| Reggae | 88.4 % (87.1 %) | 96.2 % |
+| Hip-hop | 82.2 % (82.2 %) | 80.8 % |
+| Metal | 81.6 % (81.6 %) | 88.2 % |
+| Country | 80.4 % (79.4 %) | 91.2 % |
+| Rock | 80.1 % (80.4 %) | 83.0 % |
+| Pop | 78.2 % (80.2 %) | 84.2 % |
+| Blues | 75.3 % (75.0 %) | 78.7 % |
+| Jazz | 58.3 % (58.3 %) | 66.9 % |
+| Classical | 51.2 % (50.9 %) | 53.9 % |
 
 **Reading the numbers:**
 - **AMLt and CMLt.** AMLt counts a grid as right at double or half the annotated tempo, or
   on the off-beat. CMLt doesn't. The gap between them comes mostly from the tempo stage: the
   beat tracker searches within ±10 % of its BPM, which is half the annotated tempo on about
-  20 % of Ballroom tracks. Phase 5 of the [roadmap](../../ROADMAP.md) addresses that.
+  17 % of Ballroom tracks (20 % before phase 5's octave choice).
 - **Downbeats.** Beat 1 is found from where the kick and bass hit hardest. That works on
   dance music with a steady kick and much less well elsewhere. 3/4 is chosen only when it fits
   30 % better than 4/4. On Ballroom that calls 0.2 % of 4/4 tracks 3/4, and finds a quarter of
@@ -55,8 +63,9 @@ The choices and the numbers behind them are in the
 - **No grid.** When the beats the tracker decodes don't land on onsets more than other frames
   do (onset evidence below 1.1), the grid is empty. That happens on rhythmless audio, and on
   about 2 % of Ballroom tracks, whose grids were mostly wrong anyway (mean beat F 28 %).
-- **Speed.** Median analysis time per 30-second excerpt (whole `analyze_bpm`): 331 ms on
-  Ballroom (44.1 kHz) and 62 ms on GTZAN (22.05 kHz).
+- **Speed.** Median analysis time per 30-second excerpt (whole `analyze_bpm`), phase 5:
+  338 ms on Ballroom (44.1 kHz) and 59 ms on GTZAN (22.05 kHz). 1.4.0 measured 331 ms and
+  62 ms; run back to back on GTZAN, both take 59 ms.
 
 ## Datasets
 

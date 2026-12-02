@@ -172,8 +172,11 @@ pub fn analyze_audio(
         );
     }
 
-    let (beat_grid, grid_stability) =
-        pipeline::beats::track_beats(&trimmed_samples, sample_rate, bpm);
+    let pipeline::beats::Rhythm {
+        bpm,
+        grid: beat_grid,
+        stability: grid_stability,
+    } = pipeline::beats::track_beats(&trimmed_samples, sample_rate, bpm, config.max_bpm);
 
     let (key, key_confidence, key_clarity) = pipeline::key::detect_key(
         &trimmed_samples,
@@ -265,13 +268,13 @@ pub fn analyze_bpm(
         &spec,
         &config,
     )?;
-    let (beat_grid, grid_stability) =
-        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm);
+    let rhythm =
+        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm, config.max_bpm);
     Ok(TempoResult {
-        bpm: tempo.bpm,
+        bpm: rhythm.bpm,
         bpm_confidence: tempo.bpm_confidence,
-        beat_grid: pipeline::shift_grid(beat_grid, prepared.trim_offset_seconds),
-        grid_stability,
+        beat_grid: pipeline::shift_grid(rhythm.grid, prepared.trim_offset_seconds),
+        grid_stability: rhythm.stability,
     })
 }
 
@@ -300,7 +303,7 @@ pub fn analyze_key(
             &spec,
             &config,
         )?;
-        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm).0
+        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm, config.max_bpm).grid
     } else {
         BeatGrid {
             downbeats: vec![],

@@ -4314,9 +4314,9 @@
   },
   "meta": {
     "arch": "x86_64",
-    "commit": "3d5e773",
+    "commit": "5d287a4",
     "config": "AnalysisConfig::default()",
-    "crate_version": "1.4.0",
+    "crate_version": "1.4.1",
     "date": "2026-12-02",
     "jobs": 1,
     "key_dataset_commit": "6bcd492",
@@ -4326,26 +4326,26 @@
   "tempo": {
     "summary": {
       "annotations_v1": {
-        "accuracy1_percent": 53.464,
-        "accuracy2_percent": 78.614,
+        "accuracy1_percent": 63.404,
+        "accuracy2_percent": 78.765,
         "classes": {
-          "correct": 355,
-          "double": 28,
-          "half": 138,
-          "other": 142,
+          "correct": 421,
+          "double": 49,
+          "half": 52,
+          "other": 141,
           "third": 1
         },
         "errors": 0,
         "tracks": 664
       },
       "annotations_v2": {
-        "accuracy1_percent": 60.212,
-        "accuracy2_percent": 85.628,
+        "accuracy1_percent": 71.861,
+        "accuracy2_percent": 85.93,
         "classes": {
-          "correct": 398,
-          "double": 18,
-          "half": 150,
-          "other": 95
+          "correct": 475,
+          "double": 35,
+          "half": 58,
+          "other": 93
         },
         "errors": 0,
         "tracks": 661
@@ -4364,11 +4364,11 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.174,
-        "estimate": 87.503,
+        "estimate": 175.007,
         "id": "1068430",
         "reference_v1": 170.0,
         "reference_v2": 174.0
@@ -4394,31 +4394,31 @@
         "reference_v2": 136.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.672,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "1114156",
         "reference_v1": 86.0,
         "reference_v2": 86.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.626,
-        "estimate": 85.707,
+        "estimate": 171.413,
         "id": "1118326",
         "reference_v1": 171.419,
         "reference_v2": 170.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.575,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "1120171",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -4434,11 +4434,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.468,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "1174239",
         "reference_v1": 172.0,
         "reference_v2": 170.0
@@ -4484,21 +4484,21 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.663,
-        "estimate": 87.495,
+        "estimate": 174.991,
         "id": "1234668",
         "reference_v1": 175.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.049,
-        "estimate": 87.49,
+        "estimate": 174.981,
         "id": "1234669",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -4544,11 +4544,11 @@
         "reference_v2": 87.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.645,
-        "estimate": 87.123,
+        "estimate": 174.247,
         "id": "1317507",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -4721,21 +4721,21 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.599,
-        "estimate": 85.035,
+        "estimate": 170.07,
         "id": "1676961",
         "reference_v1": 170.0,
         "reference_v2": 170.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.613,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "1698047",
         "reference_v1": 174.0,
         "reference_v2": 87.0
@@ -4831,11 +4831,11 @@
         "reference_v2": 123.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.726,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "1817444",
         "reference_v1": 172.0,
         "reference_v2": 172.0
@@ -4851,11 +4851,11 @@
         "reference_v2": 123.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.326,
-        "estimate": 70.0,
+        "estimate": 140.0,
         "id": "1839656",
         "reference_v1": 140.0,
         "reference_v2": 140.0
@@ -4941,21 +4941,21 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.604,
-        "estimate": 89.98,
+        "estimate": 179.96,
         "id": "1905591",
         "reference_v1": 180.0,
         "reference_v2": 179.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.091,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "1905592",
         "reference_v1": 118.0,
         "reference_v2": 170.0
@@ -4981,11 +4981,11 @@
         "reference_v2": 147.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.585,
-        "estimate": 86.513,
+        "estimate": 173.027,
         "id": "1929611",
         "reference_v1": 173.0,
         "reference_v2": 174.0
@@ -5281,11 +5281,11 @@
         "reference_v2": 144.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.665,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "2703359",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -5301,11 +5301,11 @@
         "reference_v2": 133.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.671,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "2706792",
         "reference_v1": 172.0,
         "reference_v2": 170.0
@@ -5321,21 +5321,21 @@
         "reference_v2": 112.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.655,
-        "estimate": 87.505,
+        "estimate": 175.011,
         "id": "2725284",
         "reference_v1": 175.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.622,
-        "estimate": 87.495,
+        "estimate": 174.991,
         "id": "2725286",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -5586,10 +5586,10 @@
       },
       {
         "acc1_v2": false,
-        "acc2_v2": false,
-        "class_v2": "other",
+        "acc2_v2": true,
+        "class_v2": "half",
         "confidence": 0.319,
-        "estimate": 42.499,
+        "estimate": 84.999,
         "id": "3062661",
         "reference_v1": 85.0,
         "reference_v2": 170.0
@@ -5665,11 +5665,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.174,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3101046",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -5745,11 +5745,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.667,
-        "estimate": 87.503,
+        "estimate": 175.007,
         "id": "3130573",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -5765,21 +5765,21 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.125,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3151015",
         "reference_v1": 174.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.013,
-        "estimate": 84.03,
+        "estimate": 168.06,
         "id": "3158774",
         "reference_v1": 166.0,
         "reference_v2": 170.0
@@ -5855,11 +5855,11 @@
         "reference_v2": 115.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.54,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3189712",
         "reference_v1": 170.0,
         "reference_v2": 170.0
@@ -5875,21 +5875,21 @@
         "reference_v2": 179.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.665,
-        "estimate": 87.048,
+        "estimate": 174.097,
         "id": "3190084",
         "reference_v1": 174.0,
         "reference_v2": 87.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.608,
-        "estimate": 87.475,
+        "estimate": 174.951,
         "id": "3194652",
         "reference_v1": 177.7,
         "reference_v2": 87.0
@@ -5925,11 +5925,11 @@
         "reference_v2": 121.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.636,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3209061",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -6055,11 +6055,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.667,
-        "estimate": 85.377,
+        "estimate": 170.753,
         "id": "3247762",
         "reference_v1": 170.0,
         "reference_v2": 170.0
@@ -6165,11 +6165,11 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.121,
-        "estimate": 63.505,
+        "estimate": 127.01,
         "id": "3298908",
         "reference_v1": 63.5,
         "reference_v2": 127.0
@@ -6195,21 +6195,21 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.682,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3312045",
         "reference_v1": 170.0,
         "reference_v2": 170.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.697,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3313129",
         "reference_v1": 170.0,
         "reference_v2": 85.0
@@ -6255,21 +6255,21 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.654,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3336604",
         "reference_v1": 170.0,
         "reference_v2": 170.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.629,
-        "estimate": 87.488,
+        "estimate": 174.977,
         "id": "3343760",
         "reference_v1": 175.0,
         "reference_v2": 87.0
@@ -6285,11 +6285,11 @@
         "reference_v2": 109.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.179,
-        "estimate": 70.0,
+        "estimate": 140.0,
         "id": "3349486",
         "reference_v1": 140.0,
         "reference_v2": 139.0
@@ -6325,11 +6325,11 @@
         "reference_v2": 117.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.628,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3370500",
         "reference_v1": 85.0,
         "reference_v2": 170.0
@@ -6489,17 +6489,17 @@
         "acc2_v2": false,
         "class_v2": "other",
         "confidence": 0.605,
-        "estimate": 85.337,
+        "estimate": 170.673,
         "id": "3435022",
         "reference_v1": 128.0,
         "reference_v2": 129.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.662,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3439626",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -6525,21 +6525,21 @@
         "reference_v2": 121.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.65,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3453642",
         "reference_v1": 175.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.657,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3460093",
         "reference_v1": 170.0,
         "reference_v2": 170.0
@@ -6555,11 +6555,11 @@
         "reference_v2": 171.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.631,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "3467867",
         "reference_v1": 172.0,
         "reference_v2": 170.0
@@ -6585,11 +6585,11 @@
         "reference_v2": 140.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.642,
-        "estimate": 87.5,
+        "estimate": 175.001,
         "id": "3475672",
         "reference_v1": 86.0,
         "reference_v2": 174.0
@@ -6605,31 +6605,31 @@
         "reference_v2": 130.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.66,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3482508",
         "reference_v1": 174.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.65,
-        "estimate": 85.055,
+        "estimate": 170.11,
         "id": "3482510",
         "reference_v1": 85.0,
         "reference_v2": 170.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.658,
-        "estimate": 86.499,
+        "estimate": 172.999,
         "id": "3482733",
         "reference_v1": 173.0,
         "reference_v2": 174.0
@@ -6655,11 +6655,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.667,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3486206",
         "reference_v1": 175.0,
         "reference_v2": 170.0
@@ -6685,11 +6685,11 @@
         "reference_v2": 141.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.607,
-        "estimate": 87.5,
+        "estimate": 175.001,
         "id": "3509304",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -6845,11 +6845,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.675,
-        "estimate": 86.504,
+        "estimate": 173.009,
         "id": "3593643",
         "reference_v1": 172.0,
         "reference_v2": 174.0
@@ -6885,11 +6885,11 @@
         "reference_v2": 142.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.647,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3618176",
         "reference_v1": 173.0,
         "reference_v2": 174.0
@@ -6905,11 +6905,11 @@
         "reference_v2": 178.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.648,
-        "estimate": 87.505,
+        "estimate": 175.011,
         "id": "3629920",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -6925,11 +6925,11 @@
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.068,
-        "estimate": 87.305,
+        "estimate": 174.611,
         "id": "3630280",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -6975,11 +6975,11 @@
         "reference_v2": 90.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.575,
-        "estimate": 87.5,
+        "estimate": 175.001,
         "id": "3649559",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -7015,11 +7015,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.659,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3656301",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -7055,11 +7055,11 @@
         "reference_v2": 142.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.576,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "3661855",
         "reference_v1": 170.0,
         "reference_v2": 174.0
@@ -7235,21 +7235,21 @@
         "reference_v2": 147.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.656,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3743957",
         "reference_v1": 85.0,
         "reference_v2": 85.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.526,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "3746398",
         "reference_v1": 170.0,
         "reference_v2": 170.0
@@ -7315,11 +7315,11 @@
         "reference_v2": 86.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.197,
-        "estimate": 87.5,
+        "estimate": 175.0,
         "id": "3790342",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -7485,11 +7485,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.666,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "3871968",
         "reference_v1": 172.0,
         "reference_v2": 170.0
@@ -7525,11 +7525,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.622,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "3875836",
         "reference_v1": 172.5,
         "reference_v2": 174.0
@@ -7585,11 +7585,11 @@
         "reference_v2": 140.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.658,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "3886124",
         "reference_v1": 87.0,
         "reference_v2": 174.0
@@ -7625,11 +7625,11 @@
         "reference_v2": 117.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.688,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "3907042",
         "reference_v1": 170.0,
         "reference_v2": 170.0
@@ -7725,11 +7725,11 @@
         "reference_v2": 110.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.654,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "3970827",
         "reference_v1": 180.0,
         "reference_v2": 174.0
@@ -7965,11 +7965,11 @@
         "reference_v2": 141.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.625,
-        "estimate": 87.48,
+        "estimate": 174.961,
         "id": "4029289",
         "reference_v1": 87.5,
         "reference_v2": 87.0
@@ -8056,10 +8056,10 @@
       },
       {
         "acc1_v2": false,
-        "acc2_v2": false,
-        "class_v2": "other",
+        "acc2_v2": true,
+        "class_v2": "half",
         "confidence": 0.065,
-        "estimate": 40.0,
+        "estimate": 80.0,
         "id": "4044591",
         "reference_v1": 158.0,
         "reference_v2": 160.0
@@ -8125,11 +8125,11 @@
         "reference_v2": 136.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.681,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4086561",
         "reference_v1": 174.0,
         "reference_v2": 87.0
@@ -8265,11 +8265,11 @@
         "reference_v2": 150.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.603,
-        "estimate": 87.502,
+        "estimate": 175.005,
         "id": "4140702",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -8465,11 +8465,11 @@
         "reference_v2": 124.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.659,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4172572",
         "reference_v1": 87.0,
         "reference_v2": 174.0
@@ -8495,11 +8495,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.628,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4192452",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -8555,11 +8555,11 @@
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.609,
-        "estimate": 89.0,
+        "estimate": 178.0,
         "id": "4226166",
         "reference_v1": 178.0,
         "reference_v2": 179.0
@@ -8635,11 +8635,11 @@
         "reference_v2": 123.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.054,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "4264359",
         "reference_v1": 85.0,
         "reference_v2": 85.0
@@ -8695,11 +8695,11 @@
         "reference_v2": 129.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.667,
-        "estimate": 87.49,
+        "estimate": 174.981,
         "id": "4283854",
         "reference_v1": 175.0,
         "reference_v2": 87.0
@@ -8775,11 +8775,11 @@
         "reference_v2": 179.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.663,
-        "estimate": 86.984,
+        "estimate": 173.969,
         "id": "4313859",
         "reference_v1": 87.0,
         "reference_v2": 87.0
@@ -8815,11 +8815,11 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.659,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4331667",
         "reference_v1": 170.0,
         "reference_v2": 174.0
@@ -8829,7 +8829,7 @@
         "acc2_v2": false,
         "class_v2": "other",
         "confidence": 0.663,
-        "estimate": 87.975,
+        "estimate": 175.95,
         "id": "4332592",
         "reference_v1": 133.7,
         "reference_v2": 132.0
@@ -8865,31 +8865,31 @@
         "reference_v2": 132.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.643,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4360483",
         "reference_v1": 174.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.664,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4360488",
         "reference_v1": 174.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.62,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4365752",
         "reference_v1": 87.0,
         "reference_v2": 174.0
@@ -8945,31 +8945,31 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.216,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4397324",
         "reference_v1": 174.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.613,
-        "estimate": 87.495,
+        "estimate": 174.991,
         "id": "4397469",
         "reference_v1": 175.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.666,
-        "estimate": 89.0,
+        "estimate": 178.0,
         "id": "4398117",
         "reference_v1": 178.0,
         "reference_v2": 179.0
@@ -9035,11 +9035,11 @@
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.512,
-        "estimate": 87.49,
+        "estimate": 174.981,
         "id": "4411925",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -9065,11 +9065,11 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.561,
-        "estimate": 89.0,
+        "estimate": 178.0,
         "id": "4416888",
         "reference_v1": 89.0,
         "reference_v2": 89.0
@@ -9095,11 +9095,11 @@
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.011,
-        "estimate": 70.0,
+        "estimate": 140.0,
         "id": "4419049",
         "reference_v1": 140.0,
         "reference_v2": 139.0
@@ -9205,11 +9205,11 @@
         "reference_v2": 160.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.644,
-        "estimate": 86.509,
+        "estimate": 173.019,
         "id": "4469489",
         "reference_v1": 173.0,
         "reference_v2": 174.0
@@ -9235,11 +9235,11 @@
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.604,
-        "estimate": 87.507,
+        "estimate": 175.015,
         "id": "4471702",
         "reference_v1": 87.5,
         "reference_v2": 174.0
@@ -9255,11 +9255,11 @@
         "reference_v2": 121.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.664,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4474027",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -9295,11 +9295,11 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.683,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "4480454",
         "reference_v1": 86.0,
         "reference_v2": 170.0
@@ -9335,11 +9335,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.055,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4489017",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -9425,11 +9425,11 @@
         "reference_v2": 147.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.405,
-        "estimate": 82.0,
+        "estimate": 164.0,
         "id": "4517258",
         "reference_v1": 82.0,
         "reference_v2": 82.0
@@ -9465,21 +9465,21 @@
         "reference_v2": 129.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.66,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "4547732",
         "reference_v1": 86.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.03,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4549757",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -9655,11 +9655,11 @@
         "reference_v2": 167.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.623,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "4625875",
         "reference_v1": 172.0,
         "reference_v2": 170.0
@@ -9825,21 +9825,21 @@
         "reference_v2": 110.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.583,
-        "estimate": 87.498,
+        "estimate": 174.995,
         "id": "4710576",
         "reference_v1": 175.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.659,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4711578",
         "reference_v1": 175.0,
         "reference_v2": 174.0
@@ -9905,11 +9905,11 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.612,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4767260",
         "reference_v1": 170.0,
         "reference_v2": 174.0
@@ -10025,11 +10025,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.621,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "4827285",
         "reference_v1": 172.0,
         "reference_v2": 174.0
@@ -10085,11 +10085,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.673,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "4861484",
         "reference_v1": 172.0,
         "reference_v2": 174.0
@@ -10115,21 +10115,21 @@
         "reference_v2": 121.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.615,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "4884993",
         "reference_v1": 87.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.662,
-        "estimate": 85.025,
+        "estimate": 170.05,
         "id": "4896659",
         "reference_v1": 110.0,
         "reference_v2": 85.0
@@ -10185,11 +10185,11 @@
         "reference_v2": 136.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.619,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "4951739",
         "reference_v1": 170.0,
         "reference_v2": 170.0
@@ -10215,11 +10215,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.556,
-        "estimate": 85.0,
+        "estimate": 170.0,
         "id": "4960424",
         "reference_v1": 85.0,
         "reference_v2": 170.0
@@ -10285,11 +10285,11 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.66,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "5068771",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -10305,11 +10305,11 @@
         "reference_v2": 110.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.596,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "5073839",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -10325,21 +10325,21 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.664,
-        "estimate": 85.527,
+        "estimate": 171.053,
         "id": "5076821",
         "reference_v1": 172.0,
         "reference_v2": 169.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.681,
-        "estimate": 85.02,
+        "estimate": 170.04,
         "id": "5078640",
         "reference_v1": 171.0,
         "reference_v2": 172.0
@@ -10365,11 +10365,11 @@
         "reference_v2": 85.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.671,
-        "estimate": 85.025,
+        "estimate": 170.05,
         "id": "5089294",
         "reference_v1": 140.0,
         "reference_v2": 170.0
@@ -10485,11 +10485,11 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.651,
-        "estimate": 84.98,
+        "estimate": 169.96,
         "id": "5162042",
         "reference_v1": 170.0,
         "reference_v2": 170.0
@@ -10505,11 +10505,11 @@
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.568,
-        "estimate": 87.0,
+        "estimate": 174.0,
         "id": "5195826",
         "reference_v1": 87.0,
         "reference_v2": 174.0
@@ -10605,11 +10605,11 @@
         "reference_v2": 147.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.03,
-        "estimate": 87.51,
+        "estimate": 175.021,
         "id": "5261461",
         "reference_v1": 174.0,
         "reference_v2": 174.0
@@ -10665,11 +10665,11 @@
         "reference_v2": 139.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.663,
-        "estimate": 70.0,
+        "estimate": 140.0,
         "id": "5335389",
         "reference_v1": 140.0,
         "reference_v2": 71.0
@@ -10695,11 +10695,11 @@
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.196,
-        "estimate": 83.0,
+        "estimate": 166.0,
         "id": "5355157",
         "reference_v1": 83.0,
         "reference_v2": 167.0
@@ -10755,21 +10755,21 @@
         "reference_v2": 127.0
       },
       {
-        "acc1_v2": true,
+        "acc1_v2": false,
         "acc2_v2": true,
-        "class_v2": "correct",
+        "class_v2": "double",
         "confidence": 0.064,
-        "estimate": 87.502,
+        "estimate": 175.005,
         "id": "5431709",
         "reference_v1": 174.0,
         "reference_v2": 87.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.67,
-        "estimate": 84.955,
+        "estimate": 169.91,
         "id": "547692",
         "reference_v1": 170.0,
         "reference_v2": 170.0
@@ -10905,21 +10905,21 @@
         "reference_v2": 104.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.656,
-        "estimate": 87.49,
+        "estimate": 174.981,
         "id": "907836",
         "reference_v1": 175.0,
         "reference_v2": 174.0
       },
       {
-        "acc1_v2": false,
+        "acc1_v2": true,
         "acc2_v2": true,
-        "class_v2": "half",
+        "class_v2": "correct",
         "confidence": 0.672,
-        "estimate": 86.0,
+        "estimate": 172.0,
         "id": "907837",
         "reference_v1": 172.0,
         "reference_v2": 174.0
@@ -10987,9 +10987,9 @@
     ]
   },
   "timing": {
-    "median_analysis_ms": 1221.132,
-    "median_decode_ms": 90.971,
+    "median_analysis_ms": 1182.376,
+    "median_decode_ms": 94.582,
     "tracks": 1268,
-    "wall_seconds": 1498.448
+    "wall_seconds": 1474.367
   }
 }
