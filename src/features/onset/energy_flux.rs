@@ -193,6 +193,12 @@ pub fn detect_energy_flux_onsets(
         }
     }
 
+    // Edge case: a single flux value (two frames) is a peak when it is above threshold
+    // (1.3.0 review finding 15: it was never tested).
+    if energy_flux.len() == 1 && energy_flux[0] > threshold_linear && hop_size < samples.len() {
+        onsets.push(hop_size);
+    }
+
     // Handle edge case: check first frame if it's above threshold
     if energy_flux.len() > 1
         && energy_flux[0] > threshold_linear
@@ -246,6 +252,13 @@ pub fn detect_energy_flux_onsets(
 #[allow(clippy::needless_range_loop)]
 mod tests {
     use super::*;
+
+    // 1.3.0 review finding 15: with exactly one flux value it was never tested.
+    #[test]
+    fn test_single_flux_value_is_tested() {
+        let onsets = detect_energy_flux_onsets(&[0.0, 0.0, 1.0, 1.0], 2, 2, -20.0).unwrap();
+        assert_eq!(onsets, vec![2]);
+    }
 
     /// Generate a synthetic kick pattern at specified BPM
     /// Creates 4-on-floor pattern (kick every beat)

@@ -3,6 +3,9 @@
 use std::fmt;
 
 /// Errors that can occur during audio analysis
+///
+/// Later releases may add variants. Keep a wildcard arm (`_ =>`) when matching. (It will be
+/// `#[non_exhaustive]` from 2.0; adding that attribute now would itself be a breaking change.)
 #[derive(Debug, Clone)]
 pub enum AnalysisError {
     /// Invalid input parameters

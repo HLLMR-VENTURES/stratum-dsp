@@ -101,7 +101,7 @@ pub(crate) fn refine_bpm_within(
     let frac = search_fraction.clamp(0.001, 0.2);
     let lo = (coarse_bpm * (1.0 - frac)).max(min_bpm);
     let hi = (coarse_bpm * (1.0 + frac)).min(max_bpm);
-    if !(lo <= hi) {
+    if lo.is_nan() || hi.is_nan() || lo > hi {
         return None; // coarse estimate outside the allowed range
     }
 

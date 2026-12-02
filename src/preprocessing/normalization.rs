@@ -3,7 +3,7 @@
 //! Supports multiple normalization methods:
 //! - Peak normalization (fast)
 //! - RMS normalization
-//! - LUFS normalization (ITU-R BS.1770-4, accurate)
+//! - Loudness normalization: integrated loudness in LUFS per ITU-R BS.1770-5
 //!
 //! # Example
 //!
@@ -32,7 +32,12 @@ pub enum NormalizationMethod {
     Peak,
     /// RMS-based normalization (scales to target RMS level)
     RMS,
-    /// ITU-R BS.1770-4 loudness normalization (LUFS, accurate)
+    /// Loudness normalization to `target_loudness_lufs`, measured as integrated loudness per
+    /// ITU-R BS.1770-5 (K-weighting, 400 ms gating blocks, -70 LUFS absolute and -10 LU
+    /// relative gates). The samples are measured as one channel. Audio shorter than 400 ms or
+    /// quieter than -70 LUFS falls back to peak normalization. Needs a sample rate above
+    /// about 3.4 kHz. Before 1.4.1 this used a 1.68 kHz high-pass instead of K-weighting and
+    /// did not measure LUFS.
     Loudness,
 }
 
@@ -359,11 +364,13 @@ fn normalize_rms(
     let gain_linear = target_rms_linear / rms;
     let gain_db = 20.0 * gain_linear.log10();
 
-    // Check if gain would cause clipping
+    // Check if gain would cause clipping. The limit keeps `max_headroom_db` below full scale,
+    // as peak and loudness normalization do (1.3.0 review finding 15: it limited to 1.0).
     let new_peak = peak * gain_linear;
-    if new_peak > 1.0 {
+    let target_peak_linear = 10.0_f32.powf(-max_headroom_db / 20.0);
+    if new_peak > target_peak_linear {
         log::warn!("RMS normalization would cause clipping, limiting gain");
-        let max_gain_linear = 1.0 / peak;
+        let max_gain_linear = target_peak_linear / peak;
         let max_gain_db = 20.0 * max_gain_linear.log10();
 
         // Apply limited gain
@@ -398,7 +405,7 @@ fn normalize_rms(
     })
 }
 
-/// Normalize audio samples using LUFS (ITU-R BS.1770-4)
+/// Normalize audio samples using integrated loudness (ITU-R BS.1770-5)
 fn normalize_lufs(
     samples: &mut [f32],
     target_lufs: f32,
@@ -531,6 +538,13 @@ pub fn normalize(
         sample_rate
     );
 
+    // 1.3.0 review finding 15: one NaN made every output sample NaN.
+    if let Some(idx) = samples.iter().position(|s| !s.is_finite()) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Non-finite sample (NaN or infinity) at index {idx}"
+        )));
+    }
+
     match config.method {
         NormalizationMethod::Peak => normalize_peak(samples, config.max_headroom_db),
         NormalizationMethod::RMS => {
@@ -551,6 +565,38 @@ pub fn normalize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 1.3.0 review finding 15: NaN samples passed and turned every sample into NaN.
+    #[test]
+    fn test_non_finite_samples_are_rejected() {
+        for method in [
+            NormalizationMethod::Peak,
+            NormalizationMethod::RMS,
+            NormalizationMethod::Loudness,
+        ] {
+            let mut x = vec![0.5, f32::NAN, 0.5];
+            let cfg = NormalizationConfig {
+                method,
+                ..NormalizationConfig::default()
+            };
+            assert!(normalize(&mut x, cfg, 44100.0).is_err(), "{method:?}");
+        }
+    }
+
+    // 1.3.0 review finding 15: RMS limiting ignored `max_headroom_db` and peaked at 1.0.
+    #[test]
+    fn test_rms_limiting_keeps_headroom() {
+        let mut x = vec![0.0f32; 100];
+        x[50] = 0.1;
+        let cfg = NormalizationConfig {
+            method: NormalizationMethod::RMS,
+            target_loudness_lufs: -14.0,
+            max_headroom_db: 1.0,
+        };
+        normalize(&mut x, cfg, 44100.0).unwrap();
+        let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak <= 10f32.powf(-1.0 / 20.0) + 1e-6, "peak {peak}");
+    }
 
     /// Generate a test signal: sine wave at 440 Hz
     fn generate_test_signal(length: usize, amplitude: f32, sample_rate: f32) -> Vec<f32> {
@@ -742,7 +788,9 @@ mod tests {
     #[test]
     fn ebu_tech_3341_minimum_requirement_signals_1_to_5() {
         // EBU Tech 3341 v4.0 (2023) Table 1: stereo 1 kHz tones; expected I ±0.1 LUFS.
-        let cases: [(&str, Vec<(f64, f64)>, f64); 5] = [
+        // (case, [(seconds, dBFS)], expected LUFS)
+        type Case = (&'static str, Vec<(f64, f64)>, f64);
+        let cases: [Case; 5] = [
             ("1", vec![(20.0, -23.0)], -23.0),
             ("2", vec![(20.0, -33.0)], -33.0),
             (

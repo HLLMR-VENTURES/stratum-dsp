@@ -126,6 +126,10 @@ impl KeyTemplates {
     /// # Returns
     ///
     /// 12-element template vector for the specified key
+    ///
+    /// # Panics
+    ///
+    /// If `key_idx` is 24 or more.
     pub fn get_template(&self, key_idx: u32) -> &[f32] {
         if key_idx < 12 {
             &self.major[key_idx as usize]

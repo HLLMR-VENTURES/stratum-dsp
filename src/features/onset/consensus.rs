@@ -213,9 +213,9 @@ pub fn vote_onsets(
         for cluster in &mut clusters {
             // Check if this onset is within tolerance of any onset in the cluster
             for existing_onset in cluster.iter() {
-                if (onset.sample as i32 - existing_onset.sample as i32).unsigned_abs() as usize
-                    <= tolerance_samples
-                {
+                // `abs_diff`: an `i32` cast overflowed past 2^31 samples (1.3.0 review
+                // finding 15).
+                if onset.sample.abs_diff(existing_onset.sample) <= tolerance_samples {
                     cluster.push(onset);
                     added = true;
                     break;
@@ -239,13 +239,16 @@ pub fn vote_onsets(
         // Calculate cluster center (average of all onsets in cluster)
         let cluster_center = cluster.iter().map(|o| o.sample).sum::<usize>() / cluster.len();
 
-        // Sum weights from methods that detected onsets in this cluster
-        let mut total_weight = 0.0;
+        // Sum the weights of the methods that detected onsets in this cluster, each method
+        // once however many onsets it has here (1.3.0 review finding 15).
         let mut voted_by_methods = [false; 4]; // Track which methods voted
+        let mut total_weight = 0.0;
 
         for onset in cluster {
-            total_weight += onset.weight;
-            voted_by_methods[onset.method_idx] = true;
+            if !voted_by_methods[onset.method_idx] {
+                voted_by_methods[onset.method_idx] = true;
+                total_weight += onset.weight;
+            }
         }
 
         // Count number of unique methods that voted
@@ -289,6 +292,22 @@ pub fn vote_onsets(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 1.3.0 review finding 15: every detection added its method's weight, so four
+    // energy-flux onsets in one cluster scored confidence 1.0 with a single method.
+    #[test]
+    fn test_one_method_counts_once_per_cluster() {
+        let consensus = OnsetConsensus {
+            energy_flux: vec![1000, 1200, 1400, 1600],
+            spectral_flux: vec![],
+            hfc: vec![],
+            hpss: vec![],
+        };
+        let c = vote_onsets(consensus, [0.25, 0.25, 0.25, 0.25], 50, 44100).unwrap();
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].voted_by, 1);
+        assert!((c[0].confidence - 0.25).abs() < 1e-6, "{}", c[0].confidence);
+    }
 
     #[test]
     fn test_consensus_voting_basic() {

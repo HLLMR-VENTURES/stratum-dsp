@@ -57,7 +57,9 @@ $totalFailed = 0
 foreach ($name in $Datasets) {
     $ds = $Known[$name]
     $dir = Join-Path $DataDir $name
-    if (-not (Test-Path (Join-Path $dir "md5"))) {
+    # -LiteralPath throughout: a data folder whose path contains [ or ] would otherwise be
+    # read as a wildcard pattern (1.3.0 review finding 19).
+    if (-not (Test-Path -LiteralPath (Join-Path $dir "md5"))) {
         Write-Host "Cloning $($ds.Repo) ..."
         git clone --quiet --depth 1 $ds.Repo $dir
         if ($LASTEXITCODE -ne 0) {
@@ -72,13 +74,17 @@ foreach ($name in $Datasets) {
     $downloaded = 0
     $present = 0
     $failed = 0
-    $md5Files = Get-ChildItem -Path (Join-Path $dir "md5") -Filter "*.md5"
+    $md5Files = @(Get-ChildItem -LiteralPath (Join-Path $dir "md5") -Filter "*.md5")
+    if ($md5Files.Count -eq 0) {
+        Write-Error "No .md5 files in $(Join-Path $dir 'md5'). Delete $dir and re-run the script."
+        exit 1
+    }
     foreach ($md5File in $md5Files) {
         $id = [IO.Path]::GetFileNameWithoutExtension($md5File.Name)   # e.g. 1004923.LOFI
-        $want = ((Get-Content -Raw $md5File.FullName).Trim().Split(" ")[0]).ToLower()
+        $want = ((Get-Content -Raw -LiteralPath $md5File.FullName).Trim().Split(" ")[0]).ToLower()
         $out = Join-Path $audioDir "$id.mp3"
 
-        if ((Test-Path $out) -and ((Get-FileHash -Algorithm MD5 $out).Hash.ToLower() -eq $want)) {
+        if ((Test-Path -LiteralPath $out) -and ((Get-FileHash -Algorithm MD5 -LiteralPath $out).Hash.ToLower() -eq $want)) {
             $present++
             continue
         }
@@ -87,7 +93,7 @@ foreach ($name in $Datasets) {
         foreach ($attempt in 1..3) {
             try {
                 Invoke-WebRequest -UseBasicParsing -UserAgent "stratum-dsp-benchmark" -Uri "$($ds.Mirror)$id.mp3" -OutFile $out
-                if ((Get-FileHash -Algorithm MD5 $out).Hash.ToLower() -eq $want) {
+                if ((Get-FileHash -Algorithm MD5 -LiteralPath $out).Hash.ToLower() -eq $want) {
                     $ok = $true
                     break
                 }
@@ -102,7 +108,7 @@ foreach ($name in $Datasets) {
         } else {
             $failed++
             Write-Warning "failed: $name $id"
-            if (Test-Path $out) { Remove-Item $out -Force }
+            if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
         }
     }
 

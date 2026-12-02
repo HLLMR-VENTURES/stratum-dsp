@@ -213,3 +213,55 @@ fn invalid_config_values_are_invalid_input_for_every_entry_point() {
         );
     }
 }
+
+// 1.3.0 review finding 7: `f32::clamp(min, max)` panicked when a fixed lower cutoff was at or
+// above Nyquist. These must return (Ok or Err), not panic.
+#[test]
+fn low_nyquist_does_not_panic() {
+    // Default config, 50 Hz and 60 Hz sample rates (mel novelty fmin 30 Hz).
+    for sr in [50u32, 60] {
+        let x = sine(5.0, 0.5, 600.0, sr);
+        let _ = analyze_bpm(&x, sr, AnalysisConfig::default());
+    }
+    // Mel novelty lower cutoff above Nyquist at 44.1 kHz.
+    let cfg = AnalysisConfig {
+        tempogram_mel_fmin_hz: 30_000.0,
+        ..AnalysisConfig::default()
+    };
+    let _ = analyze_bpm(&click_track(128.0, 0.0, 10.0), SR, cfg);
+    // Key HPSS (101 Hz floor) and tuning estimation (81 Hz floor) at low sample rates.
+    for sr in [100u32, 150] {
+        let x = sine(20.0, 0.5, 120.0, sr);
+        let hpss = AnalysisConfig {
+            enable_key_hpss_harmonic: true,
+            ..AnalysisConfig::default()
+        };
+        let _ = analyze_key(&x, sr, hpss);
+        let tuning = AnalysisConfig {
+            enable_key_tuning_compensation: true,
+            ..AnalysisConfig::default()
+        };
+        let _ = analyze_key(&x, sr, tuning);
+    }
+}
+
+// 1.3.0 review finding 10: key detection was skipped when the input was shorter than the
+// shared `frame_size`, even though the key STFT uses `key_stft_frame_size`.
+#[test]
+fn key_detection_is_gated_on_the_key_fft_size() {
+    let cfg = AnalysisConfig {
+        frame_size: 8192,
+        enable_key_stft_override: true,
+        key_stft_frame_size: 2048,
+        enable_silence_trimming: false,
+        ..AnalysisConfig::default()
+    };
+    let x = sine(440.0, 0.5, 4096.0 / SR as f32, SR);
+    let k = analyze_key(&x, SR, cfg).unwrap();
+    assert!(
+        k.key_confidence > 0.0,
+        "key detection was skipped: {:?} at {}",
+        k.key,
+        k.key_confidence
+    );
+}

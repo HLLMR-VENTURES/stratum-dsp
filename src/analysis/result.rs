@@ -124,11 +124,13 @@ impl Key {
         note = "non-standard key wheel numbering; use `from_alphanumeric()` or `from_open_key()`"
     )]
     pub fn from_numerical(notation: &str) -> Option<Self> {
-        if notation.len() < 2 {
+        // Split off the last character, not the last byte (1.3.0 review finding 8: a
+        // multi-byte last character panicked).
+        let (last_idx, _) = notation.char_indices().next_back()?;
+        if last_idx == 0 {
             return None;
         }
-
-        let (num_str, suffix) = notation.split_at(notation.len() - 1);
+        let (num_str, suffix) = notation.split_at(last_idx);
         let num: u32 = num_str.parse().ok()?;
 
         if !(1..=12).contains(&num) {
@@ -324,6 +326,9 @@ pub struct KeyResult {
 ///
 /// [`AnalysisMetadata::flags`] only ever contains [`AnalysisFlag::WeakTonality`]. The other
 /// flags are added by [`compute_confidence`](crate::compute_confidence) from its scores.
+///
+/// Later releases may add variants. Keep a wildcard arm (`_ =>`) when matching. (It will be
+/// `#[non_exhaustive]` from 2.0; adding that attribute now would itself be a breaking change.)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AnalysisFlag {
     /// Low BPM confidence. Set by `compute_confidence` when BPM confidence is below 0.3; the
@@ -355,6 +360,10 @@ pub struct TempoCandidateDebug {
 }
 
 /// Complete analysis result, returned by [`analyze_audio`](crate::analyze_audio).
+///
+/// Later releases may add fields. Read the fields you need rather than building this type
+/// with a struct literal or destructuring it exhaustively. (It will be `#[non_exhaustive]`
+/// from 2.0; adding that attribute now would itself be a breaking change.)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalysisResult {
     /// BPM estimate (0.0 when no tempo could be estimated).
@@ -392,6 +401,10 @@ pub struct AnalysisResult {
 }
 
 /// Analysis metadata, part of [`AnalysisResult`].
+///
+/// Later releases may add fields. Read the fields you need rather than building this type
+/// with a struct literal or destructuring it exhaustively. (It will be `#[non_exhaustive]`
+/// from 2.0; adding that attribute now would itself be a breaking change.)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalysisMetadata {
     /// Duration in seconds of the audio that was analyzed, i.e. *after* leading/trailing
@@ -452,6 +465,15 @@ pub use Key as KeyType;
 #[allow(deprecated)] // still tests the legacy numerical() notation
 mod tests {
     use super::*;
+
+    // 1.3.0 review finding 8: a multi-byte last character panicked (byte index inside a char).
+    #[test]
+    #[allow(deprecated)]
+    fn from_numerical_handles_multibyte_input() {
+        assert_eq!(Key::from_numerical("1é"), None);
+        assert_eq!(Key::from_numerical("é"), None);
+        assert_eq!(Key::from_numerical("1A"), Some(Key::Major(0)));
+    }
 
     // Reference wheel (pitch class -> Open Key notation): d = major, m = minor,
     // C major = 1d, A minor = 1m.

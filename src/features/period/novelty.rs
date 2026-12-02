@@ -100,6 +100,13 @@ impl MelFilterbank {
         if !(fmax.is_finite() && fmax > 0.0) {
             fmax = nyquist;
         }
+        // The band needs at least 1 Hz below Nyquist (1.3.0 review finding 7: `clamp`
+        // panicked when fmin was at or above Nyquist).
+        if fmin + 1.0 > nyquist {
+            return Err(AnalysisError::InvalidInput(format!(
+                "Mel band lower edge {fmin_hz} Hz is not below Nyquist ({nyquist} Hz)"
+            )));
+        }
         let fmax = fmax.clamp(fmin + 1.0, nyquist);
 
         // Infer FFT size from rFFT bins: n_bins = fft_size/2 + 1

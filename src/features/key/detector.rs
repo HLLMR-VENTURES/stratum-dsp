@@ -1,7 +1,10 @@
 //! Key detection algorithm
 //!
-//! Matches chroma distribution against Krumhansl-Kessler templates to detect
-//! the musical key of an audio track.
+//! Scores chroma vectors against 24 key templates to detect the musical key of an audio
+//! track. The template set comes from the [`KeyTemplates`] passed in: [`KeyTemplates::new`]
+//! gives Krumhansl-Kessler profiles, while the analysis pipeline uses
+//! `AnalysisConfig::key_template_set` (Faraldo's EDM profiles, `TemplateSet::FaraldoBraw`,
+//! by default since 1.3.0).
 //!
 //! # Reference
 //!
@@ -19,13 +22,13 @@ use crate::error::AnalysisError;
 
 /// Detect musical key from chroma vectors
 ///
-/// Averages chroma vectors across all frames, then computes dot product with
-/// each of the 24 key templates. The key with the highest score is selected.
+/// Scores each of the 24 key templates as the sum, over all frames, of the dot product of
+/// the frame's chroma vector with the template, then picks the highest score.
 ///
 /// # Arguments
 ///
 /// * `chroma_vectors` - Vector of 12-element chroma vectors (one per frame)
-/// * `templates` - Key templates (Krumhansl-Kessler profiles)
+/// * `templates` - Key templates (any [`TemplateSet`])
 ///
 /// # Returns
 ///
@@ -176,8 +179,8 @@ pub fn detect_key_weighted(
         .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
         .unwrap_or((&Key::Minor(0), &0.0));
 
-    // Apply circle-of-fifths bonus to keys near the top-scoring keys
-    let circle_bonus_weight = 0.20; // 20% bonus for adjacent keys (increased from 15%)
+    // Apply circle-of-fifths bonus to the top-scoring key of each mode and its neighbours
+    let circle_bonus_weight = 0.20; // at distance 0; halved per step on the circle
     for (k, s) in refined_scores.iter_mut() {
         let (ref_key, ref_score) = match k {
             Key::Major(_) => (top_major_key, top_major_score),
@@ -210,7 +213,10 @@ pub fn detect_key_weighted(
                     .abs()
                     .min(12 - (tonic_pos as i32 - ref_pos as i32).abs());
 
-                // Apply bonus: adjacent keys (dist=1) get full bonus, distance 2 gets half bonus
+                // Bonus: the top key itself (dist 0) gets 20 % of the top score, its
+                // neighbours (dist 1) 10 % and dist 2 nothing. The top key always gains most,
+                // so this never changes which key wins; it only changes `confidence` and the
+                // score table (1.3.0 review finding 17: the comment described other weights).
                 if dist <= 2 {
                     let bonus = circle_bonus_weight * (1.0 - (dist as f32) * 0.5);
                     *s += *ref_score * bonus;

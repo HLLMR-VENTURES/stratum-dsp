@@ -237,17 +237,19 @@ pub struct AnalysisConfig {
     /// Legacy guardrails: confidence multiplier for extremes (default: 0.01).
     pub legacy_bpm_conf_mul_extreme: f32,
 
-    /// Minimum BPM to consider (default: 40.0)
+    /// Minimum BPM to consider (default: 40.0). Must be finite and above 0.
     pub min_bpm: f32,
 
-    /// Maximum BPM to consider (default: 240.0)
+    /// Maximum BPM to consider (default: 240.0). Must be finite and above `min_bpm`.
     pub max_bpm: f32,
 
-    /// BPM resolution for the legacy comb filterbank (default: 1.0)
+    /// BPM step of the comb filterbank and autocorrelation tempogram (default: 1.0). Must be
+    /// positive and split `min_bpm..max_bpm` into at most 200,000 steps (0.001 BPM over the
+    /// default range); finer values are rejected with `InvalidInput`.
     pub bpm_resolution: f32,
 
     // STFT parameters
-    /// Frame size for STFT (default: 2048)
+    /// Frame size for STFT (default: 2048). Must be at least 2.
     pub frame_size: usize,
 
     /// Hop size for STFT (default: 512)

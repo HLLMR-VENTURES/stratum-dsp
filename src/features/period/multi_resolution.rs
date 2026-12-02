@@ -1,7 +1,10 @@
 //! Multi-resolution tempogram validation
 //!
-//! Runs tempogram at multiple hop sizes (256, 512, 1024) and validates
-//! agreement across resolutions. This improves robustness and accuracy.
+//! [`multi_resolution_analysis`] is a simplified wrapper: it runs the tempogram on the *same*
+//! spectrogram with three assumed hop sizes (256, 512, 1024), so its three estimates differ by
+//! factors of 2 by construction and their "agreement" says nothing about the audio. The
+//! analysis pipeline does not use it. [`multi_resolution_tempogram_from_samples`] does
+//! recompute the STFT at each hop size.
 //!
 //! # Reference
 //!
@@ -41,8 +44,8 @@ use crate::features::chroma::extractor::compute_stft;
 
 /// Multi-resolution tempogram analysis (simplified wrapper)
 ///
-/// Runs tempogram at multiple hop sizes and validates agreement across resolutions.
-/// This improves robustness by catching artifacts from individual hop sizes.
+/// Runs the tempogram on the given spectrogram three times, each time assuming a different
+/// hop size. See the note below: this does not validate anything about the audio.
 ///
 /// # Reference
 ///
@@ -70,9 +73,9 @@ use crate::features::chroma::extractor::compute_stft;
 ///
 /// # Note
 ///
-/// This function currently uses the same spectrogram for all resolutions. For true
-/// multi-resolution analysis, we would need to recompute STFT at different hop sizes.
-/// This is a simplified version that validates consistency across the same data.
+/// This function uses the same spectrogram for all three runs, so the estimates differ by
+/// factors of 2 by construction (1.3.0 review finding 15). For real multi-resolution
+/// analysis use [`multi_resolution_tempogram_from_samples`], which recomputes the STFT.
 pub fn multi_resolution_analysis(
     magnitude_spec_frames: &[Vec<f32>],
     sample_rate: u32,

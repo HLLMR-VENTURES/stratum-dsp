@@ -103,9 +103,12 @@ struct ReadmeDoctests;
 ///
 /// # Errors
 ///
-/// [`AnalysisError::InvalidInput`] for empty input, a zero sample rate or hop size, or
-/// non-finite samples; [`AnalysisError::ProcessingError`] if silence trimming leaves no
-/// audio. Errors from later stages are passed through.
+/// [`AnalysisError::InvalidInput`] for empty input, a zero sample rate or hop size,
+/// non-finite samples, or a config value the analysis cannot use: `frame_size` below 2, a BPM
+/// range that is not finite with `0 < min_bpm < max_bpm`, or a `bpm_resolution` that is not
+/// positive or splits the BPM range into more than 200,000 steps.
+/// [`AnalysisError::ProcessingError`] if silence trimming leaves no audio. Errors from later
+/// stages are passed through.
 ///
 /// # Example
 ///

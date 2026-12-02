@@ -1,7 +1,9 @@
 //! Scoring for the GiantSteps benchmark.
 //!
-//! Key: mir_eval `key.weighted_score` (MIREX). Tempo: Accuracy1 / Accuracy2 with a 4 % window
-//! (Gouyon et al. 2006), as used in the GiantSteps Tempo papers.
+//! Key: mir_eval `key.weighted_score`, with its default (a fifth below scores 0) and with
+//! `allow_descending_fifths=True`, which mir_eval documents as the MIREX rule since 2017.
+//! Tempo: Accuracy1 / Accuracy2 with a 4 % window (Gouyon et al. 2006), as used in the
+//! GiantSteps Tempo papers.
 
 use stratum_dsp::Key;
 
@@ -81,7 +83,9 @@ pub fn key_relation(reference: Key, estimate: Key) -> KeyRelation {
 }
 
 impl KeyRelation {
-    /// mir_eval's default weighted score (a fifth below scores 0).
+    /// mir_eval's default weighted score (a fifth below scores 0). This is the pre-2017 MIREX
+    /// rule; the name and the `mirex_weighted_score` key in `results.json` are kept for
+    /// compatibility.
     pub fn mirex_score(self) -> f64 {
         match self {
             KeyRelation::FifthBelow => 0.0,
@@ -89,7 +93,8 @@ impl KeyRelation {
         }
     }
 
-    /// mir_eval's score with `allow_descending_fifths=True` (a fifth below scores 0.5).
+    /// mir_eval's score with `allow_descending_fifths=True` (a fifth below scores 0.5), the MIREX
+    /// rule since 2017.
     pub fn score_allow_descending_fifths(self) -> f64 {
         match self {
             KeyRelation::Same => 1.0,

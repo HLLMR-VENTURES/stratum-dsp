@@ -146,6 +146,8 @@ pub struct TempogramCandidateDebug {
 /// - Spectrogram is empty
 /// - Invalid parameters
 /// - Tempogram computation fails
+/// - No BPM candidate has any support (silence, DC): no tempo, rather than the lowest BPM in
+///   range (since 1.4.1)
 ///
 /// # Strategy
 ///
@@ -668,7 +670,7 @@ fn estimate_bpm_tempogram_impl(
     // Input with no rhythm (silence, DC, a steady tone) leaves every candidate at score 0.
     // Picking the first one would report the lowest BPM in range as a tempo; fail instead so
     // the caller can fall back and finally report "no tempo" (bpm 0.0).
-    if !(best.score > MIN_CANDIDATE_SCORE) {
+    if best.score.is_nan() || best.score <= MIN_CANDIDATE_SCORE {
         return Err(AnalysisError::ProcessingError(
             "No tempo: every BPM candidate scored zero (input has no rhythm)".to_string(),
         ));
