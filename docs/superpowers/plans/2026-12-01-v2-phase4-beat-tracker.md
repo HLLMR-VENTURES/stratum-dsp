@@ -121,10 +121,63 @@ GiantSteps has no beat annotations, so this phase needs a beat dataset.
 - Downbeat F-measure is reported. The new downbeat rule ships only if it beats the old one.
 - Every changed default was chosen on Ballroom, and this plan records the numbers.
 
-## Owner decision needed
+## Results (in progress)
 
-- Download Ballroom (1.45 GB, MTG) and GTZAN (about 1.2 GB, Hugging Face mirror) into the
-  git-ignored `.bench-data/`.
+### Baseline, 1.3.0 (`analyze_bpm` defaults)
+
+| | Tracks | Beat F | CMLt | AMLt | Downbeat F |
+|---|---|---|---|---|---|
+| Ballroom (dev) | 698 | 30.0 | 11.1 | 16.0 | 2.4 |
+| GTZAN (test) | 998 | 26.2 | 13.2 | 18.7 | 2.0 |
+
+GTZAN: `jazz.00054` is the known corrupt file (it does not decode), and `reggae.00086` has
+no annotation, so 998 of 1,000 are scored.
+
+What the baseline grids show on Ballroom:
+- **BPM:** the tempo stage's BPM is within 4 % on 431 of 696 tracks, and half the annotated
+  tempo on 141.
+- **Spacing:** the grid's median beat interval matches 60/BPM within 1 % on only 44 tracks.
+  The tempo-variation path re-tracks overlapping segments and leaves duplicate beats (for
+  example 5.59, 5.949 and 6.052 s).
+- **Phase:** on many tracks it is half a beat out.
+
+### Synthetic tests (`tests/beat_tracking_synthetic.rs`)
+
+| Test | 1.3.0 | New tracker |
+|---|---|---|
+| Off-beat first onset (beats within 30 ms) | 0 % | pass |
+| 10-minute track at 127.6 BPM, last minute | 78 % | pass |
+| Tempo ramp 124 → 128 BPM | 59 % | pass |
+| Breakdown of 16 beats, after it | 38 % | pass |
+
+The breakdown test exposed a modelling flaw. With no onsets, a "beat" state scored about 11
+log-units below a non-beat state, so Viterbi chose the slowest tempo through the gap to
+visit fewer beat states. Fix: onset strength is floored at `1/obs_lambda`, where the two
+score the same. On Ballroom this changes F by under 0.05.
+
+### Development sweep, Ballroom (one setting changed from the defaults at a time)
+
+Defaults: `tempo_range` 0.2, `transition_lambda` 100, `obs_lambda` 16, `latency_s` 0,
+`norm_quantile` 0.95, phase alignment on. The downbeat rule is the 1.x one: the first beat,
+then every 4th.
+
+| Setting | Beat F | CMLt | AMLt | Downbeat F |
+|---|---|---|---|---|
+| Defaults | 74.8 | 56.0 | 79.3 | 30.3 |
+| Phase alignment off | 75.0 | 56.1 | 79.5 | 30.4 |
+| `latency_s` −0.02 / −0.01 / +0.01 / +0.02 | 74.1 / 74.6 / 74.8 / 74.6 | | | |
+| `tempo_range` 0.1 / 0.3 | 75.9 / 75.1 | 57.3 / 56.2 | 81.6 / 80.2 | 34.0 / 29.7 |
+| `transition_lambda` 30 / 300 | 71.1 / 77.2 | 52.7 / 58.1 | 74.5 / 83.2 | 25.2 / 34.1 |
+| `obs_lambda` 8 / 32 | 73.9 / 74.7 | | | |
+| `norm_quantile` 0.9 / 0.99 | 74.0 / 73.4 | | | |
+
+CMLt stays near 57 because the tracker searches tempos around the tempo stage's BPM, which
+is half the annotated tempo on about 20 % of Ballroom. That is phase 5.
+
+## Owner decisions
+
+- 2026-12-01: download Ballroom and GTZAN into `.bench-data/` (approved, as a standing order
+  for any download the work needs).
 
 ## References
 

@@ -43,6 +43,7 @@
 pub mod bayesian;
 pub mod hmm;
 pub mod phase;
+pub(crate) mod state_space;
 pub mod tempo_variation;
 pub mod time_signature;
 
@@ -245,6 +246,35 @@ pub fn generate_beat_grid(
     );
 
     Ok((beat_grid, stability))
+}
+
+/// Beat grid and stability from beat times decoded by the state-space tracker (v2 phase 4).
+/// Every `meter`-th beat from index `phase` is a downbeat and starts a bar.
+pub(crate) fn grid_from_beat_times(
+    beats: &[f32],
+    bpm: f32,
+    meter: usize,
+    phase: usize,
+) -> Option<(BeatGrid, f32)> {
+    if beats.is_empty() || bpm <= 0.0 || meter == 0 {
+        return None;
+    }
+    let positions: Vec<BeatPosition> = beats
+        .iter()
+        .map(|&t| BeatPosition {
+            beat_index: 0,
+            time_seconds: t,
+            confidence: 1.0,
+        })
+        .collect();
+    let downbeats: Vec<f32> = beats.iter().skip(phase).step_by(meter).copied().collect();
+    let grid = BeatGrid {
+        bars: downbeats.clone(),
+        downbeats,
+        beats: beats.to_vec(),
+    };
+    let stability = calculate_grid_stability(&positions, bpm).ok()?;
+    Some((grid, stability))
 }
 
 /// Generate beat grid structure from beat positions

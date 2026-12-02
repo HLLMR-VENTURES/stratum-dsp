@@ -1,6 +1,14 @@
 use crate::analysis::result::BeatGrid;
-use crate::features::beat_tracking::generate_beat_grid;
-use crate::features::beat_tracking::phase::estimate_grid_phase_offset;
+use crate::features::beat_tracking::grid_from_beat_times;
+use crate::features::beat_tracking::state_space::{bar_phase, onset_strength, track, Params};
+
+/// Meters `bar_phase` chooses from; the first is the default.
+const METERS: [usize; 2] = [4, 3];
+
+/// How much better (relative) 3/4 must fit than 4/4 to be chosen. On Ballroom, 0.3 calls
+/// 0.2 % of 4/4 tracks 3/4 and finds a quarter of the waltzes; dance music is nearly all 4/4,
+/// so a false 3/4 is the costlier mistake (see the phase 4 plan).
+const METER_MARGIN: f32 = 0.3;
 
 fn empty_grid() -> BeatGrid {
     BeatGrid {
@@ -10,62 +18,36 @@ fn empty_grid() -> BeatGrid {
     }
 }
 
-/// HMM beat grid, then v1.1 phase alignment. Times are in trimmed-audio seconds.
-/// Returns (grid, stability); an empty grid with stability 0.0 when tracking is impossible.
-pub(crate) fn track_beats(
-    trimmed: &[f32],
-    sample_rate: u32,
-    bpm: f32,
-    bpm_confidence: f32,
-    onsets_for_beat_tracking: &[usize],
-    energy_onset_count: usize,
-) -> (BeatGrid, f32) {
-    let (beat_grid, grid_stability) = if bpm > 0.0 && onsets_for_beat_tracking.len() >= 2 {
-        // Convert onsets from sample indices to seconds
-        let onsets_seconds: Vec<f32> = onsets_for_beat_tracking
-            .iter()
-            .map(|&sample_idx| sample_idx as f32 / sample_rate as f32)
-            .collect();
-
-        // Generate beat grid using HMM Viterbi algorithm
-        match generate_beat_grid(bpm, bpm_confidence, &onsets_seconds, sample_rate) {
-            Ok((grid, stability)) => {
-                log::debug!(
-                    "Beat grid generated: {} beats, {} downbeats, stability={:.3}",
-                    grid.beats.len(),
-                    grid.downbeats.len(),
-                    stability
-                );
-                (grid, stability)
-            }
-            Err(e) => {
-                log::warn!("Beat tracking failed: {}, using empty grid", e);
-                (empty_grid(), 0.0)
-            }
+/// State-space beat tracking on the trimmed audio (v2 phase 4). Times are in trimmed-audio
+/// seconds. Returns (grid, stability); an empty grid with stability 0.0 when tracking is
+/// impossible.
+///
+/// The tracker searches tempos within ±10 % of the tempo stage's `bpm`, so the grid follows
+/// the reported tempo family.
+pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32) -> (BeatGrid, f32) {
+    if !bpm.is_finite() || bpm <= 0.0 || trimmed.is_empty() {
+        log::debug!("Skipping beat tracking: BPM={:.2}", bpm);
+        return (empty_grid(), 0.0);
+    }
+    let params = Params::default();
+    let strength = onset_strength(trimmed, sample_rate, &params);
+    let beats_s = track(&strength.full, bpm, &params);
+    let (meter, phase) = bar_phase(&beats_s, &strength.low, &params, &METERS, METER_MARGIN);
+    let beats: Vec<f32> = beats_s.iter().map(|&t| t as f32).collect();
+    match grid_from_beat_times(&beats, bpm, meter, phase) {
+        Some((grid, stability)) => {
+            log::debug!(
+                "Beat grid: {} beats, {} downbeats ({}/4 time), stability={:.3}",
+                grid.beats.len(),
+                grid.downbeats.len(),
+                meter,
+                stability
+            );
+            (grid, stability)
         }
-    } else {
-        log::debug!(
-            "Skipping beat tracking: BPM={:.2}, onsets={}",
-            bpm,
-            energy_onset_count
-        );
-        (empty_grid(), 0.0)
-    };
-
-    // v1.1: align the grid's phase to the audio's transients. Onset frames are stamped at the
-    // start of the analysis window that first contains a transient, which made v1.0 grids
-    // ~35 ms early. Measure the constant offset against a fine energy envelope and shift.
-    let beat_grid = if beat_grid.beats.len() >= 8 {
-        match estimate_grid_phase_offset(trimmed, sample_rate, &beat_grid.beats, 0.08) {
-            Some(off) if off.abs() > 1e-4 => {
-                log::debug!("Beat grid phase correction: {:+.1} ms", off * 1000.0);
-                super::shift_grid(beat_grid, off)
-            }
-            _ => beat_grid,
+        None => {
+            log::debug!("Beat tracking found no beats");
+            (empty_grid(), 0.0)
         }
-    } else {
-        beat_grid
-    };
-
-    (beat_grid, grid_stability)
+    }
 }

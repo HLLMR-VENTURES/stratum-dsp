@@ -14,8 +14,6 @@ pub(crate) struct TempoStage {
     /// BPM after v1.1 refinement; 0.0 when no estimate.
     pub bpm: f32,
     pub bpm_confidence: f32,
-    /// Onset sample indices chosen for beat tracking.
-    pub onsets_for_beat_tracking: Vec<usize>,
     pub diagnostics: TempoDiagnostics,
 }
 
@@ -30,13 +28,12 @@ pub(crate) fn estimate_tempo(
     let trimmed_samples = trimmed;
     let energy_onsets: Vec<usize> = energy_onsets.to_vec();
 
-    // Onset consensus (improves beat tracking + legacy BPM fallback robustness)
+    // Onset consensus (improves legacy BPM fallback robustness)
     //
-    // Important: Tempogram BPM does NOT use these onsets, but the legacy BPM estimator and
-    // beat tracker do. Since we will compare / integrate legacy + tempogram estimates,
-    // we want the best onsets we can get.
+    // Important: Tempogram BPM does NOT use these onsets, but the legacy BPM estimator does.
+    // The beat tracker computes its own onset strength (since 1.4.0). Since we will compare
+    // or integrate legacy and tempogram estimates, we want the best onsets we can get.
     let mut onsets_for_legacy: Vec<usize> = energy_onsets.clone();
-    let mut onsets_for_beat_tracking: Vec<usize> = energy_onsets.clone();
 
     if config.enable_onset_consensus && !magnitude_spec_frames.is_empty() {
         use crate::features::onset::consensus::{vote_onsets, OnsetConsensus};
@@ -143,8 +140,7 @@ pub(crate) fn estimate_tempo(
                         candidates.iter().filter(|c| c.voted_by >= 2).count(),
                         candidates.len()
                     );
-                    onsets_for_legacy = chosen.clone();
-                    onsets_for_beat_tracking = chosen;
+                    onsets_for_legacy = chosen;
                 } else {
                     log::debug!("Onset consensus produced no candidates; using energy-flux onsets");
                 }
@@ -796,7 +792,6 @@ pub(crate) fn estimate_tempo(
     Ok(TempoStage {
         bpm,
         bpm_confidence,
-        onsets_for_beat_tracking,
         diagnostics: TempoDiagnostics {
             candidates: tempogram_candidates,
             multi_res_triggered: tempogram_multi_res_triggered,
