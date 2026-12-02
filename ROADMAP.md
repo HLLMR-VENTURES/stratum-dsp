@@ -14,6 +14,8 @@ This page summarizes it.
   (v2 phase 2).
 - **1.4.0** (2026-12-02): state-space beat tracker with downbeats from the audio (v2 phase 4)
   and the Ballroom/GTZAN beat benchmark.
+- **1.4.1** (2026-12-02): fixes from the 1.3.0 code review (no-rhythm input, confidence range,
+  config validation, BS.1770 loudness). Results unchanged.
 
 ## v2 phases
 
