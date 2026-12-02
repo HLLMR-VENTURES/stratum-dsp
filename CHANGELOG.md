@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Tempo octave choice (v2 phase 5). No breaking API changes.
+
+### Changed
+- **Fast music is no longer reported at half speed as often.** When the tempo stage's BPM is
+  below 90 and the 500–2500 Hz onsets (snare and hi-hats) repeat every half beat, the reported
+  BPM is doubled and the beat grid is tracked at the doubled tempo. Drum & bass at 174 BPM is
+  now reported as 174, not 87. On GiantSteps Tempo (v2 annotations) Accuracy1 rises from
+  60.2 % to 71.9 %: 94 tracks fixed, 17 broken. Half-tempo errors fall from 150 to 58;
+  double-tempo errors rise from 18 to 35. Estimates are never halved, and never doubled
+  above `max_bpm` or when the track has no detectable rhythm. The rule was chosen on a
+  development set, MTG Tempo (see the
+  [phase 5 plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)).
+- Beat grids follow the new tempo: Ballroom beat F-measure 78.1 % → 78.8 %, GTZAN 76.9 % →
+  77.0 %.
+
+### Added
+- Benchmark: MTG Tempo (tapped tempos for 1,159 MTG Key tracks, Schreiber & Müller 2018) as
+  the tempo development set. `scripts/fetch_giantsteps.ps1 -Datasets mtg-tempo` fetches it at
+  a pinned commit and checks its SHA-256; `--dataset mtg-tempo` runs it.
+
 ## [1.4.1] - 2026-12-02
 
 Fixes from the 1.3.0 code review. No breaking API changes. Default BPM and key results on

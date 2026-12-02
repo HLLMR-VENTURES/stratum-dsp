@@ -9,7 +9,7 @@
 //! Only doubling is done. The opposite error (half-time dubstep or hip-hop at 70 reported as
 //! 140) is real, but people disagree on it: the development set's annotators tapped dubstep at
 //! 70 and at 140 about equally often. A halving rule fitted to them gained 2 points on that set
-//! and lost 2.4 on GTZAN. The choices and the numbers behind them are in
+//! and lost about 2 on GTZAN. The choices and the numbers behind them are in
 //! `docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md`.
 
 use crate::features::beat_tracking::state_space::OnsetStrength;

@@ -26,7 +26,7 @@ the crate):
 | Energy-flux onsets | `detect_onsets` | `src/pipeline/onsets.rs` | yes | yes | only if beat-synchronous key |
 | STFT magnitudes | `magnitude_spectrogram` | `src/pipeline/spectrogram.rs` | yes | yes | yes |
 | Onset consensus, tempo, refinement | `estimate_tempo` | `src/pipeline/tempo.rs` | yes | yes | only if beat-synchronous key |
-| Beat grid | `track_beats` | `src/pipeline/beats.rs` | yes | yes | only if beat-synchronous key |
+| Tempo octave, beat grid | `track_beats` | `src/pipeline/beats.rs` | yes | yes | only if beat-synchronous key |
 | Key | `detect_key` | `src/pipeline/key.rs` | yes | no | yes |
 | Warnings and flags | `confidence_warnings` | `src/pipeline/report.rs` | yes | no | no |
 
@@ -60,7 +60,7 @@ analyze_audio(samples, sample_rate, config)
   │   │   └─ Multi-resolution escalation when the estimate is ambiguous
   │   ├─ Legacy onset-list BPM (fallback if the tempogram fails)
   │   └─ BPM refinement (±3%, never changes the tempo family)
-  ├─ Beat tracking (onset strength, tempo/phase state space, downbeats)
+  ├─ Beat tracking (onset strength, tempo/phase state space, tempo octave, downbeats)
   ├─ Key detection (key-only STFT, harmonic mask, HPCP, templates, calibrated confidence)
   ├─ Warnings and flags
   ├─ Shift beat grid to input time
@@ -299,7 +299,7 @@ reports the nearest whole BPM when it fits about as well. It never changes the t
 
 **Files**: `src/pipeline/beats.rs` (`track_beats`), `src/features/beat_tracking/state_space.rs`
 
-**Inputs**: the trimmed samples and the BPM from step 3.
+**Inputs**: the trimmed samples and the BPM from section 3.
 
 **Steps** (since 1.4.0; settings chosen on the Ballroom development set, see
 [`benchmarks/beats/`](benchmarks/beats/README.md)):
@@ -308,27 +308,41 @@ reports the nearest whole BPM when it fits about as well. It never changes the t
    used for every frame-to-time conversion), a Hann window of the power of two nearest 46 ms
    (2048 samples at 44.1 and 48 kHz, 1024 at 22.05 kHz), log-magnitude in log-spaced bands
    (12 per octave, 30 Hz–16 kHz), SuperFlux (each band compared with the maximum of its
-   neighbours in the previous frame). A second curve uses only the bands below 150 Hz, for
-   downbeats.
+   neighbours in the previous frame). It also keeps one curve per band group: below 150 Hz
+   (used for downbeats), 150–500 Hz, 500–2500 Hz (used for the tempo octave) and from
+   2500 Hz.
 2. **Tempo and phase** (`track`): a hidden Markov model whose states are (beat period in
    frames, position in the beat), after Krebs, Böck & Widmer (2015).
-   - Periods cover ±10 % around the step-3 BPM, so the grid stays in the reported tempo
-     family. Half/double-tempo errors are not corrected here. BPMs outside 20–300 get no grid.
+   - Periods cover ±10 % around the BPM, so the grid stays in the reported tempo family.
+     BPMs outside 20–300 get no grid.
    - The period may change only at a beat, with probability falling off as
      `exp(-1000·|τ'/τ − 1|)`.
    - The first 1/16 of each beat's positions score the onset strength; the rest score its
      complement. Onset strength is floored at 1/16, so passages without onsets (a breakdown)
      don't favour any tempo.
    - Viterbi decoding in the log domain.
-3. **Beat times**: the strongest onset in each decoded beat window, refined to a fraction of a
+3. **Tempo octave** (`octave::choose`, `src/features/period/octave.rs`; since phase 5, chosen
+   on the MTG Tempo development set, see the
+   [phase 5 plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)). Only when
+   step 2 found a rhythm (onset evidence at least 1.1, see step 6). If the BPM from
+   section 3 is below 90, its double is within `max_bpm`, and the 500–2500 Hz curve (snare
+   and hi-hats) repeats every half beat, the BPM is doubled and step 2 runs again at the
+   doubled tempo.
+   - Periodicity: remove a 1 s moving average, half-wave rectify, scale to unit RMS, then
+     the autocorrelation at half a beat (the best within ±2 % of the lag). Doubled when above
+     0.42.
+   - The doubled tempo is kept only if its beats also have onset evidence of at least 1.1.
+   - The reported BPM (`analyze_audio`, `analyze_bpm`) is the BPM after this step. It is never
+     halved.
+4. **Beat times**: the strongest onset in each decoded beat window, refined to a fraction of a
    frame; then each time is replaced by a straight-line fit over 4 beats either side (removes
    frame jitter, keeps tempo ramps); then +10 ms, because onset strength peaks before the
    transient's centre. Beats at or after the end of the audio are dropped.
-4. **Downbeats** (`bar_phase`): for 4/4 and 3/4, every bar phase is scored by the mean
+5. **Downbeats** (`bar_phase`): for 4/4 and 3/4, every bar phase is scored by the mean
    low-band onset strength on its beats (kick and bass land on beat 1). 3/4 is chosen only if
    it fits 30 % better than 4/4. Every 4th (or 3rd) beat from that phase is a downbeat and starts
    a bar.
-5. **Onset evidence and grid stability.** Evidence is the onset strength at the decoded beats
+6. **Onset evidence and grid stability.** Evidence is the onset strength at the decoded beats
    divided by the onset strength everywhere (both as ±2-frame local maxima): about 1 when the
    beats are not on onsets, about 2 on typical music.
    - Below 1.1 the grid is empty and stability is 0.0 (no clear rhythm).
@@ -477,6 +491,7 @@ Run it without arguments to list the flags; most `AnalysisConfig` fields have on
 | BPM (primary) | `src/pipeline/tempo.rs` | `estimate_bpm_tempogram*`, `multi_resolution_tempogram_from_samples` | `src/features/period/{novelty,tempogram*,multi_resolution}.rs` |
 | BPM (legacy) | `src/pipeline/tempo.rs` | `estimate_bpm` | `src/features/period/{autocorrelation,comb_filter,candidate_filter}.rs` |
 | BPM refinement | `src/pipeline/tempo.rs` | `refine_bpm` | `src/features/period/refine.rs` |
+| Tempo octave | `src/pipeline/beats.rs` | `choose` | `src/features/period/octave.rs` |
 | Beat grid | `src/pipeline/beats.rs` | `onset_strength`, `track`, `bar_phase` | `src/features/beat_tracking/state_space.rs` |
 | Key | `src/pipeline/key.rs` | `extract_chroma_with_options`, `detect_key` | `src/features/chroma/*`, `src/features/key/*` |
 | Warnings | `src/pipeline/report.rs` | `confidence_warnings` | — |
@@ -527,6 +542,8 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 - **"Skipping beat tracking: BPM=…"**: no BPM, so the grid is empty.
 - **"No beat grid: onset evidence … below 1.1"**: the decoded beats don't land on onsets more
   than other frames do, so there is no rhythm to report.
+- **"Tempo octave: … -> … BPM (half-beat periodicity …)"** / **"Tempo octave: keeping …"**:
+  the octave choice and the 500–2500 Hz periodicity at half a beat (doubled above 0.42).
 - **"Beat grid: … beats, … downbeats (N/4 time), stability=…"**: the decoded grid and the
   meter chosen for downbeats. Stability near 1.0 means steady beat intervals.
 
@@ -538,7 +555,10 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 ### Common "what happened?" cases
 
 - **BPM ≈ 200 when the true tempo is ≈ 100**: double-time error. Look for
-  `Tempo-octave fold applied` and the multi-resolution logs.
+  `Tempo-octave fold applied`, the multi-resolution logs, and `Tempo octave:` (a slow estimate
+  doubled by the beat stage).
+- **BPM ≈ 87 when the true tempo is ≈ 174**: half-time error. `Tempo octave: keeping …` shows
+  the half-beat periodicity that was too low to double it.
 - **Many results pinned near the minimum BPM**: weak novelty periodicity plus strong priors;
   check the novelty and STFT settings.
 - **Frequent legacy fallback**: the STFT may be empty (very short clips) or the tempogram is
