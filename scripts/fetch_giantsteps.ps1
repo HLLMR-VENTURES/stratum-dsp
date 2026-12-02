@@ -13,26 +13,31 @@
       tempo    GiantSteps Tempo, 664 tracks. The tempo test set.
       mtg-key  GiantSteps MTG Key, 1,486 tracks (about 2.1 GB). The development set used to
                tune key detection. Not needed to reproduce the published results.
+      mtg-tempo  Tapped tempos (Schreiber & Mueller 2018) for 1,159 of the MTG Key tracks, from
+               the tempo_eval repository at a pinned commit. The development set used to tune
+               the tempo octave choice. Uses the mtg-key audio, so fetch mtg-key as well.
 
     Nothing here is committed: the default data folder (.bench-data) is git-ignored.
     Key and tempo annotations: CC BY-SA 4.0. The MTG Key repository declares no licence, so use
-    it locally only. Audio: copyright of the rights holders, for research use.
+    it locally only. MTG Tempo annotations: from tempo_eval (ISC licence); its README says
+    they were meant for training and have not been verified. Audio: copyright of the rights
+    holders, for research use.
 
 .PARAMETER DataDir
     Where to put the data. Default: .bench-data in the repository root.
 
 .PARAMETER Datasets
-    Which datasets to fetch: key, tempo, mtg-key. Default: key, tempo.
+    Which datasets to fetch: key, tempo, mtg-key, mtg-tempo. Default: key, tempo.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\fetch_giantsteps.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts\fetch_giantsteps.ps1 -Datasets mtg-key
+    powershell -ExecutionPolicy Bypass -File scripts\fetch_giantsteps.ps1 -Datasets mtg-key, mtg-tempo
 #>
 param(
     [string]$DataDir = (Join-Path (Split-Path -Parent $PSScriptRoot) ".bench-data"),
-    [ValidateSet("key", "tempo", "mtg-key")]
+    [ValidateSet("key", "tempo", "mtg-key", "mtg-tempo")]
     [string[]]$Datasets = @("key", "tempo")
 )
 
@@ -47,6 +52,36 @@ $Known = @{
     "mtg-key" = @{ Repo = "https://github.com/GiantSteps/giantsteps-mtg-key-dataset.git"; Mirror = "${Jku}mtg_key_backup/" }
 }
 
+# MTG Tempo: two files from tempo_eval at a pinned commit, each checked against its SHA-256.
+$MtgTempoCommit = "57e3eb22d21686b649f5e828816218953f95d788"
+$MtgTempoBase = "https://raw.githubusercontent.com/tempoeval/tempo_eval/$MtgTempoCommit/annotations/references/giantsteps_mtg_key/schreiber2018/"
+$MtgTempoFiles = [ordered]@{
+    "giantsteps_mtg_tempo.tsv" = "10019ceb8b4d5af54eb7cf9198f21327a1a6a14914f45bf02d810f2501eafd7d"
+    "README.md"                = "9cc102837be10e2a22111c5f8c46ab0e15092df0a95e235838f528b708318fab"
+}
+
+function Get-MtgTempo([string]$Dir) {
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    foreach ($file in $MtgTempoFiles.Keys) {
+        $want = $MtgTempoFiles[$file]
+        $out = Join-Path $Dir $file
+        if ((Test-Path -LiteralPath $out) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $out).Hash.ToLower() -eq $want)) {
+            continue
+        }
+        Invoke-WebRequest -UseBasicParsing -UserAgent "stratum-dsp-benchmark" -Uri "$MtgTempoBase$file" -OutFile $out
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $out).Hash.ToLower() -ne $want) {
+            Remove-Item -LiteralPath $out -Force
+            Write-Error "mtg-tempo: $file does not match its SHA-256; not kept."
+            exit 1
+        }
+    }
+    Set-Content -LiteralPath (Join-Path $Dir "COMMIT") -Value $MtgTempoCommit -Encoding Ascii
+    Write-Host "mtg-tempo: annotations at $($MtgTempoCommit.Substring(0, 7))"
+    if (-not (Test-Path -LiteralPath (Join-Path $DataDir "mtg-key/audio"))) {
+        Write-Warning "mtg-tempo uses the mtg-key audio, which is not here yet. Fetch it with -Datasets mtg-key."
+    }
+}
+
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     Write-Error "git is required to fetch the annotations."
     exit 1
@@ -55,6 +90,10 @@ New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 
 $totalFailed = 0
 foreach ($name in $Datasets) {
+    if ($name -eq "mtg-tempo") {
+        Get-MtgTempo (Join-Path $DataDir $name)
+        continue
+    }
     $ds = $Known[$name]
     $dir = Join-Path $DataDir $name
     # -LiteralPath throughout: a data folder whose path contains [ or ] would otherwise be

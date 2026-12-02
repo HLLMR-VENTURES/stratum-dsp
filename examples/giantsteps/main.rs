@@ -735,6 +735,50 @@ fn render_key(s: &mut String, key: &Value, title: &str) {
     }
 }
 
+/// A tempo section: one accuracy row per reference in `rows` (JSON key, label), then where the
+/// estimates landed against the first.
+fn render_tempo(s: &mut String, tempo: &Value, title: &str, rows: &[(&str, &str)], missing: &str) {
+    if tempo.is_null() {
+        return;
+    }
+    let _ = writeln!(s, "## {title}\n");
+    let _ = writeln!(s, "| Annotations | Tracks | Accuracy1 (±4 %) | Accuracy2 (±4 %, ×2 ×3 ×½ ×⅓) | Errors |\n|---|---|---|---|---|");
+    for (name, label) in rows {
+        let t = &tempo[name];
+        let _ = writeln!(
+            s,
+            "| {label} | {} | **{:.1} %** | {:.1} % | {} |",
+            t["tracks"],
+            t["accuracy1_percent"].as_f64().unwrap_or(0.0),
+            t["accuracy2_percent"].as_f64().unwrap_or(0.0),
+            t["errors"],
+        );
+    }
+    let _ = writeln!(
+        s,
+        "\n{} tracks {missing}.\n",
+        tempo["tracks_without_v2_tempo"]
+    );
+    let (primary, label) = rows[0];
+    let label = label.split(" (").next().unwrap_or(label);
+    let _ = writeln!(
+        s,
+        "Where the estimate landed, against the {label} reference:\n\n| Estimate vs reference | Tracks |\n|---|---|"
+    );
+    let classes = &tempo[primary]["classes"];
+    for (name, label) in [
+        ("correct", "Correct (±4 %)"),
+        ("half", "Half"),
+        ("double", "Double"),
+        ("third", "Third"),
+        ("triple", "Triple"),
+        ("other", "Other"),
+    ] {
+        let _ = writeln!(s, "| {label} | {} |", classes[name].as_u64().unwrap_or(0));
+    }
+    s.push('\n');
+}
+
 fn render_markdown(results: &Value) -> String {
     let m = &results["meta"];
     let mut s = String::new();
@@ -760,43 +804,24 @@ fn render_markdown(results: &Value) -> String {
         &results["mtg_key"]["summary"],
         "Key, development set: GiantSteps MTG Key (`analyze_key`)",
     );
-    let tempo = &results["tempo"]["summary"];
-    if !tempo.is_null() {
-        let _ = writeln!(s, "## Tempo: GiantSteps Tempo (`analyze_bpm`)\n");
-        let _ = writeln!(s, "| Annotations | Tracks | Accuracy1 (±4 %) | Accuracy2 (±4 %, ×2 ×3 ×½ ×⅓) | Errors |\n|---|---|---|---|---|");
-        for (name, label) in [
+    render_tempo(
+        &mut s,
+        &results["tempo"]["summary"],
+        "Tempo: GiantSteps Tempo (`analyze_bpm`)",
+        &[
             ("annotations_v2", "v2 (Schreiber & Müller 2018), primary"),
             ("annotations_v1", "v1 (Knees et al. 2015)"),
-        ] {
-            let t = &tempo[name];
-            let _ = writeln!(
-                s,
-                "| {label} | {} | **{:.1} %** | {:.1} % | {} |",
-                t["tracks"],
-                t["accuracy1_percent"].as_f64().unwrap_or(0.0),
-                t["accuracy2_percent"].as_f64().unwrap_or(0.0),
-                t["errors"],
-            );
-        }
-        let _ = writeln!(
-            s,
-            "\n{} tracks have no v2 tempo and are left out of the v2 row.\n",
-            tempo["tracks_without_v2_tempo"]
-        );
-        let _ = writeln!(s, "Where the estimate landed, against v2:\n\n| Estimate vs reference | Tracks |\n|---|---|");
-        let classes = &tempo["annotations_v2"]["classes"];
-        for (name, label) in [
-            ("correct", "Correct (±4 %)"),
-            ("half", "Half"),
-            ("double", "Double"),
-            ("third", "Third"),
-            ("triple", "Triple"),
-            ("other", "Other"),
-        ] {
-            let _ = writeln!(s, "| {label} | {} |", classes[name].as_u64().unwrap_or(0));
-        }
-        s.push('\n');
-    }
+        ],
+        "have no v2 tempo and are left out of the v2 row",
+    );
+    // MTG Tempo has one reference, stored under the primary-reference key.
+    render_tempo(
+        &mut s,
+        &results["mtg_tempo"]["summary"],
+        "Tempo, development set: GiantSteps MTG Tempo (`analyze_bpm`)",
+        &[("annotations_v2", "tapped (Schreiber & Müller 2018)")],
+        "have tempo 0 in the annotations and are left out",
+    );
     let t = &results["timing"];
     let _ = writeln!(s, "## Speed\n");
     let _ = writeln!(s, "| Metric | Value |\n|---|---|");
@@ -952,5 +977,42 @@ mod tests {
         assert!(is_complete_run(604, 664));
         assert!(!is_complete_run(604, 600));
         assert!(!is_complete_run(0, 664));
+    }
+
+    /// Writes `tsv` as an MTG Tempo annotation file in a fresh data folder.
+    fn mtg_tempo_data(name: &str, tsv: &str) -> PathBuf {
+        let data =
+            std::env::temp_dir().join(format!("stratum-giantsteps-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data);
+        fs::create_dir_all(data.join("mtg-tempo")).unwrap();
+        fs::write(data.join("mtg-tempo/giantsteps_mtg_tempo.tsv"), tsv).unwrap();
+        data
+    }
+
+    #[test]
+    fn mtg_tempo_annotations_are_parsed_and_sorted() {
+        let data = mtg_tempo_data(
+            "ok",
+            "7217\t128\tFm\tProgressive House\r\n5061\t132.5\tEbm\tTrance\n\n9\t0\tC\tTechno\n",
+        );
+        let entries = mtg_tempo_entries(&data).unwrap();
+        let _ = fs::remove_dir_all(&data);
+        assert_eq!(
+            entries,
+            vec![
+                ("5061".to_string(), Some(132.5), None),
+                ("7217".to_string(), Some(128.0), None),
+                // Tempo 0: kept, without a reference.
+                ("9".to_string(), None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bad_mtg_tempo_line_is_an_error() {
+        let data = mtg_tempo_data("bad", "5061\t132\tEbm\tTrance\n7217\tfast\tFm\tHouse\n");
+        let result = mtg_tempo_entries(&data);
+        let _ = fs::remove_dir_all(&data);
+        assert!(result.unwrap_err().contains("bad line"));
     }
 }
