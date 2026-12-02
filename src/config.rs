@@ -35,10 +35,12 @@ pub struct AnalysisConfig {
     /// Enable silence detection + trimming step (default: true)
     pub enable_silence_trimming: bool,
 
-    // Onset detection (used by beat tracking and legacy BPM fallback)
+    // Onset detection (used by the legacy BPM fallback)
     /// Enable multi-detector onset consensus (spectral flux + HFC + optional HPSS) (default: true)
     ///
-    /// Note: Tempogram BPM does not use this onset list, but legacy BPM + beat tracking do.
+    /// Only the legacy BPM estimator uses this onset list. Tempogram BPM works on novelty
+    /// curves, and since 1.4.0 the beat tracker computes its own onset strength from the audio,
+    /// so this and the onset fields below change the beat grid only through the BPM.
     pub enable_onset_consensus: bool,
 
     /// Threshold percentile for STFT-based onset detectors (spectral flux / HFC / HPSS) (default: 0.80)

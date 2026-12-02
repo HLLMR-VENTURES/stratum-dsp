@@ -1,4 +1,5 @@
 //! Performance benchmarks for audio analysis
+#![allow(deprecated)]
 
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use stratum_dsp::features::beat_tracking::bayesian::BayesianBeatTracker;

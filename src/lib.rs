@@ -39,7 +39,7 @@
 //! ```text
 //! samples -> validate -> normalize -> trim silence
 //!         -> onsets + STFT -> tempo (tempogram, legacy fallback) -> BPM refinement
-//!         -> beat grid (HMM) -> phase alignment
+//!         -> beat grid (tempo/phase state space, downbeats)
 //!         -> key (chroma/HPCP + templates)
 //!         -> AnalysisResult
 //! ```
@@ -150,7 +150,6 @@ pub fn analyze_audio(
     let pipeline::tempo::TempoStage {
         bpm,
         bpm_confidence,
-        onsets_for_beat_tracking,
         diagnostics: tempo_diagnostics,
     } = pipeline::tempo::estimate_tempo(
         &trimmed_samples,
@@ -170,14 +169,8 @@ pub fn analyze_audio(
         );
     }
 
-    let (beat_grid, grid_stability) = pipeline::beats::track_beats(
-        &trimmed_samples,
-        sample_rate,
-        bpm,
-        bpm_confidence,
-        &onsets_for_beat_tracking,
-        energy_onsets.len(),
-    );
+    let (beat_grid, grid_stability) =
+        pipeline::beats::track_beats(&trimmed_samples, sample_rate, bpm);
 
     let (key, key_confidence, key_clarity) = pipeline::key::detect_key(
         &trimmed_samples,
@@ -269,14 +262,8 @@ pub fn analyze_bpm(
         &spec,
         &config,
     )?;
-    let (beat_grid, grid_stability) = pipeline::beats::track_beats(
-        &prepared.trimmed,
-        sample_rate,
-        tempo.bpm,
-        tempo.bpm_confidence,
-        &tempo.onsets_for_beat_tracking,
-        energy_onsets.len(),
-    );
+    let (beat_grid, grid_stability) =
+        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm);
     Ok(TempoResult {
         bpm: tempo.bpm,
         bpm_confidence: tempo.bpm_confidence,
@@ -310,15 +297,7 @@ pub fn analyze_key(
             &spec,
             &config,
         )?;
-        pipeline::beats::track_beats(
-            &prepared.trimmed,
-            sample_rate,
-            tempo.bpm,
-            tempo.bpm_confidence,
-            &tempo.onsets_for_beat_tracking,
-            energy_onsets.len(),
-        )
-        .0
+        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm).0
     } else {
         BeatGrid {
             downbeats: vec![],

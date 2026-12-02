@@ -43,6 +43,7 @@
 pub mod bayesian;
 pub mod hmm;
 pub mod phase;
+pub(crate) mod state_space;
 pub mod tempo_variation;
 pub mod time_signature;
 
@@ -106,6 +107,11 @@ pub struct BeatPosition {
 /// Böck, S., Krebs, F., & Schedl, M. (2016). Joint Beat and Downbeat Tracking with a
 /// Recurrent Neural Network. *Proceedings of the International Society for Music
 /// Information Retrieval Conference*.
+#[deprecated(
+    since = "1.4.0",
+    note = "`analyze_bpm` and `analyze_audio` use a state-space tracker on the audio since 1.4.0; this onset-list tracker is kept for compatibility; removed in 2.0"
+)]
+#[allow(deprecated)]
 pub fn generate_beat_grid(
     bpm_estimate: f32,
     bpm_confidence: f32,
@@ -245,6 +251,20 @@ pub fn generate_beat_grid(
     );
 
     Ok((beat_grid, stability))
+}
+
+/// Beat grid from beat times decoded by the state-space tracker (v2 phase 4). Every
+/// `meter`-th beat from index `phase` is a downbeat and starts a bar.
+pub(crate) fn grid_from_beat_times(beats: &[f32], meter: usize, phase: usize) -> Option<BeatGrid> {
+    if beats.is_empty() || meter == 0 {
+        return None;
+    }
+    let downbeats: Vec<f32> = beats.iter().skip(phase).step_by(meter).copied().collect();
+    Some(BeatGrid {
+        bars: downbeats.clone(),
+        downbeats,
+        beats: beats.to_vec(),
+    })
 }
 
 /// Generate beat grid structure from beat positions
@@ -486,6 +506,7 @@ fn calculate_grid_stability(
 }
 
 #[cfg(test)]
+#[allow(deprecated)]
 mod tests {
     use super::*;
 

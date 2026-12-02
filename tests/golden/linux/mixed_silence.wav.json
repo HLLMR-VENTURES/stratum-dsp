@@ -1,14 +1,8 @@
 {
   "beat_grid": {
-    "bars": [
-      5.044535160064697
-    ],
-    "beats": [
-      5.044535160064697
-    ],
-    "downbeats": [
-      5.044535160064697
-    ]
+    "bars": [],
+    "beats": [],
+    "downbeats": []
   },
   "bpm": 40.0,
   "bpm_confidence": 0.30204421281814575,
@@ -21,7 +15,7 @@
   "metadata": {
     "algorithm_version": "<crate version>",
     "confidence_warnings": [
-      "Low beat grid stability: 0.00 (may indicate tempo variation)"
+      "Low beat grid stability: 0.00 (weak, irregular or drifting beat)"
     ],
     "duration_seconds": 5.038730144500732,
     "flags": [],

@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Beat-tracking benchmark on Ballroom (698 excerpts, development) and GTZAN (1,000 excerpts,
+  test): `scripts/fetch_beats.ps1` fetches the data, and `cargo run --release --example beats`
+  scores beats and downbeats as mir_eval does (F-measure, CMLt, AMLt). Method and summary
+  results are in `benchmarks/beats/`.
+
+### Changed
+- **New beat tracker.** `analyze_bpm` and `analyze_audio` now track beats with a tempo-and-phase
+  state-space model (after Krebs, Böck & Widmer 2015) on the audio's onset strength. Before, they
+  laid a fixed grid from the first onset at the nominal BPM. The new grid follows tempo drift and
+  ramps, keeps its phase through breakdowns, and doesn't depend on whether the first onset falls
+  on a beat. Beat F-measure: Ballroom 30.0 % → 78.1 %, GTZAN 26.2 % → 76.9 %.
+- **Downbeats come from the audio:** beat 1 is where the kick and bass land hardest, and 3/4 is
+  chosen when it fits clearly better than 4/4. Before, the first beat was taken as beat 1.
+  Downbeat F-measure: Ballroom 2.4 % → 40.5 %, GTZAN 2.0 % → 35.4 %.
+- **`grid_stability` now also measures whether the beats land on onsets**, not only how even
+  the intervals are. Audio without a clear beat (a steady tone, noise) gets an empty grid and
+  stability 0.0 instead of a regular grid, as documented for "no tempo". A BPM outside 20–300
+  also gets no grid.
+- Beat grids and `grid_stability` change for most inputs. BPM is unchanged. Key is unchanged
+  except with `enable_key_beat_synchronous`, which aligns chroma to the new beats.
+
+### Deprecated
+- `generate_beat_grid`, `HmmBeatTracker` and `BayesianBeatTracker`: the pipeline no longer uses
+  them. They still work and are removed in 2.0.
+
+### Fixed
+- The 1.x beat tracker's hidden Markov model had five tempo states that always scored the same,
+  and its Viterbi pass multiplied raw probabilities until they underflowed. It is replaced (see
+  Changed).
+
 ## [1.3.0] - 2026-12-01
 
 Key detection rework, plus a public benchmark. Key results change. The API gains one enum

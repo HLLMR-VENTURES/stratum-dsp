@@ -1,19 +1,12 @@
 {
   "beat_grid": {
-    "bars": [
-      5.047007083892822
-    ],
-    "beats": [
-      5.047007083892822,
-      6.547007083892822
-    ],
-    "downbeats": [
-      5.047007083892822
-    ]
+    "bars": [],
+    "beats": [],
+    "downbeats": []
   },
   "bpm": 40.0,
   "bpm_confidence": 0.30205127596855164,
-  "grid_stability": 1.0,
+  "grid_stability": 0.0,
   "key": {
     "Minor": 9
   },
@@ -21,7 +14,9 @@
   "key_confidence": 0.5415881276130676,
   "metadata": {
     "algorithm_version": "<crate version>",
-    "confidence_warnings": [],
+    "confidence_warnings": [
+      "Low beat grid stability: 0.00 (weak, irregular or drifting beat)"
+    ],
     "duration_seconds": 5.038730144500732,
     "flags": [],
     "methods_used": [

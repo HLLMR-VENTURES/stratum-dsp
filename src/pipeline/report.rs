@@ -17,7 +17,7 @@ pub(crate) fn confidence_warnings(
     }
     if grid_stability < 0.5 {
         confidence_warnings.push(format!(
-            "Low beat grid stability: {:.2} (may indicate tempo variation)",
+            "Low beat grid stability: {:.2} (weak, irregular or drifting beat)",
             grid_stability
         ));
     }

@@ -26,7 +26,7 @@ the crate):
 | Energy-flux onsets | `detect_onsets` | `src/pipeline/onsets.rs` | yes | yes | only if beat-synchronous key |
 | STFT magnitudes | `magnitude_spectrogram` | `src/pipeline/spectrogram.rs` | yes | yes | yes |
 | Onset consensus, tempo, refinement | `estimate_tempo` | `src/pipeline/tempo.rs` | yes | yes | only if beat-synchronous key |
-| Beat grid, phase alignment | `track_beats` | `src/pipeline/beats.rs` | yes | yes | only if beat-synchronous key |
+| Beat grid | `track_beats` | `src/pipeline/beats.rs` | yes | yes | only if beat-synchronous key |
 | Key | `detect_key` | `src/pipeline/key.rs` | yes | no | yes |
 | Warnings and flags | `confidence_warnings` | `src/pipeline/report.rs` | yes | no | no |
 
@@ -52,7 +52,7 @@ analyze_audio(samples, sample_rate, config)
   ├─ Energy-flux onsets (on samples)
   ├─ STFT magnitudes (shared by onset consensus, tempo and key)
   ├─ Tempo
-  │   ├─ Onset consensus (spectral flux + HFC + optional HPSS) -> onsets for beat tracking
+  │   ├─ Onset consensus (spectral flux + HFC + optional HPSS) -> onsets for legacy BPM
   │   ├─ Tempogram BPM (primary)
   │   │   ├─ Novelty curves (full band, low/mid/high bands, log-mel)
   │   │   ├─ FFT tempogram + autocorrelation tempogram
@@ -60,7 +60,7 @@ analyze_audio(samples, sample_rate, config)
   │   │   └─ Multi-resolution escalation when the estimate is ambiguous
   │   ├─ Legacy onset-list BPM (fallback if the tempogram fails)
   │   └─ BPM refinement (±3%, never changes the tempo family)
-  ├─ Beat tracking (HMM Viterbi) + phase alignment
+  ├─ Beat tracking (onset strength, tempo/phase state space, downbeats)
   ├─ Key detection (key-only STFT, harmonic mask, HPCP, templates, calibrated confidence)
   ├─ Warnings and flags
   ├─ Shift beat grid to input time
@@ -128,10 +128,11 @@ Onsets are computed in two layers:
    Voting: `vote_onsets(...)` in `src/features/onset/consensus.rs`.
 
 **Output** (inside the tempo stage):
-- `onsets_for_beat_tracking: Vec<usize>` (sample indices)
 - `onsets_for_legacy: Vec<usize>` (sample indices)
 
-Both start as the energy-flux onsets and are replaced by the consensus result when it has any.
+It starts as the energy-flux onsets and is replaced by the consensus result when it has any.
+(Until 1.3 the same onsets also fed beat tracking; since 1.4.0 the beat tracker computes its
+own onset strength.)
 
 ### Notes
 
@@ -142,7 +143,7 @@ Both start as the energy-flux onsets and are replaced by the consensus result wh
   - if none are, use the full clustered set (≥1 method)
   - if consensus fails or yields nothing, keep the energy-flux onsets
 - Tempogram BPM estimation does **not** use these onsets. It works on novelty curves derived
-  from the STFT. The onsets feed beat tracking and the legacy BPM estimator.
+  from the STFT. The onsets feed the legacy BPM estimator.
 
 ---
 
@@ -296,25 +297,54 @@ reports the nearest whole BPM when it fits about as well. It never changes the t
 
 ## 4) Beat tracking
 
-**Files**: `src/pipeline/beats.rs` (`track_beats`), `src/features/beat_tracking/`
+**Files**: `src/pipeline/beats.rs` (`track_beats`), `src/features/beat_tracking/state_space.rs`
 
-**Inputs**:
-- BPM and confidence from step 3
-- `onsets_for_beat_tracking` (consensus onsets, or energy-flux onsets), converted to seconds
+**Inputs**: the trimmed samples and the BPM from step 3.
 
-**Steps**:
-1. `generate_beat_grid(bpm, bpm_confidence, onsets_seconds, sample_rate)`
-   (`src/features/beat_tracking/mod.rs`): HMM Viterbi beat tracking, beat grid, downbeats and
-   stability.
-2. **Phase alignment** (`src/features/beat_tracking/phase.rs`, v1.1): onset frames are stamped
-   at the start of the analysis window, which made grids about 35 ms early. When the grid has
-   at least 8 beats, the constant offset is measured against a fine energy envelope and the grid
-   is shifted.
+**Steps** (since 1.4.0; settings chosen on the Ballroom development set, see
+[`benchmarks/beats/`](benchmarks/beats/README.md)):
+1. **Onset strength** (`onset_strength`): its own STFT with a hop of `round(sample_rate / 100)`
+   samples (about 100 frames per second; the exact rate, for example 99.77 at 22.05 kHz, is
+   used for every frame-to-time conversion), a Hann window of the power of two nearest 46 ms
+   (2048 samples at 44.1 and 48 kHz, 1024 at 22.05 kHz), log-magnitude in log-spaced bands
+   (12 per octave, 30 Hz–16 kHz), SuperFlux (each band compared with the maximum of its
+   neighbours in the previous frame). A second curve uses only the bands below 150 Hz, for
+   downbeats.
+2. **Tempo and phase** (`track`): a hidden Markov model whose states are (beat period in
+   frames, position in the beat), after Krebs, Böck & Widmer (2015).
+   - Periods cover ±10 % around the step-3 BPM, so the grid stays in the reported tempo
+     family. Half/double-tempo errors are not corrected here. BPMs outside 20–300 get no grid.
+   - The period may change only at a beat, with probability falling off as
+     `exp(-1000·|τ'/τ − 1|)`.
+   - The first 1/16 of each beat's positions score the onset strength; the rest score its
+     complement. Onset strength is floored at 1/16, so passages without onsets (a breakdown)
+     don't favour any tempo.
+   - Viterbi decoding in the log domain.
+3. **Beat times**: the strongest onset in each decoded beat window, refined to a fraction of a
+   frame; then each time is replaced by a straight-line fit over 4 beats either side (removes
+   frame jitter, keeps tempo ramps); then +10 ms, because onset strength peaks before the
+   transient's centre. Beats at or after the end of the audio are dropped.
+4. **Downbeats** (`bar_phase`): for 4/4 and 3/4, every bar phase is scored by the mean
+   low-band onset strength on its beats (kick and bass land on beat 1). 3/4 is chosen only if
+   it fits 30 % better than 4/4. Every 4th (or 3rd) beat from that phase is a downbeat and starts
+   a bar.
+5. **Onset evidence and grid stability.** Evidence is the onset strength at the decoded beats
+   divided by the onset strength everywhere (both as ±2-frame local maxima): about 1 when the
+   beats are not on onsets, about 2 on typical music.
+   - Below 1.1 the grid is empty and stability is 0.0 (no clear rhythm).
+   - Otherwise stability is the beat-interval regularity before smoothing,
+     `1 / (1 + coefficient of variation)`, times the evidence mapped linearly from 1.1 (0) to
+     1.5 (1).
+
+The 1.x onset-list tracker (`generate_beat_grid`, `HmmBeatTracker`, `BayesianBeatTracker`)
+and the v1.1 phase alignment (`phase.rs`) are no longer used by the pipeline. The first three
+are deprecated and are removed in 2.0.
 
 ### Decision points
 
-- BPM == 0 or fewer than 2 onsets → skip beat tracking; empty grid, stability 0.0
-- Beat tracking error → empty grid, stability 0.0 (not fatal)
+- BPM is 0, not finite, or outside 20–300 → empty grid, stability 0.0
+- Too little audio for an onset-strength curve, or onset evidence below 1.1 → empty grid,
+  stability 0.0
 
 ---
 
@@ -447,7 +477,7 @@ Run it without arguments to list the flags; most `AnalysisConfig` fields have on
 | BPM (primary) | `src/pipeline/tempo.rs` | `estimate_bpm_tempogram*`, `multi_resolution_tempogram_from_samples` | `src/features/period/{novelty,tempogram*,multi_resolution}.rs` |
 | BPM (legacy) | `src/pipeline/tempo.rs` | `estimate_bpm` | `src/features/period/{autocorrelation,comb_filter,candidate_filter}.rs` |
 | BPM refinement | `src/pipeline/tempo.rs` | `refine_bpm` | `src/features/period/refine.rs` |
-| Beat grid | `src/pipeline/beats.rs` | `generate_beat_grid`, `estimate_grid_phase_offset` | `src/features/beat_tracking/*` |
+| Beat grid | `src/pipeline/beats.rs` | `onset_strength`, `track`, `bar_phase` | `src/features/beat_tracking/state_space.rs` |
 | Key | `src/pipeline/key.rs` | `extract_chroma_with_options`, `detect_key` | `src/features/chroma/*`, `src/features/key/*` |
 | Warnings | `src/pipeline/report.rs` | `confidence_warnings` | — |
 | Confidence | `src/lib.rs` | `compute_confidence` | `src/analysis/confidence.rs` |
@@ -478,9 +508,9 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 
 #### Onset detection
 
-- **"Detected {N} onsets using energy flux"**: if `N` is very small (0–1), beat tracking will
-  likely be skipped, and the legacy fallback (if needed) may fail.
-- **"Onset consensus: chosen …"**: how many consensus onsets went to beat tracking.
+- **"Detected {N} onsets using energy flux"**: if `N` is very small (0–1), the legacy BPM
+  fallback (if needed) may fail.
+- **"Onset consensus: chosen …"**: how many consensus onsets went to the legacy BPM estimator.
 
 #### BPM estimation (tempogram)
 
@@ -494,11 +524,11 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 
 #### Beat tracking
 
-- **"Skipping beat tracking: BPM=…, onsets=…"**: BPM is 0 or there are too few onsets; the grid
-  will be empty.
-- **"Beat grid generated: … stability=…"**: stability near 1.0 means a clean, steady grid; very
-  low stability suggests tempo drift or a poor onset signal.
-- **"Beat grid phase correction: …"**: the phase-alignment shift applied.
+- **"Skipping beat tracking: BPM=…"**: no BPM, so the grid is empty.
+- **"No beat grid: onset evidence … below 1.1"**: the decoded beats don't land on onsets more
+  than other frames do, so there is no rhythm to report.
+- **"Beat grid: … beats, … downbeats (N/4 time), stability=…"**: the decoded grid and the
+  meter chosen for downbeats. Stability near 1.0 means steady beat intervals.
 
 #### Key detection
 
