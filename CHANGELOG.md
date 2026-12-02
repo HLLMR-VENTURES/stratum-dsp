@@ -17,8 +17,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     weighted score; tempo with Accuracy1 and Accuracy2 at ±4 %.
   - Results and method are in `benchmarks/giantsteps/`. For 1.2.0: key 45.5 % MIREX weighted
     (30.5 % exact); tempo 60.2 % Accuracy1 and 85.6 % Accuracy2.
+- Key development set: `fetch_giantsteps.ps1 -Datasets mtg-key` fetches GiantSteps MTG Key
+  (1,486 tracks, no overlap with GiantSteps Key), and `--dataset mtg-key` scores it. Key
+  defaults are now chosen on this set and reported on GiantSteps Key.
+- Key results in the benchmark also give accuracy per reference mode (major/minor), the share
+  of minor estimates, and a `key_confidence` reliability table.
+- `TemplateSet::FaraldoBraw`: key profiles measured on electronic dance music (Faraldo 2017).
+
+### Changed
+- **Key detection rework.** GiantSteps Key: MIREX weighted score 45.5 % → 63.6 %, exact key
+  30.5 % → 56.3 %; estimates a fifth above the true key drop from 133 to 44 of 604. New
+  defaults, chosen on the development set:
+  - `key_template_set`: `FaraldoBraw` (was `KrumhanslKessler`), scored by correlation.
+  - HPCP peaks are taken from 25–3500 Hz (was 100–5000 Hz), which keeps the bass line.
+  - `enable_key_frame_weighting` and `enable_key_segment_voting` are off: one unweighted global
+    decision scored better.
+- **`key_confidence` is now a calibrated probability** that the key is exactly right, fitted on
+  the development set for electronic dance music. It used to stay below 0.2 and barely
+  separate right from wrong answers. Fewer results now carry the "Low key detection
+  confidence" warning.
+
+### Fixed
+- HPCP harmonic summation added each spectral peak to its *harmonics* (`f0·h`) instead of to
+  the fundamentals it could belong to (`f0/h`). Every note's 3rd harmonic therefore credited
+  the fifth above it, which pulled key estimates towards the dominant.
 
 ### Documentation
+- Roadmap: key detection rework added as v2 phase 3, ahead of the beat tracker; later phases
+  renumbered.
 - README accuracy figures now come from the GiantSteps benchmark. The earlier private-library
   figures (87.7 % ±2 BPM, 72.1 % key) are retired. Known limitations now cover uncalibrated
   confidence scores and slow parallel analysis on Windows.

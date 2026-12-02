@@ -311,7 +311,9 @@ pub struct KeyResult {
     /// Detected key. `Key::Major(0)` (C major) with `key_confidence` 0.0 when key detection
     /// could not run (for example, input shorter than one STFT frame).
     pub key: Key,
-    /// Key confidence (0.0–1.0).
+    /// Estimated probability (0.0–1.0) that `key` is exactly right. Since 1.3.0 it is
+    /// calibrated on electronic dance music (GiantSteps MTG Key); for other genres treat it as
+    /// a relative score. 0.0 when key detection could not run.
     pub key_confidence: f32,
     /// Key clarity / tonal strength (0.0–1.0).
     pub key_clarity: f32,
@@ -364,7 +366,9 @@ pub struct AnalysisResult {
     /// could not run (for example, input shorter than one STFT frame).
     pub key: Key,
 
-    /// Key confidence (0.0-1.0)
+    /// Estimated probability (0.0–1.0) that `key` is exactly right. Since 1.3.0 it is
+    /// calibrated on electronic dance music (GiantSteps MTG Key); for other genres treat it as
+    /// a relative score. 0.0 when key detection could not run.
     pub key_confidence: f32,
 
     /// Key clarity (0.0-1.0)
