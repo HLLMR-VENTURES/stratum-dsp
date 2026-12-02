@@ -420,9 +420,9 @@ fn smooth(beats: &[f64], half_window: usize) -> Vec<f64> {
             let mean_x = (lo..hi).map(|j| j as f64).sum::<f64>() / n;
             let mean_y = beats[lo..hi].iter().sum::<f64>() / n;
             let (mut sxy, mut sxx) = (0.0, 0.0);
-            for j in lo..hi {
+            for (j, &b) in beats.iter().enumerate().take(hi).skip(lo) {
                 let dx = j as f64 - mean_x;
-                sxy += dx * (beats[j] - mean_y);
+                sxy += dx * (b - mean_y);
                 sxx += dx * dx;
             }
             let slope = if sxx > 0.0 { sxy / sxx } else { 0.0 };

@@ -194,16 +194,30 @@ fn constant_tempo_grid_is_smooth_and_on_time() {
         .collect();
     let intervals: Vec<f64> = est.windows(2).map(|w| w[1] - w[0]).collect();
     let mean = intervals.iter().sum::<f64>() / intervals.len() as f64;
-    let worst = intervals.iter().map(|i| (i - mean).abs()).fold(0.0, f64::max);
-    assert!(worst < 0.002, "beat intervals vary by up to {:.1} ms", worst * 1000.0);
+    let worst = intervals
+        .iter()
+        .map(|i| (i - mean).abs())
+        .fold(0.0, f64::max);
+    assert!(
+        worst < 0.002,
+        "beat intervals vary by up to {:.1} ms",
+        worst * 1000.0
+    );
     // Signed offset to the nearest kick onset: within 5 ms on average.
     let offsets: Vec<f64> = est
         .iter()
         .map(|&e| {
-            let r = beats.iter().copied().min_by(|a, b| (a - e).abs().total_cmp(&(b - e).abs()));
+            let r = beats
+                .iter()
+                .copied()
+                .min_by(|a, b| (a - e).abs().total_cmp(&(b - e).abs()));
             e - r.unwrap()
         })
         .collect();
     let mean_off = offsets.iter().sum::<f64>() / offsets.len() as f64;
-    assert!(mean_off.abs() < 0.005, "grid is {:+.1} ms off the kicks", mean_off * 1000.0);
+    assert!(
+        mean_off.abs() < 0.005,
+        "grid is {:+.1} ms off the kicks",
+        mean_off * 1000.0
+    );
 }

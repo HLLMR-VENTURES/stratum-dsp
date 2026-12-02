@@ -51,6 +51,10 @@ const PRIOR_SIGMA: f32 = 2.0; // ±2 BPM uncertainty
 const LIKELIHOOD_SIGMA: f32 = 0.05; // 50ms timing uncertainty in seconds
 
 /// Bayesian beat tracker
+#[deprecated(
+    since = "1.4.0",
+    note = "superseded by the state-space tracker that `analyze_bpm` and `analyze_audio` use since 1.4.0; removed in 2.0"
+)]
 #[derive(Debug, Clone)]
 pub struct BayesianBeatTracker {
     /// Current BPM estimate
@@ -63,6 +67,7 @@ pub struct BayesianBeatTracker {
     pub history: Vec<f32>,
 }
 
+#[allow(deprecated)]
 impl BayesianBeatTracker {
     /// Create a new Bayesian beat tracker
     ///
@@ -288,6 +293,7 @@ impl BayesianBeatTracker {
 }
 
 #[cfg(test)]
+#[allow(deprecated)]
 mod tests {
     use super::*;
 

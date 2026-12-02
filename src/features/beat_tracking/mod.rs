@@ -107,6 +107,11 @@ pub struct BeatPosition {
 /// Böck, S., Krebs, F., & Schedl, M. (2016). Joint Beat and Downbeat Tracking with a
 /// Recurrent Neural Network. *Proceedings of the International Society for Music
 /// Information Retrieval Conference*.
+#[deprecated(
+    since = "1.4.0",
+    note = "`analyze_bpm` and `analyze_audio` use a state-space tracker on the audio since 1.4.0; this onset-list tracker is kept for compatibility; removed in 2.0"
+)]
+#[allow(deprecated)]
 pub fn generate_beat_grid(
     bpm_estimate: f32,
     bpm_confidence: f32,
@@ -516,6 +521,7 @@ fn calculate_grid_stability(
 }
 
 #[cfg(test)]
+#[allow(deprecated)]
 mod tests {
     use super::*;
 

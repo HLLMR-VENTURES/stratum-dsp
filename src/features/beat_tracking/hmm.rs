@@ -58,6 +58,10 @@ const TIMING_TOLERANCE_S: f32 = 0.05;
 const EMISSION_SIGMA: f32 = TIMING_TOLERANCE_S / 2.0;
 
 /// HMM beat tracker
+#[deprecated(
+    since = "1.4.0",
+    note = "superseded by the state-space tracker that `analyze_bpm` and `analyze_audio` use since 1.4.0; removed in 2.0"
+)]
 #[derive(Debug)]
 pub struct HmmBeatTracker {
     /// BPM estimate
@@ -70,6 +74,7 @@ pub struct HmmBeatTracker {
     pub sample_rate: u32,
 }
 
+#[allow(deprecated)]
 impl HmmBeatTracker {
     /// Create a new HMM beat tracker
     ///
@@ -442,6 +447,7 @@ impl HmmBeatTracker {
 }
 
 #[cfg(test)]
+#[allow(deprecated)]
 mod tests {
     use super::*;
 
