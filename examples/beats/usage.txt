@@ -1,0 +1,28 @@
+Beat-tracking benchmark: scores analyze_bpm's beat grid against human annotations.
+
+USAGE:
+    cargo run --release --example beats -- [OPTIONS]
+
+OPTIONS:
+    --dataset NAME   ballroom (default, the development set), gtzan (the test set) or all
+    --data DIR       data directory (default: .bench-data in the repository)
+    --limit N        score only the first N tracks of each dataset
+    --jobs N         worker threads (default: CPU count - 1)
+    --out DIR        also write DIR/beats.json with per-track scores. Keep it outside the
+                     repository: the annotations declare no licence.
+    -h, --help       show this help
+
+DATA:
+    Fetch the audio and annotations first, from the repository root (PowerShell):
+        powershell -ExecutionPolicy Bypass -File scripts\fetch_beats.ps1
+    Expected layout:
+        .bench-data/ballroom/audio/**/*.wav     Ballroom (ISMIR 2004), 698 excerpts
+        .bench-data/ballroom/annotations/*.beats   CPJKU/BallroomAnnotations
+        .bench-data/gtzan/audio/**/*.wav        GTZAN, 1,000 excerpts
+        .bench-data/gtzan/annotations/beats/*.beats   TempoBeatDownbeat/gtzan_tempo_beat
+
+METRICS (as mir_eval's beat module; beats before 5 s are ignored):
+    F-measure        beats within +-70 ms of an annotation
+    CMLc / CMLt      longest correct run / all correct beats, at the annotated tempo
+    AMLc / AMLt      the same, also accepting double, half and off-beat grids
+    Downbeat F       F-measure on beats numbered 1

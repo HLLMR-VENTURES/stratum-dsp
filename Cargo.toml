@@ -66,6 +66,11 @@ name = "giantsteps"
 path = "examples/giantsteps/main.rs"
 test = true
 
+[[example]]
+name = "beats"
+path = "examples/beats/main.rs"
+test = true
+
 [profile.release]
 opt-level = 3
 lto = true
