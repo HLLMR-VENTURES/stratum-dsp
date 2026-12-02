@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-02
+
 Fixes from the 1.3.0 code review. No breaking API changes. Default BPM and key results on
 GiantSteps are unchanged: key 63.6 % weighted, tempo Accuracy1 60.2 %, Accuracy2 85.6 %.
 
@@ -295,7 +297,8 @@ println!("BPM: {:.1} | Key: {} ({})",
 - Unused dependencies: `ndarray`, `ndarray-linalg`
 - Unimplemented public IO stubs moved out of the crate (archived under `archive/`)
 
-[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.1.0...v1.2.0
