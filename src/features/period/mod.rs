@@ -91,15 +91,31 @@ pub(crate) fn bpm_grid_len(
             "BPM resolution {bpm_resolution} is below f32 precision at {max_bpm} BPM"
         )));
     }
-    // Small slack so an endpoint that is a whole number of steps away is not lost to rounding.
-    let steps = (max_bpm as f64 - min_bpm as f64) / bpm_resolution as f64 + 1e-6;
-    if steps > MAX_BPM_GRID_CANDIDATES as f64 {
+    let steps = (max_bpm as f64 - min_bpm as f64) / bpm_resolution as f64;
+    if steps > MAX_BPM_GRID_CANDIDATES as f64 + 1.0 {
         return Err(AnalysisError::InvalidInput(format!(
             "BPM resolution {bpm_resolution} gives more than {MAX_BPM_GRID_CANDIDATES} steps \
              over [{min_bpm}, {max_bpm}] BPM"
         )));
     }
-    Ok(steps.floor() as usize + 1)
+    // The f64 estimate can be off by one at the top end, because the candidates are computed in
+    // f32. Settle the last index on the f32 values the loops use, so a candidate that rounds to
+    // exactly `max_bpm` is kept and none above it is counted.
+    let in_range = |i: usize| min_bpm + i as f32 * bpm_resolution <= max_bpm;
+    let mut last = steps.floor() as usize;
+    while in_range(last + 1) {
+        last += 1;
+    }
+    while last > 0 && !in_range(last) {
+        last -= 1;
+    }
+    if last > MAX_BPM_GRID_CANDIDATES {
+        return Err(AnalysisError::InvalidInput(format!(
+            "BPM resolution {bpm_resolution} gives more than {MAX_BPM_GRID_CANDIDATES} steps \
+             over [{min_bpm}, {max_bpm}] BPM"
+        )));
+    }
+    Ok(last + 1)
 }
 
 /// BPM candidate with confidence
@@ -466,6 +482,29 @@ mod tests {
         assert_eq!(bpm_grid_len(40.0, 240.0, 0.5).unwrap(), 401);
         assert_eq!(bpm_grid_len(40.0, 240.0, 0.3).unwrap(), 667);
         assert!(bpm_grid_len(40.0, 240.0, 0.001).is_ok());
+        // Codex review of this fix: in f64, 240.2f32 - 40.2f32 is 199.999997 steps, but the f32
+        // candidate 40.2 + 200 * 1.0 equals max_bpm and must be kept.
+        assert_eq!(bpm_grid_len(40.2, 240.2, 1.0).unwrap(), 201);
+        // The count is exactly the f32 candidates the loops produce: the last is within
+        // max_bpm and the next is not.
+        for (min, max, res) in [
+            (40.2f32, 240.2f32, 1.0f32),
+            (40.0, 240.0, 0.1),
+            (40.1, 200.3, 0.3),
+            (33.3, 199.9, 0.7),
+            (60.0, 180.0, 0.01),
+            (40.0, 240.0, 0.001),
+        ] {
+            let n = bpm_grid_len(min, max, res).unwrap();
+            assert!(
+                min + (n - 1) as f32 * res <= max,
+                "({min}, {max}, {res}): last > max"
+            );
+            assert!(
+                min + n as f32 * res > max,
+                "({min}, {max}, {res}): next <= max"
+            );
+        }
         for (min, max, res) in [
             (40.0, 240.0, 1e-7),
             (40.0, 240.0, 1e-4),
