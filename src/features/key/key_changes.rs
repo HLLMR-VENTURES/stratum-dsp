@@ -88,15 +88,23 @@ pub fn detect_key_changes(
         ));
     }
 
+    if sample_rate == 0 || hop_size == 0 {
+        return Err(AnalysisError::InvalidInput(
+            "Sample rate and hop size must be > 0".to_string(),
+        ));
+    }
+
     // Convert segment duration to frames
     let frames_per_second = sample_rate as f32 / hop_size as f32;
     let segment_frames = (segment_duration * frames_per_second) as usize;
     let overlap_frames = (segment_overlap * frames_per_second) as usize;
-    let hop_frames = segment_frames - overlap_frames;
+    // 1.3.0 review finding 8: overlap >= segment length used to underflow here.
+    let hop_frames = segment_frames.saturating_sub(overlap_frames);
 
     if segment_frames == 0 || hop_frames == 0 {
         return Err(AnalysisError::InvalidInput(
-            "Invalid segment parameters".to_string(),
+            "Invalid segment parameters: need segment_duration > 0 and              segment_overlap < segment_duration"
+                .to_string(),
         ));
     }
 
@@ -140,10 +148,18 @@ pub fn detect_key_changes(
         entry.1 += confidence;
     }
 
+    // Most segments wins; ties go to the higher summed confidence, then to the key that
+    // appears first in the track, so the result does not depend on HashMap order
+    // (1.3.0 review finding 12).
+    let first_seen = |k: &Key| segment_keys.iter().position(|(_, sk, _)| sk == k);
     let (primary_key, (count, total_confidence)) = key_counts
         .iter()
-        .max_by_key(|(_, (count, _))| *count)
-        .unwrap();
+        .max_by(|(ka, (ca, ta)), (kb, (cb, tb))| {
+            ca.cmp(cb)
+                .then(ta.partial_cmp(tb).unwrap_or(std::cmp::Ordering::Equal))
+                .then(first_seen(kb).cmp(&first_seen(ka)))
+        })
+        .expect("segment_keys is not empty");
 
     let primary_confidence = total_confidence / *count as f32;
 
@@ -189,6 +205,41 @@ pub fn detect_key_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 1.3.0 review finding 8: overlap >= segment length underflowed (panic in debug).
+    #[test]
+    fn test_detect_key_changes_rejects_overlap_not_below_segment() {
+        let chroma = vec![vec![1.0f32; 12]; 2000];
+        let t = KeyTemplates::new();
+        assert!(detect_key_changes(&chroma, 44100, 512, &t, 4.0, 8.0).is_err());
+        assert!(detect_key_changes(&chroma, 44100, 512, &t, 4.0, 4.0).is_err());
+        assert!(detect_key_changes(&chroma, 44100, 0, &t, 8.0, 2.0).is_err());
+        assert!(detect_key_changes(&chroma, 0, 512, &t, 8.0, 2.0).is_err());
+    }
+
+    // 1.3.0 review finding 12: the primary key came from HashMap iteration order on ties.
+    #[test]
+    fn test_primary_key_tie_is_deterministic() {
+        let t = KeyTemplates::new();
+        // Alternate two clearly different keys segment by segment: equal counts.
+        let c_major = t.get_template(0).to_vec();
+        let fs_major = t.get_template(6).to_vec();
+        let seg = (8.0 * 44100.0 / 512.0) as usize;
+        let mut chroma = Vec::new();
+        for i in 0..4 {
+            let v = if i % 2 == 0 { &c_major } else { &fs_major };
+            chroma.extend(std::iter::repeat_n(v.clone(), seg));
+        }
+        let first = detect_key_changes(&chroma, 44100, 512, &t, 8.0, 0.0)
+            .unwrap()
+            .primary_key;
+        for _ in 0..20 {
+            let again = detect_key_changes(&chroma, 44100, 512, &t, 8.0, 0.0)
+                .unwrap()
+                .primary_key;
+            assert_eq!(again, first);
+        }
+    }
 
     #[test]
     fn test_detect_key_changes_empty() {

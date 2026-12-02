@@ -60,6 +60,26 @@ pub fn refine_bpm(
     coarse_bpm: f32,
     search_fraction: f32,
 ) -> Option<RefinedBpm> {
+    refine_bpm_within(
+        novelty,
+        frame_rate,
+        coarse_bpm,
+        search_fraction,
+        0.0,
+        f32::INFINITY,
+    )
+}
+
+/// [`refine_bpm`] with the search window cut to `[min_bpm, max_bpm]`, so the refined BPM
+/// never leaves the configured range (1.3.0 review finding 14).
+pub(crate) fn refine_bpm_within(
+    novelty: &[f32],
+    frame_rate: f32,
+    coarse_bpm: f32,
+    search_fraction: f32,
+    min_bpm: f32,
+    max_bpm: f32,
+) -> Option<RefinedBpm> {
     if !(coarse_bpm.is_finite() && coarse_bpm > 0.0 && frame_rate.is_finite() && frame_rate > 0.0) {
         return None;
     }
@@ -79,13 +99,21 @@ pub fn refine_bpm(
     let score_at = |bpm: f32| -> f32 { fold_score(novelty, frame_rate, bpm, total) };
 
     let frac = search_fraction.clamp(0.001, 0.2);
-    let lo = coarse_bpm * (1.0 - frac);
-    let hi = coarse_bpm * (1.0 + frac);
+    let lo = (coarse_bpm * (1.0 - frac)).max(min_bpm);
+    let hi = (coarse_bpm * (1.0 + frac)).min(max_bpm);
+    if lo.is_nan() || hi.is_nan() || lo > hi {
+        return None; // coarse estimate outside the allowed range
+    }
 
     // Stage 1: coarse grid (0.05 BPM).
     let (mut best_bpm, mut best_score) = grid_search(lo, hi, 0.05, &score_at);
     // Stage 2: fine grid (0.005 BPM) around the stage-1 winner.
-    let (fine_bpm, fine_score) = grid_search(best_bpm - 0.06, best_bpm + 0.06, 0.005, &score_at);
+    let (fine_bpm, fine_score) = grid_search(
+        (best_bpm - 0.06).max(min_bpm),
+        (best_bpm + 0.06).min(max_bpm),
+        0.005,
+        &score_at,
+    );
     if fine_score > best_score {
         best_bpm = fine_bpm;
         best_score = fine_score;
@@ -102,7 +130,8 @@ pub fn refine_bpm(
 
     // Prefer the nearest whole-number BPM when it explains the data essentially as well.
     let rounded = best_bpm.round();
-    if (best_bpm - rounded).abs() <= INTEGER_SNAP_MAX_DIST {
+    if (best_bpm - rounded).abs() <= INTEGER_SNAP_MAX_DIST && (min_bpm..=max_bpm).contains(&rounded)
+    {
         let rounded_score = score_at(rounded);
         if rounded_score >= best_score * INTEGER_SNAP_MIN_SCORE_RATIO {
             best_bpm = rounded;
@@ -218,6 +247,29 @@ mod tests {
         let nov = impulses(174.0, 60.0);
         let r = refine_bpm(&nov, FRAME_RATE, 86.0, 0.03).unwrap();
         assert!((r.bpm - 87.0).abs() <= 0.05, "got {}", r.bpm);
+    }
+
+    // 1.3.0 review finding 14: the ±3 % window ignored the configured BPM range.
+    #[test]
+    fn bounded_refinement_stays_in_range() {
+        let nov = impulses(243.0, 60.0);
+        let free = refine_bpm(&nov, FRAME_RATE, 239.0, 0.03).unwrap();
+        assert!(
+            free.bpm > 240.0,
+            "unbounded refinement should leave the range: {}",
+            free.bpm
+        );
+        let r = refine_bpm_within(&nov, FRAME_RATE, 239.0, 0.03, 40.0, 240.0).unwrap();
+        assert!(r.bpm <= 240.0, "got {}", r.bpm);
+        let r =
+            refine_bpm_within(&impulses(39.0, 120.0), FRAME_RATE, 41.0, 0.03, 40.0, 240.0).unwrap();
+        assert!(r.bpm >= 40.0, "got {}", r.bpm);
+        // Same result as `refine_bpm` when the range does not bind.
+        let nov = impulses(128.0, 60.0);
+        assert_eq!(
+            refine_bpm_within(&nov, FRAME_RATE, 127.0, 0.03, 40.0, 240.0),
+            refine_bpm(&nov, FRAME_RATE, 127.0, 0.03)
+        );
     }
 
     #[test]

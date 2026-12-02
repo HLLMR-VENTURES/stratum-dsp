@@ -13,7 +13,16 @@ pub(crate) fn detect_key(
 ) -> Result<(Key, f32, f32), AnalysisError> {
     let trimmed_samples = trimmed;
 
-    let (key, key_confidence, key_clarity) = if trimmed_samples.len() >= config.frame_size {
+    // Key-only STFT override (optional): allow higher frequency resolution for key detection.
+    // Gate on the FFT size the key stage actually uses, not the shared `frame_size`
+    // (1.3.0 review finding 10).
+    let key_fft_size = if config.enable_key_stft_override {
+        config.key_stft_frame_size.max(256)
+    } else {
+        config.frame_size
+    };
+
+    let (key, key_confidence, key_clarity) = if trimmed_samples.len() >= key_fft_size {
         // Extract chroma vectors with configurable options
         //
         // IMPORTANT: The shared STFT comes from `pipeline::spectrogram`; reuse it here
@@ -37,12 +46,6 @@ pub(crate) fn detect_key(
             detect_key_weighted_mode_heuristic, KeyDetectionResult, KeyTemplates,
         };
 
-        // Key-only STFT override (optional): allow higher frequency resolution for key detection.
-        let key_fft_size = if config.enable_key_stft_override {
-            config.key_stft_frame_size.max(256)
-        } else {
-            config.frame_size
-        };
         let key_hop_size = if config.enable_key_stft_override {
             config.key_stft_hop_size.max(1)
         } else {

@@ -163,7 +163,8 @@ Version 1.4.0 on Linux, one thread, 2026-12-02 (measured at commit `6d4c971`, wh
 
 | Task | Tracks | Metric | Result | 1.2.0 |
 |---|---|---|---|---|
-| Key (`analyze_key`) | 604 | MIREX weighted score | **63.6 %** | 45.5 % |
+| Key (`analyze_key`) | 604 | Weighted score, mir_eval default | **63.6 %** | 45.5 % |
+| | | Weighted score, MIREX since 2017 | 65.3 % | |
 | | | Exact key | 56.3 % | 30.5 % |
 | Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **60.2 %** | 60.2 % |
 | | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.6 % | 85.6 % |
@@ -174,7 +175,10 @@ Key and tempo results are the same as in 1.3.0; 1.4.0 changes the beat grid only
 The key settings were chosen on a separate development set, GiantSteps MTG Key, where the
 same configuration scores 64.3 % (1,159 tracks). Published systems reach about 69 % (KeyFinder)
 to 75 % (Mixed In Key, and a CNN) MIREX on GiantSteps Key. Sources are in the
-[phase 3 plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md).
+[phase 3 plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md). Those sources do
+not all say which fifth rule they use. The mir_eval default gives a fifth below the true key
+0 points; the MIREX rule since 2017 gives it 0.5, and stratum's score under that rule is
+65.3 %.
 
 The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). Against the
 original v1 annotations, Accuracy1 is 53.5 % and Accuracy2 78.6 %.
@@ -195,7 +199,7 @@ once afterwards. On GTZAN's disco tracks, the closest to dance music, beat F is 
 **Where it goes wrong:**
 - **Tempo:** 150 of the 263 tempo misses are half the true tempo.
 - **Key:** 19 % of estimates are unrelated to the true key, and 14 % are its relative or
-  parallel key. Accuracy on major-key tracks (47.7 % MIREX, 93 tracks) is well below minor-key
+  parallel key. Accuracy on major-key tracks (47.7 % weighted score, 93 tracks) is well below minor-key
   tracks (66.5 %).
 
 The [roadmap](ROADMAP.md) targets the tempo errors next.

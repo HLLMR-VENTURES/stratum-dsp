@@ -104,6 +104,10 @@ pub fn estimate_tuning_offset_semitones_from_spectrogram(
 
     let freq_resolution = sample_rate as f32 / fft_size as f32;
     let fmin = fmin_hz.max(20.0);
+    // No band below Nyquist: no tuning estimate (1.3.0 review finding 7: `clamp` panicked).
+    if fmin + 1.0 > sample_rate as f32 / 2.0 {
+        return Ok(0.0);
+    }
     let fmax = fmax_hz.clamp(fmin + 1.0, sample_rate as f32 / 2.0);
     let step = frame_step.max(1);
     let thr = peak_rel_threshold.clamp(0.0, 1.0);
@@ -310,6 +314,13 @@ pub fn compute_stft(
     hop_size: usize,
 ) -> Result<Vec<Vec<f32>>, AnalysisError> {
     let n_samples = samples.len();
+
+    // 1.3.0 review finding 8: hop 0 divided by zero, and frame size 1 gave a 0/0 Hann window.
+    if frame_size < 2 || hop_size == 0 {
+        return Err(AnalysisError::InvalidInput(format!(
+            "STFT needs frame_size >= 2 and hop_size >= 1, got {frame_size} and {hop_size}"
+        )));
+    }
 
     if n_samples < frame_size {
         // Not enough samples for even one frame
@@ -740,6 +751,13 @@ pub fn convert_linear_to_log_frequency_spectrogram(
     let nyquist = sample_rate as f32 / 2.0;
     let fmin = fmin_hz.max(20.0);
     let fmax = fmax_hz.min(nyquist - 1.0);
+    // 1.3.0 review finding 8: an empty or NaN band made a negative bin count (capacity
+    // overflow panic).
+    if !(fmin.is_finite() && fmax.is_finite() && fmin < fmax) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Empty frequency band: fmin {fmin_hz} Hz, fmax {fmax_hz} Hz (Nyquist {nyquist} Hz)"
+        )));
+    }
 
     // Compute semitone range: convert frequency bounds to semitones
     // semitone = 12 * log2(freq / 440.0) + 57.0
@@ -1409,6 +1427,10 @@ pub fn harmonic_spectrogram_hpss_median_mask(
 
     let freq_resolution = sample_rate as f32 / fft_size as f32;
     let fmin = fmin_hz.max(20.0);
+    // No band below Nyquist: leave the spectrogram unchanged (1.3.0 review finding 7).
+    if fmin + 1.0 > sample_rate as f32 / 2.0 {
+        return Ok(magnitude_spec_frames.to_vec());
+    }
     let fmax = fmax_hz.clamp(fmin + 1.0, sample_rate as f32 / 2.0);
     let mut bin_start = (fmin / freq_resolution).floor() as isize;
     let mut bin_end = (fmax / freq_resolution).ceil() as isize;
@@ -1509,6 +1531,27 @@ pub fn harmonic_spectrogram_hpss_median_mask(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 1.3.0 review finding 8: these returned NaN or panicked instead of an error.
+    #[test]
+    fn stft_rejects_unusable_frame_or_hop_size() {
+        assert!(compute_stft(&[0.0; 2048], 2048, 0).is_err());
+        assert!(compute_stft(&[0.5; 16], 1, 1).is_err());
+        assert!(compute_stft(&[0.5; 16], 0, 1).is_err());
+    }
+
+    #[test]
+    fn log_frequency_spectrogram_rejects_empty_band() {
+        let frames = vec![vec![0.0f32; 1025]];
+        assert!(
+            convert_linear_to_log_frequency_spectrogram(&frames, 44100, 2048, 1000.0, 100.0)
+                .is_err()
+        );
+        assert!(convert_linear_to_log_frequency_spectrogram(
+            &frames, 44100, 2048, 30_000.0, 40_000.0
+        )
+        .is_err());
+    }
 
     #[test]
     fn test_extract_chroma_empty() {

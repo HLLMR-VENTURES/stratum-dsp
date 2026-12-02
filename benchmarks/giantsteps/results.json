@@ -1581,7 +1581,7 @@
         "relation": "fifth_above"
       },
       {
-        "confidence": 0.753,
+        "confidence": 0.752,
         "estimate": "B",
         "id": "3284384",
         "reference": "A minor",
@@ -4314,9 +4314,9 @@
   },
   "meta": {
     "arch": "x86_64",
-    "commit": "6d4c971",
+    "commit": "3d5e773",
     "config": "AnalysisConfig::default()",
-    "crate_version": "1.3.0",
+    "crate_version": "1.4.0",
     "date": "2026-12-02",
     "jobs": 1,
     "key_dataset_commit": "6bcd492",
@@ -9709,7 +9709,7 @@
         "acc2_v2": false,
         "class_v2": "other",
         "confidence": 0.082,
-        "estimate": 39.975,
+        "estimate": 40.0,
         "id": "4661735",
         "reference_v1": 80.0,
         "reference_v2": 160.0
@@ -10987,9 +10987,9 @@
     ]
   },
   "timing": {
-    "median_analysis_ms": 1187.99,
-    "median_decode_ms": 99.032,
+    "median_analysis_ms": 1221.132,
+    "median_decode_ms": 90.971,
     "tracks": 1268,
-    "wall_seconds": 1500.921
+    "wall_seconds": 1498.448
   }
 }

@@ -57,17 +57,17 @@
     ]
   },
   "bpm": 70.0,
-  "bpm_confidence": 0.04834264889359474,
+  "bpm_confidence": 0.04742782935500145,
   "grid_stability": 0.9947822093963623,
   "key": {
     "Minor": 0
   },
-  "key_clarity": 0.754913866519928,
-  "key_confidence": 0.49382078647613525,
+  "key_clarity": 0.7550021409988403,
+  "key_confidence": 0.4945056438446045,
   "metadata": {
     "algorithm_version": "<crate version>",
     "confidence_warnings": [],
-    "duration_seconds": 28.026304244995117,
+    "duration_seconds": 27.4924259185791,
     "flags": [],
     "methods_used": [
       "energy_flux",

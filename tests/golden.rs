@@ -127,6 +127,16 @@ fn cases() -> Vec<(&'static str, Vec<f32>, u32, AnalysisConfig)> {
 
 fn result_json(samples: &[f32], sr: u32, cfg: AnalysisConfig) -> Value {
     let r = analyze_audio(samples, sr, cfg).unwrap();
+    // Documented ranges; the golden files must never pin a value outside them (1.3.0 review
+    // finding 2: `click_128_force_legacy` used to record bpm_confidence 2.73).
+    for (field, v) in [
+        ("bpm_confidence", r.bpm_confidence),
+        ("key_confidence", r.key_confidence),
+        ("key_clarity", r.key_clarity),
+        ("grid_stability", r.grid_stability),
+    ] {
+        assert!((0.0..=1.0).contains(&v), "{field} = {v} is outside 0..=1");
+    }
     let mut j = serde_json::to_value(&r).unwrap();
     j["metadata"]["processing_time_ms"] = Value::from(0.0); // wall-clock, not a result
     assert_eq!(

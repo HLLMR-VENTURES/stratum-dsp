@@ -11,7 +11,9 @@ fn load_wav(path: &str) -> Result<(Vec<f32>, u32), Box<dyn std::error::Error>> {
     let samples: Vec<f32> = match spec.sample_format {
         hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<Vec<_>, _>>()?,
         hound::SampleFormat::Int => {
-            let max_value = (1 << (spec.bits_per_sample - 1)) as f32;
+            // i64: `1 << 31` overflows i32 and flipped the sign of 32-bit PCM (1.3.0 review
+            // finding 20).
+            let max_value = (1i64 << (spec.bits_per_sample - 1)) as f32;
             reader
                 .samples::<i32>()
                 .map(|s| s.map(|s| s as f32 / max_value))
@@ -59,6 +61,9 @@ mod tests {
 
         // Phase 1B: BPM detection should work
         // For fixed-tempo test fixtures, we can use tighter tolerance (±2 BPM)
+        // Asserted, not just guarded: a failed detection must fail the test.
+        assert!(result.bpm > 0.0, "BPM detection failed");
+        assert!(!result.beat_grid.beats.is_empty(), "beat grid is empty");
         if result.bpm > 0.0 {
             assert!(
                 (result.bpm - 120.0).abs() < 2.0,
@@ -138,6 +143,9 @@ mod tests {
 
         // Phase 1B: BPM detection should work
         // For fixed-tempo test fixtures, we can use tighter tolerance (±2 BPM)
+        // Asserted, not just guarded: a failed detection must fail the test.
+        assert!(result.bpm > 0.0, "BPM detection failed");
+        assert!(!result.beat_grid.beats.is_empty(), "beat grid is empty");
         if result.bpm > 0.0 {
             assert!(
                 (result.bpm - 128.0).abs() <= 2.0,
@@ -203,11 +211,12 @@ mod tests {
         // Phase 1D: Key detection should work
         // C major scale should be detected as C major (Key::Major(0))
         use stratum_dsp::analysis::result::Key;
+        // Asserted, not just guarded: a failed or wrong detection must fail the test.
+        assert!(result.key_confidence > 0.0, "key detection failed");
         if result.key_confidence > 0.0 {
             // For a C major scale, we expect C major to be detected
-            // Allow for some tolerance since it's a simple scale (not full harmonic content)
             assert!(
-                result.key == Key::Major(0) || result.key_confidence < 0.3,
+                result.key == Key::Major(0),
                 "C major scale should be detected as C major (Key::Major(0)), got {:?} with confidence {:.3}",
                 result.key, result.key_confidence
             );
@@ -273,4 +282,26 @@ mod tests {
             );
         }
     }
+}
+
+// 1.3.0 review finding 20: 32-bit integer PCM decoded with flipped sign.
+#[test]
+fn load_wav_decodes_32_bit_pcm_with_the_right_sign() {
+    let dir = std::env::temp_dir().join(format!("stratum_dsp_it_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("pcm32.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 44_100,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    w.write_sample(i32::MAX / 2).unwrap();
+    w.write_sample(i32::MIN / 2).unwrap();
+    w.finalize().unwrap();
+    let (x, _) = load_wav(path.to_str().unwrap()).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    assert!((x[0] - 0.5).abs() < 1e-6, "{}", x[0]);
+    assert!((x[1] + 0.5).abs() < 1e-6, "{}", x[1]);
 }

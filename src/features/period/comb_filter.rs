@@ -123,19 +123,9 @@ pub fn estimate_bpm_from_comb_filter(
         ));
     }
 
-    if min_bpm <= 0.0 || max_bpm <= 0.0 || min_bpm >= max_bpm {
-        return Err(crate::error::AnalysisError::InvalidInput(format!(
-            "Invalid BPM range: [{:.1}, {:.1}]",
-            min_bpm, max_bpm
-        )));
-    }
-
-    if bpm_resolution <= 0.0 {
-        return Err(crate::error::AnalysisError::InvalidInput(format!(
-            "Invalid BPM resolution: {:.2}",
-            bpm_resolution
-        )));
-    }
+    // Validates the range and step (1.3.0 review finding 3: a step below f32 precision used to
+    // loop forever, and a tiny step asked for gigabytes up front).
+    let num_candidates = super::bpm_grid_len(min_bpm, max_bpm, bpm_resolution)?;
 
     // Need at least 2 onsets for meaningful scoring
     if onsets.len() < 2 {
@@ -148,15 +138,17 @@ pub fn estimate_bpm_from_comb_filter(
     sorted_onsets.sort_unstable();
 
     // Generate candidate BPMs
-    let num_candidates = ((max_bpm - min_bpm) / bpm_resolution).ceil() as usize + 1;
     let mut candidates = Vec::with_capacity(num_candidates);
 
     // Track maximum score for normalization
     let mut max_score = 0.0f32;
 
-    // Test each candidate BPM
-    let mut bpm = min_bpm;
-    while bpm <= max_bpm + EPSILON {
+    // Test each candidate BPM. Indexed rather than accumulated, so the loop always ends.
+    for i in 0..num_candidates {
+        let bpm = min_bpm + i as f32 * bpm_resolution;
+        if bpm > max_bpm + EPSILON {
+            break;
+        }
         // Adaptive tolerance: higher BPM = smaller tolerance (more precise)
         // Lower BPM = larger tolerance (more forgiving)
         // Formula: tolerance = base_tolerance * (reference_bpm / bpm)
@@ -171,7 +163,6 @@ pub fn estimate_bpm_from_comb_filter(
         }
 
         candidates.push((bpm, score));
-        bpm += bpm_resolution;
     }
 
     // Normalize scores to [0, 1] confidence range

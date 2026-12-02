@@ -170,7 +170,14 @@ fn list(dir: &Path, ext: &str) -> Result<Vec<PathBuf>, String> {
                 dir.display()
             )
         })?
-        .filter_map(|e| e.ok().map(|e| e.path()))
+        // An unreadable entry is an error, not a silently smaller dataset (1.3.0 review
+        // finding 19).
+        .map(|e| {
+            e.map(|e| e.path())
+                .map_err(|e| format!("{}: {e}", dir.display()))
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
         .filter(|p| p.extension().is_some_and(|x| x == ext))
         .collect();
     files.sort();
@@ -182,7 +189,23 @@ fn audio_path(ds_dir: &Path, id: &str) -> PathBuf {
 }
 
 fn read_number(path: &Path) -> Option<f64> {
-    fs::read_to_string(path).ok()?.trim().parse().ok()
+    parse_number(&fs::read_to_string(path).ok()?)
+}
+
+/// A finite number, or `None`. (`"inf"` parses as an f64 and used to score as a tempo hit;
+/// 1.3.0 review finding 19.)
+fn parse_number(text: &str) -> Option<f64> {
+    text.trim().parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+/// Track counts of the full GiantSteps Key and Tempo datasets.
+const FULL_KEY_TRACKS: usize = 604;
+const FULL_TEMPO_TRACKS: usize = 664;
+
+/// A run may overwrite the published results only if it covered both full datasets
+/// (1.3.0 review finding 19: a half-fetched dataset overwrote them silently).
+fn is_complete_run(key_tracks: usize, tempo_tracks: usize) -> bool {
+    key_tracks == FULL_KEY_TRACKS && tempo_tracks == FULL_TEMPO_TRACKS
 }
 
 fn round3(x: f64) -> f64 {
@@ -584,7 +607,7 @@ fn render_key(s: &mut String, key: &Value, title: &str) {
     let _ = writeln!(s, "| Tracks | {} |", key["tracks"]);
     let _ = writeln!(
         s,
-        "| MIREX weighted score | **{:.1} %** |",
+        "| Weighted score, mir_eval default (fifth below scores 0) | **{:.1} %** |",
         key["mirex_weighted_score"].as_f64().unwrap_or(0.0)
     );
     let _ = writeln!(
@@ -594,7 +617,7 @@ fn render_key(s: &mut String, key: &Value, title: &str) {
     );
     let _ = writeln!(
         s,
-        "| Weighted score, fifths in both directions | {:.1} % |",
+        "| Weighted score, MIREX since 2017 (fifths in both directions) | {:.1} % |",
         key["weighted_score_with_descending_fifths"]
             .as_f64()
             .unwrap_or(0.0)
@@ -604,7 +627,7 @@ fn render_key(s: &mut String, key: &Value, title: &str) {
     for (name, label) in [
         ("same", "Same key"),
         ("fifth_above", "Fifth above (0.5)"),
-        ("fifth_below", "Fifth below (0 in MIREX)"),
+        ("fifth_below", "Fifth below (0 by default, 0.5 in MIREX)"),
         ("relative", "Relative major/minor (0.3)"),
         ("parallel", "Parallel major/minor (0.2)"),
         ("other", "Other (0)"),
@@ -619,7 +642,7 @@ fn render_key(s: &mut String, key: &Value, title: &str) {
     }
     let _ = writeln!(
         s,
-        "\n| Reference mode | Tracks | MIREX | Exact |\n|---|---|---|---|"
+        "\n| Reference mode | Tracks | Weighted (default) | Exact |\n|---|---|---|---|"
     );
     for (name, label) in [("reference_major", "Major"), ("reference_minor", "Minor")] {
         let m = &key[name];
@@ -818,6 +841,18 @@ fn main() {
         (None, true) => Some(repo_root().join("benchmarks/giantsteps")),
         (None, false) => None,
     };
+    if args.out.is_none() && full_run {
+        let count = |name: &str| results[name]["tracks"].as_array().map_or(0, |t| t.len());
+        let (k, t) = (count("key"), count("tempo"));
+        if !is_complete_run(k, t) {
+            eprintln!(
+                "error: found {k} key and {t} tempo tracks, expected {FULL_KEY_TRACKS} and \
+                 {FULL_TEMPO_TRACKS}; not overwriting benchmarks/giantsteps. Re-run \
+                 scripts/fetch_giantsteps.ps1, or pass --out DIR to write elsewhere."
+            );
+            std::process::exit(1);
+        }
+    }
     match out_dir {
         None => eprintln!("partial run: results not written (pass --out DIR to write them)"),
         Some(dir) => {
@@ -827,5 +862,25 @@ fn main() {
             fs::write(dir.join("RESULTS.md"), markdown).expect("write RESULTS.md");
             eprintln!("wrote {}", dir.display());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_finite_annotations_are_rejected() {
+        assert_eq!(parse_number("128.0\n"), Some(128.0));
+        assert_eq!(parse_number("inf"), None);
+        assert_eq!(parse_number("NaN"), None);
+        assert_eq!(parse_number("x"), None);
+    }
+
+    #[test]
+    fn only_a_full_run_overwrites_published_results() {
+        assert!(is_complete_run(604, 664));
+        assert!(!is_complete_run(604, 600));
+        assert!(!is_complete_run(0, 664));
     }
 }

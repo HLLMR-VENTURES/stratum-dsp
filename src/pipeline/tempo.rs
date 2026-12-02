@@ -767,12 +767,13 @@ pub(crate) fn estimate_tempo(
     // by period folding; the tempo family is never changed here.
     let bpm = if bpm > 0.0 && magnitude_spec_frames.len() > 2 {
         use crate::features::period::novelty::spectral_flux_novelty;
-        use crate::features::period::refine::refine_bpm;
+        use crate::features::period::refine::refine_bpm_within;
         let frame_rate = sample_rate as f32 / config.hop_size as f32;
         match spectral_flux_novelty(magnitude_spec_frames)
             .ok()
-            .and_then(|nov| refine_bpm(&nov, frame_rate, bpm, 0.03))
-        {
+            .and_then(|nov| {
+                refine_bpm_within(&nov, frame_rate, bpm, 0.03, config.min_bpm, config.max_bpm)
+            }) {
             Some(r) => {
                 log::debug!(
                     "BPM refinement: {:.3} -> {:.3} (fold score {:.4} -> {:.4})",
@@ -791,7 +792,13 @@ pub(crate) fn estimate_tempo(
 
     Ok(TempoStage {
         bpm,
-        bpm_confidence,
+        // Documented as 0.0–1.0; the legacy estimator's boosts used to leak values above 1
+        // (1.3.0 review finding 2).
+        bpm_confidence: if bpm > 0.0 {
+            bpm_confidence.clamp(0.0, 1.0)
+        } else {
+            0.0
+        },
         diagnostics: TempoDiagnostics {
             candidates: tempogram_candidates,
             multi_res_triggered: tempogram_multi_res_triggered,

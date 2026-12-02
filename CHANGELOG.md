@@ -9,6 +9,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Fixes from the 1.3.0 code review. No breaking API changes. Default BPM and key results on
+GiantSteps are unchanged: key 63.6 % weighted, tempo Accuracy1 60.2 %, Accuracy2 85.6 %.
+
+### Fixed
+- **Input with no rhythm no longer reports 40 BPM.** Silence-like input that reached the
+  tempogram (DC, a tone shorter than one analysis window) scored every candidate 0 and
+  returned `min_bpm`. It now reports no tempo: `bpm` 0.0, as documented. A steady tone
+  several seconds long can still get a BPM; that needs a separate fix.
+- **`bpm_confidence` stays within 0.0–1.0.** The legacy fallback counted candidates instead of
+  methods, so two comb-filter peaks counted as "two methods agree", and boosted scores up to
+  2.73 reached the result. Agreement now counts distinct methods, and the reported confidence
+  is capped at 1.0.
+- **Invalid config values return `InvalidInput`** from every entry point instead of panicking,
+  hanging or returning a wrong result: `frame_size` below 2, a BPM range that is not finite
+  with `0 < min_bpm < max_bpm`, and a `bpm_resolution` that is not positive or splits the BPM
+  range into more than 200,000 steps. Before, `bpm_resolution = 1e-7` looped forever and
+  tried to allocate about 16 GB.
+- **`NormalizationMethod::Loudness` measures integrated loudness per ITU-R BS.1770-5.** It used a
+  1.68 kHz high-pass instead of K-weighting and no gating, so it did not measure LUFS. It now
+  uses the K-weighting filters at any sample rate above about 3.4 kHz, 400 ms blocks with
+  75 % overlap, and the -70 LUFS and -10 LU gates. It matches the EBU Tech 3341 test signals
+  1–5 within 0.1 LU. The samples are measured as one channel. The default normalization
+  (peak) is unchanged.
+- BPM refinement keeps the result within `min_bpm`..`max_bpm`; it could land up to 3 % outside.
+- Silence trimming measures the samples after the last whole frame instead of treating them as
+  silent. Up to `frame_size / 2` samples (23 ms at the defaults) were dropped unseen.
+- Key detection runs when the input is at least one key FFT frame long. It was gated on
+  `frame_size`, so a large `frame_size` skipped key detection on short input.
+- Sample rates of 60 Hz and below no longer panic in mel novelty, key tuning or key HPSS.
+- Public helpers return `Err` instead of panicking or returning NaN: `compute_stft` with a hop
+  of 0 or a frame size below 2, `convert_linear_to_log_frequency_spectrogram` with
+  `fmin >= fmax`, and `detect_key_changes` with an overlap at least the segment length.
+  `Key::from_numerical` no longer panics on non-ASCII text.
+- `detect_key_changes` picks the primary key deterministically when counts tie: by summed
+  confidence, then first appearance.
+- `normalize` rejects non-finite samples. RMS normalization keeps peaks within
+  `max_headroom_db`.
+- `vote_onsets` counts each method once per cluster, and compares positions without `i32`
+  overflow. `detect_energy_flux_onsets` tests a single flux value.
+- `estimate_bpm_from_autocorrelation` uses the lags a short signal has instead of returning no
+  candidates.
+- GiantSteps benchmark: `inf` annotations are rejected, unreadable folder entries are errors,
+  and a run that finds fewer than 604 key or 664 tempo tracks does not overwrite the published
+  results. `scripts/fetch_giantsteps.ps1` works in folders whose path contains `[ ]`, and stops
+  when an `md5` folder is empty.
+- The `analyze_file` and `analyze_batch` examples stop only at end of stream and report other
+  decode errors.
+- Tests: 32-bit PCM fixtures decode with the right sign, and integration tests assert BPM and
+  key instead of skipping when confidence is 0.
+
+### Changed
+- The benchmark and README name the key metrics more exactly. The headline 63.6 % is the
+  mir_eval default, where a fifth below scores 0. MIREX has scored fifths in both directions
+  since 2017; that score is 65.3 %.
+- Docs: `detect_key` and the key detector module describe the default templates and scoring;
+  `multi_resolution_analysis` no longer claims to validate consistency. `AnalysisResult`,
+  `AnalysisMetadata`, `AnalysisFlag` and `AnalysisError` are documented as types that may
+  grow; `#[non_exhaustive]` is planned for 2.0.
+
 ## [1.4.0] - 2026-12-02
 
 Beat tracker rework, measured on a new public beat benchmark. Beat grids change; BPM and key do

@@ -58,7 +58,18 @@ fn decode_audio_file(path: &str) -> Result<(Vec<f32>, u32), Box<dyn std::error::
     let mut all_samples = Vec::new();
 
     // Decode all samples
-    while let Ok(packet) = format.next_packet() {
+    loop {
+        // Stop at the end of the stream. Any other read error is reported rather than
+        // analyzing truncated audio (1.3.0 review finding 19).
+        let packet = match format.next_packet() {
+            Ok(p) => p,
+            Err(symphonia::core::errors::Error::IoError(e))
+                if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break
+            }
+            Err(e) => return Err(e.into()),
+        };
         if packet.track_id() != track_id {
             continue;
         }

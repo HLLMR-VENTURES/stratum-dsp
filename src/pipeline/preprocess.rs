@@ -32,6 +32,8 @@ pub(crate) fn preprocess(
         )));
     }
 
+    validate_config(config)?;
+
     // Phase 1A: Preprocessing
     let mut processed_samples = samples.to_vec();
 
@@ -91,4 +93,17 @@ pub(crate) fn preprocess(
         trimmed: trimmed_samples,
         trim_offset_seconds,
     })
+}
+
+/// Config checks shared by every entry point (1.3.0 review findings 3 and 6). Before 1.4.1
+/// these values hung, aborted on allocation, panicked or were silently accepted.
+fn validate_config(config: &AnalysisConfig) -> Result<(), AnalysisError> {
+    if config.frame_size < 2 {
+        return Err(AnalysisError::InvalidInput(format!(
+            "frame_size must be >= 2, got {}",
+            config.frame_size
+        )));
+    }
+    crate::features::period::bpm_grid_len(config.min_bpm, config.max_bpm, config.bpm_resolution)?;
+    Ok(())
 }

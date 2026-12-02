@@ -60,6 +60,64 @@ pub use peak_picking::find_peaks;
 pub use multi_resolution::multi_resolution_analysis;
 pub use tempogram::estimate_bpm_tempogram;
 
+/// Most steps a `bpm_resolution` may divide the BPM range into (200,000: 0.001 BPM steps over
+/// the default 40–240 BPM range). Finer grids are rejected as invalid input.
+pub(crate) const MAX_BPM_GRID_CANDIDATES: usize = 200_000;
+
+/// Validate a BPM search grid and return its number of candidates
+/// (`min_bpm + i * bpm_resolution` for `i` in `0..count`, all within `max_bpm`).
+///
+/// Rejects non-finite values, a range that is empty or not positive, a non-positive step, a
+/// step too small to change `max_bpm` in f32 (the old `bpm += step` loops never ended), and
+/// grids with more than [`MAX_BPM_GRID_CANDIDATES`] steps (1.3.0 review finding 3).
+pub(crate) fn bpm_grid_len(
+    min_bpm: f32,
+    max_bpm: f32,
+    bpm_resolution: f32,
+) -> Result<usize, crate::error::AnalysisError> {
+    use crate::error::AnalysisError;
+    if !(min_bpm.is_finite() && max_bpm.is_finite() && min_bpm > 0.0 && min_bpm < max_bpm) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Invalid BPM range: min={min_bpm}, max={max_bpm} (need finite 0 < min < max)"
+        )));
+    }
+    if !(bpm_resolution.is_finite() && bpm_resolution > 0.0) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "BPM resolution must be finite and > 0, got {bpm_resolution}"
+        )));
+    }
+    if max_bpm + bpm_resolution <= max_bpm {
+        return Err(AnalysisError::InvalidInput(format!(
+            "BPM resolution {bpm_resolution} is below f32 precision at {max_bpm} BPM"
+        )));
+    }
+    let steps = (max_bpm as f64 - min_bpm as f64) / bpm_resolution as f64;
+    if steps > MAX_BPM_GRID_CANDIDATES as f64 + 1.0 {
+        return Err(AnalysisError::InvalidInput(format!(
+            "BPM resolution {bpm_resolution} gives more than {MAX_BPM_GRID_CANDIDATES} steps \
+             over [{min_bpm}, {max_bpm}] BPM"
+        )));
+    }
+    // The f64 estimate can be off by one at the top end, because the candidates are computed in
+    // f32. Settle the last index on the f32 values the loops use, so a candidate that rounds to
+    // exactly `max_bpm` is kept and none above it is counted.
+    let in_range = |i: usize| min_bpm + i as f32 * bpm_resolution <= max_bpm;
+    let mut last = steps.floor() as usize;
+    while in_range(last + 1) {
+        last += 1;
+    }
+    while last > 0 && !in_range(last) {
+        last -= 1;
+    }
+    if last > MAX_BPM_GRID_CANDIDATES {
+        return Err(AnalysisError::InvalidInput(format!(
+            "BPM resolution {bpm_resolution} gives more than {MAX_BPM_GRID_CANDIDATES} steps \
+             over [{min_bpm}, {max_bpm}] BPM"
+        )));
+    }
+    Ok(last + 1)
+}
+
 /// BPM candidate with confidence
 #[derive(Debug, Clone)]
 pub struct BpmCandidate {
@@ -76,7 +134,7 @@ pub struct BpmEstimate {
     /// BPM estimate
     pub bpm: f32,
 
-    /// Confidence score
+    /// Confidence score (0.0-1.0)
     pub confidence: f32,
 
     /// Number of methods that agree
@@ -387,11 +445,14 @@ fn estimate_bpm_internal(
         } else if est.bpm >= 60.0 && est.bpm <= 180.0 {
             reasons.push("in reasonable range (60-180 BPM)".to_string());
         }
-        if est.method_agreement >= 5 {
-            reasons.push(format!("high method agreement ({})", est.method_agreement));
+        if est.method_agreement >= 2 {
+            reasons.push("both methods agree".to_string());
         }
         if est.confidence > 1.0 {
-            reasons.push(format!("boosted confidence ({:.3})", est.confidence));
+            reasons.push(format!(
+                "boosted ranking confidence ({:.3}, reported as 1.0)",
+                est.confidence
+            ));
         }
         if guardrails.is_none() && (est.bpm < 60.0 || est.bpm > 180.0) {
             reasons.push("OUT OF RANGE (penalized)".to_string());
@@ -403,5 +464,78 @@ fn estimate_bpm_internal(
             log::debug!("  → Won: highest confidence");
         }
     }
-    Ok(best)
+    // Consensus and safety boosts above can push the ranking confidence past 1.0; the
+    // reported confidence stays in 0.0–1.0 (1.3.0 review finding 2).
+    Ok(best.map(|mut e| {
+        e.confidence = e.confidence.clamp(0.0, 1.0);
+        e
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bpm_grid_len_counts_and_validates() {
+        assert_eq!(bpm_grid_len(40.0, 240.0, 1.0).unwrap(), 201);
+        assert_eq!(bpm_grid_len(40.0, 240.0, 0.5).unwrap(), 401);
+        assert_eq!(bpm_grid_len(40.0, 240.0, 0.3).unwrap(), 667);
+        assert!(bpm_grid_len(40.0, 240.0, 0.001).is_ok());
+        // Codex review of this fix: in f64, 240.2f32 - 40.2f32 is 199.999997 steps, but the f32
+        // candidate 40.2 + 200 * 1.0 equals max_bpm and must be kept.
+        assert_eq!(bpm_grid_len(40.2, 240.2, 1.0).unwrap(), 201);
+        // The count is exactly the f32 candidates the loops produce: the last is within
+        // max_bpm and the next is not.
+        for (min, max, res) in [
+            (40.2f32, 240.2f32, 1.0f32),
+            (40.0, 240.0, 0.1),
+            (40.1, 200.3, 0.3),
+            (33.3, 199.9, 0.7),
+            (60.0, 180.0, 0.01),
+            (40.0, 240.0, 0.001),
+        ] {
+            let n = bpm_grid_len(min, max, res).unwrap();
+            assert!(
+                min + (n - 1) as f32 * res <= max,
+                "({min}, {max}, {res}): last > max"
+            );
+            assert!(
+                min + n as f32 * res > max,
+                "({min}, {max}, {res}): next <= max"
+            );
+        }
+        for (min, max, res) in [
+            (40.0, 240.0, 1e-7),
+            (40.0, 240.0, 1e-4),
+            (40.0, 240.0, 0.0),
+            (40.0, 240.0, -1.0),
+            (40.0, 240.0, f32::NAN),
+            (40.0, 240.0, f32::INFINITY),
+            (40.0, f32::NAN, 1.0),
+            (f32::NAN, 240.0, 1.0),
+            (240.0, 40.0, 1.0),
+            (0.0, 240.0, 1.0),
+            (40.0, f32::INFINITY, 1.0),
+        ] {
+            assert!(
+                bpm_grid_len(min, max, res).is_err(),
+                "({min}, {max}, {res}) should be rejected"
+            );
+        }
+    }
+
+    // 1.3.0 review finding 2: the legacy estimator reported confidence 2.1 here.
+    #[test]
+    fn legacy_estimate_confidence_stays_in_unit_range() {
+        let onsets: Vec<usize> = (0..40).map(|i| i * 22_050).collect();
+        let est = estimate_bpm(&onsets, 44_100, 512, 40.0, 240.0, 0.5)
+            .unwrap()
+            .expect("an estimate");
+        assert!(
+            (0.0..=1.0).contains(&est.confidence),
+            "confidence {}",
+            est.confidence
+        );
+    }
 }

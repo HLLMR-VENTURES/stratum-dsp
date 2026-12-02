@@ -32,7 +32,7 @@ set.
 
 ## Metrics
 
-**Key**, scored like [mir_eval](https://github.com/mir-evaluation/mir_eval) `key.weighted_score` (the MIREX key metric):
+**Key**, scored like [mir_eval](https://github.com/mir-evaluation/mir_eval) `key.weighted_score` with its default settings:
 
 | Estimate vs reference | Score |
 |---|---|
@@ -42,7 +42,7 @@ set.
 | Parallel major/minor (same tonic) | 0.2 |
 | Anything else | 0.0 |
 
-The headline number is the mean score as a percentage. A fifth *below* scores 0, as in mir_eval's current default. mir_eval has announced it will start counting fifths in both directions, so `results.json` and `RESULTS.md` also give that variant, plus the exact-match rate and how many tracks fall into each category.
+The headline number is the mean score as a percentage. A fifth *below* scores 0, as in mir_eval's current default. That is the MIREX rule before 2017. Since 2017 MIREX also gives a fifth below 0.5 ([mir_eval docs](https://mir-eval.readthedocs.io/latest/api/key.html), `allow_descending_fifths`), and mir_eval has announced it will make that its default. `results.json` and `RESULTS.md` give both, plus the exact-match rate and how many tracks fall into each category. In `results.json`, `mirex_weighted_score` uses the default (pre-2017) rule and `weighted_score_with_descending_fifths` the current MIREX rule.
 
 **Tempo** (Gouyon et al. 2006):
 - **Accuracy1:** the estimate is within ±4 % of the reference.

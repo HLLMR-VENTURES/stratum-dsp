@@ -170,8 +170,11 @@ pub fn estimate_bpm_from_autocorrelation(
     // lag = (60 * sample_rate) / (BPM * hop_size)
     let lag_min = ((60.0 * sample_rate as f32) / (max_bpm * hop_size as f32)).ceil() as usize;
     let lag_max = ((60.0 * sample_rate as f32) / (min_bpm * hop_size as f32)).floor() as usize;
+    // A short signal has fewer lags than the slowest tempo needs: search the lags it has
+    // (1.3.0 review finding 13: the whole range used to be discarded).
+    let lag_max = lag_max.min(acf.len().saturating_sub(1));
 
-    if lag_min >= lag_max || lag_min >= acf.len() || lag_max >= acf.len() {
+    if lag_min >= lag_max || lag_min >= acf.len() {
         log::warn!(
             "Invalid lag range: [{}, {}] for ACF length {}",
             lag_min,
@@ -340,6 +343,19 @@ fn find_peaks_in_acf(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 1.3.0 review finding 13: a lag range reaching past the end of a short signal was
+    // discarded entirely instead of being cut to fit.
+    #[test]
+    fn test_short_signal_keeps_the_lags_it_has() {
+        let c =
+            estimate_bpm_from_autocorrelation(&[0, 4096, 8192], 8000, 512, 40.0, 240.0).unwrap();
+        assert!(
+            c.iter().any(|c| (c.bpm - 117.19).abs() < 0.1),
+            "expected 117.19 BPM (lag 8 frames), got {:?}",
+            c.iter().map(|c| c.bpm).collect::<Vec<_>>()
+        );
+    }
 
     #[test]
     fn test_autocorrelation_basic_120bpm() {
