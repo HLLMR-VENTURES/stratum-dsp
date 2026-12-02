@@ -32,7 +32,7 @@ runtime dependencies are `rustfft`, `serde` and `log`.
 
 ```toml
 [dependencies]
-stratum-dsp = "1.3"
+stratum-dsp = "1.4"
 ```
 
 ## Usage
@@ -159,7 +159,7 @@ Tempo](benchmarks/giantsteps/README.md), with `AnalysisConfig::default()`. Anyon
 these numbers with one script and one `cargo run`; the method, metrics and per-track results
 are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
-Version 1.3.0 on Linux, one thread, 2026-12-01 (measured at commit `f1b8bae`, which has the same analysis code):
+Version 1.4.0 on Linux, one thread, 2026-12-02 (measured at commit `6d4c971`, which has the same analysis code):
 
 | Task | Tracks | Metric | Result | 1.2.0 |
 |---|---|---|---|---|
@@ -167,10 +167,9 @@ Version 1.3.0 on Linux, one thread, 2026-12-01 (measured at commit `f1b8bae`, wh
 | | | Exact key | 56.3 % | 30.5 % |
 | Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **60.2 %** | 60.2 % |
 | | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.6 % | 85.6 % |
-| Speed | 1,268 | Median analysis time per 2-minute track | 1.19 s* | 1.21 s |
+| Speed | 1,268 | Median analysis time per 2-minute track | 1.19 s | 1.21 s |
 
-\* Measured with the unreleased beat tracker (commit `6d4c971`); 1.3.0 took 1.23 s. Key and
-tempo results are the same at that commit.
+Key and tempo results are the same as in 1.3.0; 1.4.0 changes the beat grid only.
 
 The key settings were chosen on a separate development set, GiantSteps MTG Key, where the
 same configuration scores 64.3 % (1,159 tracks). Published systems reach about 69 % (KeyFinder)
@@ -181,8 +180,8 @@ The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). A
 original v1 annotations, Accuracy1 is 53.5 % and Accuracy2 78.6 %.
 
 **Beat grid.** GiantSteps has no beat annotations, so beats are measured on two other public
-datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Unreleased (branch `v2/beats`),
-Linux, 2026-12-01:
+datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Version 1.4.0 (measured at commit
+`6d4c971`, which has the same analysis code), Linux, 2026-12-01:
 
 | Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.3.0 beat F |
 |---|---|---|---|---|---|

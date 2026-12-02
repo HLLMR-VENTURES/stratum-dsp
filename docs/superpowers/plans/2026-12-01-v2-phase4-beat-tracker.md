@@ -112,7 +112,7 @@ GiantSteps has no beat annotations, so this phase needs a beat dataset.
    - Run GTZAN once, for the report.
    - Update the README (accuracy table and limitations), CHANGELOG, `PIPELINE.md` and the
      roadmap.
-   - Release as 1.4.0.
+   - Release as 1.4.0 (released 2026-12-02).
 
 ## Done when
 
