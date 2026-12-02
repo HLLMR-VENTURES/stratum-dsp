@@ -134,7 +134,9 @@ fn decode(path: &Path) -> Result<(Vec<f32>, u32), String> {
         }
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
-            Err(SymError::DecodeError(_)) => continue,
+            // A skipped packet would shift every later sample earlier and misplace the beats
+            // against the annotations, so fail the track instead.
+            Err(SymError::DecodeError(e)) => return Err(format!("decode error in a packet: {e}")),
             Err(e) => return Err(format!("decode: {e}")),
         };
         let spec = *decoded.spec();

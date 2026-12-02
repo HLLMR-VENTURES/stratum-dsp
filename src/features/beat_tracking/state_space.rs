@@ -67,27 +67,45 @@ impl Default for Params {
 /// which `bar_phase` uses to find beat 1.
 const LOW_BAND_HZ: f32 = 150.0;
 
-/// Onset strength curves at `Params::fps` frames per second.
+/// Tempos the tracker accepts. Below 20 BPM the state space grows as 1/bpm² (time and
+/// memory); above 300 BPM a beat is under 20 frames and whole-frame periods can no longer
+/// follow a fractional period, so the grid would have the wrong number of beats.
+pub(crate) const TRACKABLE_BPM: std::ops::RangeInclusive<f32> = 20.0..=300.0;
+
+/// Onset strength curves, one value per frame.
 pub(crate) struct OnsetStrength {
     /// All bands, normalised to [0, 1]. Drives the beat tracker.
     pub full: Vec<f32>,
     /// Bands below `LOW_BAND_HZ` only, normalised to [0, 1]. Used for downbeats.
     pub low: Vec<f32>,
+    /// Actual frames per second, `sample_rate / hop`. Close to `Params::fps` but not equal
+    /// when `sample_rate / fps` is not a whole number (99.77 at 22.05 kHz), so every
+    /// frame-to-time conversion must use this.
+    pub fps: f64,
 }
 
-/// Log-magnitude SuperFlux onset strength (Böck & Widmer 2013) at `fps` frames per second.
-/// Frame `i` is centred on sample `i · hop`, so its time is `i / fps` seconds. Values are
-/// normalised to [0, 1] by `norm_quantile`.
+/// Log-magnitude SuperFlux onset strength (Böck & Widmer 2013) at about `params.fps` frames
+/// per second. Frame `i` is centred on sample `i · hop`, so its time is `i / fps` seconds with
+/// the returned `fps`. Values are normalised to [0, 1] by `norm_quantile`.
 pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params) -> OnsetStrength {
     let hop = ((sample_rate as f32 / params.fps).round() as usize).max(1);
-    // About 46 ms, a power of two (2048 at 44.1 kHz, 1024 at 22.05 kHz).
-    let n_fft = ((sample_rate as f32 * 0.046) as usize)
-        .next_power_of_two()
-        .max(256);
+    let fps = sample_rate as f64 / hop as f64;
+    // The power of two nearest 46 ms, so the window stays 42–48 ms at every common rate
+    // (2048 at 44.1 and 48 kHz, 1024 at 22.05 kHz, 4096 at 96 kHz). The onset-strength peak
+    // moves with the window length, and `latency_s` is calibrated for this length.
+    let target = (sample_rate as f64 * 0.046).max(1.0);
+    let up = (target as usize).next_power_of_two();
+    let n_fft = if (up as f64 - target) > (target - (up / 2) as f64) {
+        up / 2
+    } else {
+        up
+    }
+    .max(256);
     if samples.len() < hop * 4 {
         return OnsetStrength {
             full: Vec::new(),
             low: Vec::new(),
+            fps,
         };
     }
     let n_frames = samples.len() / hop + 1;
@@ -169,6 +187,7 @@ pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params)
     OnsetStrength {
         full: flux,
         low: low_flux,
+        fps,
     }
 }
 
@@ -179,6 +198,7 @@ pub(crate) fn onset_strength(samples: &[f32], sample_rate: u32, params: &Params)
 pub(crate) fn bar_phase(
     beats: &[f64],
     low: &[f32],
+    fps: f64,
     params: &Params,
     meters: &[usize],
     meter_margin: f32,
@@ -190,7 +210,7 @@ pub(crate) fn bar_phase(
     let feature: Vec<f32> = beats
         .iter()
         .map(|&b| {
-            let c = ((b as f32 - params.latency_s) * params.fps).round() as isize;
+            let c = ((b - params.latency_s as f64) * fps).round() as isize;
             (c - 2..=c + 2)
                 .filter_map(|i| usize::try_from(i).ok().and_then(|i| low.get(i)))
                 .copied()
@@ -249,19 +269,35 @@ fn normalise(v: &mut [f32], quantile: f32) {
     }
 }
 
-/// Decodes beat times (seconds) from an onset-strength curve, searching tempos within
-/// `params.tempo_range` of `bpm`. Returns an empty vector if there is too little signal.
-pub(crate) fn track(activation: &[f32], bpm: f32, params: &Params) -> Vec<f64> {
-    let fps = params.fps;
-    if activation.len() < 4 || !bpm.is_finite() || bpm <= 0.0 {
-        return Vec::new();
+/// What `track` decoded.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Tracked {
+    /// Beat times in seconds: smoothed, with `latency_s` added, never negative.
+    pub beats: Vec<f64>,
+    /// How much stronger the onset strength is on the decoded beats than elsewhere: the mean
+    /// local maximum (±2 frames) at the beats divided by the mean local maximum over all
+    /// frames. About 1 when the beats are not on onsets (no rhythm); clearly above 1 on music.
+    pub evidence: f32,
+    /// `1 / (1 + coefficient of variation)` of the beat intervals before smoothing.
+    pub regularity: f32,
+}
+
+/// Decodes beats from an onset-strength curve at `fps` frames per second, searching tempos
+/// within `params.tempo_range` of `bpm`. Returns no beats when `bpm` is outside
+/// `TRACKABLE_BPM` or the curve is too short.
+pub(crate) fn track(activation: &[f32], fps: f64, bpm: f32, params: &Params) -> Tracked {
+    if activation.len() < 4 || !bpm.is_finite() || !TRACKABLE_BPM.contains(&bpm) || fps <= 0.0 {
+        return Tracked::default();
     }
+    let fps32 = fps as f32;
     let lo_bpm = bpm * (1.0 - params.tempo_range);
     let hi_bpm = bpm * (1.0 + params.tempo_range);
-    let min_tau = ((60.0 * fps / hi_bpm).floor() as usize).max(2);
-    let max_tau = ((60.0 * fps / lo_bpm).ceil() as usize).max(min_tau);
+    let min_tau = ((60.0 * fps32 / hi_bpm).floor() as usize).max(2);
+    let max_tau = ((60.0 * fps32 / lo_bpm).ceil() as usize).max(min_tau);
     let taus: Vec<usize> = (min_tau..=max_tau).collect();
     let n_tau = taus.len();
+    // Backpointers are stored as u16; TRACKABLE_BPM keeps n_tau far below that.
+    debug_assert!(n_tau <= u16::MAX as usize);
     let mut offset = Vec::with_capacity(n_tau + 1);
     let mut total = 0usize;
     for &tau in &taus {
@@ -371,7 +407,7 @@ pub(crate) fn track(activation: &[f32], bpm: f32, params: &Params) -> Vec<f64> {
 
     // One beat per run of beat states, at the strongest onset in the run, refined to a
     // fraction of a frame by a parabola through the peak and its neighbours.
-    let mut beats = Vec::new();
+    let mut peaks: Vec<f64> = Vec::new();
     let mut t = 0;
     while t < n_frames {
         if !path_beat[t] {
@@ -396,14 +432,62 @@ pub(crate) fn track(activation: &[f32], bpm: f32, params: &Params) -> Vec<f64> {
         } else {
             0.0
         };
-        beats.push(((peak as f32 + frac) / fps) as f64);
+        peaks.push(peak as f64 + frac as f64);
     }
-    let mut beats = smooth(&beats, params.smooth_half_window);
-    for b in beats.iter_mut() {
-        *b += params.latency_s as f64;
-    }
+
+    let evidence = beat_evidence(activation, &peaks);
+    let regularity = interval_regularity(&peaks);
+    let mut beats: Vec<f64> = smooth(&peaks, params.smooth_half_window)
+        .into_iter()
+        .map(|frame| frame / fps + params.latency_s as f64)
+        .collect();
     beats.retain(|&b| b >= 0.0);
-    beats
+    Tracked {
+        beats,
+        evidence,
+        regularity,
+    }
+}
+
+/// Mean ±2-frame local maximum of `activation` at `peaks` (frame positions), divided by the
+/// same quantity averaged over every frame. Taking the local maximum in both places keeps
+/// the ratio near 1 when the peaks are unrelated to the onsets.
+fn beat_evidence(activation: &[f32], peaks: &[f64]) -> f32 {
+    if peaks.is_empty() || activation.is_empty() {
+        return 0.0;
+    }
+    let local_max = |c: isize| -> f32 {
+        (c - 2..=c + 2)
+            .filter_map(|i| usize::try_from(i).ok().and_then(|i| activation.get(i)))
+            .copied()
+            .fold(0.0f32, f32::max)
+    };
+    let at_beats = peaks
+        .iter()
+        .map(|&p| local_max(p.round() as isize))
+        .sum::<f32>()
+        / peaks.len() as f32;
+    let everywhere =
+        (0..activation.len() as isize).map(local_max).sum::<f32>() / activation.len() as f32;
+    if everywhere <= 1e-9 {
+        0.0
+    } else {
+        at_beats / everywhere
+    }
+}
+
+/// `1 / (1 + coefficient of variation)` of the gaps between consecutive `times`.
+fn interval_regularity(times: &[f64]) -> f32 {
+    if times.len() < 3 {
+        return 0.0;
+    }
+    let gaps: Vec<f64> = times.windows(2).map(|w| w[1] - w[0]).collect();
+    let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
+    if mean <= 0.0 {
+        return 0.0;
+    }
+    let var = gaps.iter().map(|g| (g - mean) * (g - mean)).sum::<f64>() / gaps.len() as f64;
+    (1.0 / (1.0 + var.sqrt() / mean)) as f32
 }
 
 /// Replaces each beat time by the value at its own index of a least-squares line fitted to
@@ -463,7 +547,7 @@ mod tests {
         };
         // 120 BPM at 100 fps: a beat every 50 frames.
         let a = pulses(3000, 17, 50.0, 0.4);
-        let beats = track(&a, 120.0, &p);
+        let beats = track(&a, 100.0, 120.0, &p).beats;
         let expected: Vec<f64> = (0..60).map(|k| (17 + 50 * k) as f64 / 100.0).collect();
         assert_eq!(beats.len(), expected.len(), "{beats:?}");
         for (b, e) in beats.iter().zip(&expected) {
@@ -479,7 +563,7 @@ mod tests {
             ..Params::default()
         };
         let a = pulses(120_000, 10, 46.875, 0.3); // 128 BPM
-        let beats = track(&a, 128.0, &p);
+        let beats = track(&a, 100.0, 128.0, &p).beats;
         assert!(beats.len() > 2500, "{}", beats.len());
         let last = *beats.last().unwrap();
         let k = ((last * 100.0 - 10.0) / 46.875).round();
@@ -494,7 +578,7 @@ mod tests {
         for v in &mut a[1000..1600] {
             *v = 0.02;
         }
-        let beats = track(&a, 120.0, &p);
+        let beats = track(&a, 100.0, 120.0, &p).beats;
         let in_gap = beats.iter().filter(|&&b| (10.0..16.0).contains(&b)).count();
         assert!(
             (11..=13).contains(&in_gap),

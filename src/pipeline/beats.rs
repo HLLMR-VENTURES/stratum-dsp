@@ -10,6 +10,15 @@ const METERS: [usize; 2] = [4, 3];
 /// so a false 3/4 is the costlier mistake (see the phase 4 plan).
 const METER_MARGIN: f32 = 0.3;
 
+/// Below this onset evidence (see `Tracked::evidence`) there is no beat to follow and the grid
+/// is empty. Rhythmless signals (a sine, white or brown noise, a sweep, a pad with hiss) score
+/// 1.03–1.09; on Ballroom the 14 tracks below 1.1 have a mean beat F-measure of 28 %.
+const MIN_EVIDENCE: f32 = 1.1;
+
+/// Onset evidence at which a grid gets full credit in `grid_stability`. On Ballroom, tracks at
+/// 1.5 or more have a mean beat F-measure of 84 %, against 42–68 % between 1.1 and 1.5.
+const FULL_EVIDENCE: f32 = 1.5;
+
 fn empty_grid() -> BeatGrid {
     BeatGrid {
         downbeats: vec![],
@@ -25,17 +34,43 @@ fn empty_grid() -> BeatGrid {
 /// The tracker searches tempos within ±10 % of the tempo stage's `bpm`, so the grid follows
 /// the reported tempo family.
 pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32) -> (BeatGrid, f32) {
-    if !bpm.is_finite() || bpm <= 0.0 || trimmed.is_empty() {
+    if !bpm.is_finite() || bpm <= 0.0 || trimmed.is_empty() || sample_rate == 0 {
         log::debug!("Skipping beat tracking: BPM={:.2}", bpm);
         return (empty_grid(), 0.0);
     }
     let params = Params::default();
     let strength = onset_strength(trimmed, sample_rate, &params);
-    let beats_s = track(&strength.full, bpm, &params);
-    let (meter, phase) = bar_phase(&beats_s, &strength.low, &params, &METERS, METER_MARGIN);
+    let tracked = track(&strength.full, strength.fps, bpm, &params);
+    if tracked.evidence < MIN_EVIDENCE {
+        log::debug!(
+            "No beat grid: onset evidence {:.2} below {MIN_EVIDENCE} (no clear rhythm)",
+            tracked.evidence
+        );
+        return (empty_grid(), 0.0);
+    }
+    // Stability: steady intervals (before smoothing) and beats that sit on onsets. Smoothed
+    // intervals alone would be near 1 for any grid.
+    let support =
+        ((tracked.evidence - MIN_EVIDENCE) / (FULL_EVIDENCE - MIN_EVIDENCE)).clamp(0.0, 1.0);
+    let stability = (tracked.regularity * support).clamp(0.0, 1.0);
+    // Smoothing and the latency shift can push the last beat past the end of the audio.
+    let duration = trimmed.len() as f64 / sample_rate as f64;
+    let beats_s: Vec<f64> = tracked
+        .beats
+        .into_iter()
+        .filter(|&b| b < duration)
+        .collect();
+    let (meter, phase) = bar_phase(
+        &beats_s,
+        &strength.low,
+        strength.fps,
+        &params,
+        &METERS,
+        METER_MARGIN,
+    );
     let beats: Vec<f32> = beats_s.iter().map(|&t| t as f32).collect();
-    match grid_from_beat_times(&beats, bpm, meter, phase) {
-        Some((grid, stability)) => {
+    match grid_from_beat_times(&beats, meter, phase) {
+        Some(grid) => {
             log::debug!(
                 "Beat grid: {} beats, {} downbeats ({}/4 time), stability={:.3}",
                 grid.beats.len(),

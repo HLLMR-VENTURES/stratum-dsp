@@ -296,7 +296,8 @@ pub struct TempoResult {
     pub bpm_confidence: f32,
     /// Beat grid; times are measured from the start of the input audio.
     pub beat_grid: BeatGrid,
-    /// Beat-grid stability (0.0–1.0).
+    /// How well the beat grid is supported (0.0–1.0): steady beat intervals on clear onsets.
+    /// Since 1.4.0 it also falls when the beats do not land on onsets; 0.0 with an empty grid.
     pub grid_stability: f32,
 }
 
@@ -331,8 +332,8 @@ pub enum AnalysisFlag {
     /// Weak tonality: key clarity below 0.2 (in metadata), or key confidence below 0.2 (from
     /// `compute_confidence`). The key is probably unreliable.
     WeakTonality,
-    /// Unstable beat grid. Set by `compute_confidence` when grid stability is below 0.3;
-    /// tempo drift is a common cause.
+    /// Unstable or weakly supported beat grid. Set by `compute_confidence` when grid
+    /// stability is below 0.3; weak onsets and tempo drift are common causes.
     TempoVariation,
     /// Multiple onset interpretations. Not currently set anywhere.
     OnsetDetectionAmbiguous,
@@ -382,7 +383,8 @@ pub struct AnalysisResult {
     /// Beat grid; times are measured from the start of the input audio.
     pub beat_grid: BeatGrid,
 
-    /// Grid stability (0.0-1.0)
+    /// How well the beat grid is supported (0.0–1.0): steady beat intervals on clear onsets.
+    /// Since 1.4.0 it also falls when the beats do not land on onsets; 0.0 with an empty grid.
     pub grid_stability: f32,
 
     /// Analysis metadata
