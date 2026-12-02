@@ -222,11 +222,47 @@ Linux (one thread) and Windows give identical scores. GTZAN by genre is in
 classical lowest (F 47.1).
 
 **Against "Done when":**
-- Beat F on GTZAN above the 1.3.0 baseline, with Ballroom reported next to it: met (26.2 → 68.1).
+- Beat F on GTZAN above the 1.3.0 baseline, with Ballroom reported next to it: met (26.2 → 76.9 after the review fixes).
 - All synthetic tests pass, including the 10-minute track with no drift: met (5 tests).
 - Downbeat F reported, with the new rule shipped only if it beats the old one: met (43.6
   against 32.6 on Ballroom at the same settings, with margin 0.1).
 - Every changed default chosen on Ballroom and recorded here: met.
+
+### Code review (Codex cross-review of PR #13, verified by Claude)
+
+The review found 1 High, 2 Medium and 7 Low issues. The test suite caught none of them. All
+are fixed in the PR:
+
+| Finding | Fix | Effect |
+|---|---|---|
+| High: frame times assumed exactly 100 fps; the hop rounds (99.77 fps at 22.05 kHz), so grids drifted 0.23 % | Use the real `sample_rate / hop` everywhere | GTZAN beat F 68.1 → 76.9; Ballroom unchanged |
+| Medium: rhythmless input got a regular grid with stability ≈ 1 | Onset evidence (onset strength at the beats against everywhere); empty grid below 1.1; stability = regularity × evidence support (1.1 → 0, 1.5 → 1) | Ballroom F 78.6 → 78.1 (14 tracks lose a grid whose mean F was 28 %) |
+| Medium: beats after the end of the audio | Dropped | |
+| Low: window `next_power_of_two` (85 ms at 48 kHz, grid about 15 ms earlier than at 44.1 kHz) | Nearest power of two to 46 ms | |
+| Low: tiny BPM blows up time and memory; above about 350 BPM whole-frame periods miscount | No grid outside 20–300 BPM | |
+| Low: stale config docs, README wording, benchmark decoder skipping packets, synthetic tests accepting double tempo | Fixed; tests use one-to-one F-measure, new 22.05/48 kHz, bounds and rhythmless cases | The 22.05 kHz test fails at F 0.387 with the old frame rate |
+
+**Evidence thresholds, chosen on Ballroom.**
+
+| Onset evidence | Tracks | Mean beat F | Mean AMLt |
+|---|---|---|---|
+| below 1.1 | 14 | 28.3 | 24.3 |
+| 1.1–1.2 | 24 | 41.8 | 39.5 |
+| 1.2–1.3 | 33 | 62.6 | 60.8 |
+| 1.3–1.5 | 69 | 68.2 | 73.3 |
+| 1.5 and above | 558 | 83.7 | 91.7 |
+
+Rhythmless synthetic signals score between 1.03 and 1.09: a sine, white noise, brown noise, a
+sweep, and a pad with hiss. Two score higher: a sustained chord at 1.24 and amplitude-modulated
+noise at 1.14. Both keep a grid, but with stability below 0.5, so the low-stability warning
+fires.
+
+**After the review fixes** (Linux, identical on Windows):
+
+| | Tracks | Beat F | CMLt | AMLt | Downbeat F |
+|---|---|---|---|---|---|
+| Ballroom (dev) | 698 | 78.1 | 58.9 | 84.8 | 40.5 |
+| GTZAN (test) | 998 | 76.9 | 61.6 | 81.9 | 35.4 |
 
 **Found on the way (not fixed in this phase):**
 - The golden `mixed_silence` fixture gets `bpm = 40.0`, the minimum, because input with no

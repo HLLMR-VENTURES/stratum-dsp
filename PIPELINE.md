@@ -303,14 +303,17 @@ reports the nearest whole BPM when it fits about as well. It never changes the t
 
 **Steps** (since 1.4.0; settings chosen on the Ballroom development set, see
 [`benchmarks/beats/`](benchmarks/beats/README.md)):
-1. **Onset strength** (`onset_strength`): its own STFT at 100 frames per second (a 46 ms
-   Hann window, 2048 samples at 44.1 kHz), log-magnitude in log-spaced bands (12 per octave,
-   30 Hz–16 kHz), SuperFlux (each band compared with the maximum of its neighbours in the
-   previous frame). A second curve uses only the bands below 150 Hz, for downbeats.
+1. **Onset strength** (`onset_strength`): its own STFT with a hop of `round(sample_rate / 100)`
+   samples (about 100 frames per second; the exact rate, for example 99.77 at 22.05 kHz, is
+   used for every frame-to-time conversion), a Hann window of the power of two nearest 46 ms
+   (2048 samples at 44.1 and 48 kHz, 1024 at 22.05 kHz), log-magnitude in log-spaced bands
+   (12 per octave, 30 Hz–16 kHz), SuperFlux (each band compared with the maximum of its
+   neighbours in the previous frame). A second curve uses only the bands below 150 Hz, for
+   downbeats.
 2. **Tempo and phase** (`track`): a hidden Markov model whose states are (beat period in
    frames, position in the beat), after Krebs, Böck & Widmer (2015).
    - Periods cover ±10 % around the step-3 BPM, so the grid stays in the reported tempo
-     family. Half/double-tempo errors are not corrected here.
+     family. Half/double-tempo errors are not corrected here. BPMs outside 20–300 get no grid.
    - The period may change only at a beat, with probability falling off as
      `exp(-1000·|τ'/τ − 1|)`.
    - The first 1/16 of each beat's positions score the onset strength; the rest score its
@@ -320,12 +323,18 @@ reports the nearest whole BPM when it fits about as well. It never changes the t
 3. **Beat times**: the strongest onset in each decoded beat window, refined to a fraction of a
    frame; then each time is replaced by a straight-line fit over 4 beats either side (removes
    frame jitter, keeps tempo ramps); then +10 ms, because onset strength peaks before the
-   transient's centre.
+   transient's centre. Beats at or after the end of the audio are dropped.
 4. **Downbeats** (`bar_phase`): for 4/4 and 3/4, every bar phase is scored by the mean
    low-band onset strength on its beats (kick and bass land on beat 1). 3/4 is chosen only if
    it fits 30 % better than 4/4. Every 4th (or 3rd) beat from that phase is a downbeat and starts
    a bar.
-5. **Grid stability**: `1 / (1 + coefficient of variation of the beat intervals)`.
+5. **Onset evidence and grid stability.** Evidence is the onset strength at the decoded beats
+   divided by the onset strength everywhere (both as ±2-frame local maxima): about 1 when the
+   beats are not on onsets, about 2 on typical music.
+   - Below 1.1 the grid is empty and stability is 0.0 (no clear rhythm).
+   - Otherwise stability is the beat-interval regularity before smoothing,
+     `1 / (1 + coefficient of variation)`, times the evidence mapped linearly from 1.1 (0) to
+     1.5 (1).
 
 The 1.x onset-list tracker (`generate_beat_grid`, `HmmBeatTracker`, `BayesianBeatTracker`)
 and the v1.1 phase alignment (`phase.rs`) are no longer used by the pipeline. The first three
@@ -333,8 +342,9 @@ are deprecated and are removed in 2.0.
 
 ### Decision points
 
-- BPM is 0 or not finite → skip beat tracking; empty grid, stability 0.0
-- Too little audio for an onset-strength curve, or no beats decoded → empty grid, stability 0.0
+- BPM is 0, not finite, or outside 20–300 → empty grid, stability 0.0
+- Too little audio for an onset-strength curve, or onset evidence below 1.1 → empty grid,
+  stability 0.0
 
 ---
 
@@ -515,6 +525,8 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 #### Beat tracking
 
 - **"Skipping beat tracking: BPM=…"**: no BPM, so the grid is empty.
+- **"No beat grid: onset evidence … below 1.1"**: the decoded beats don't land on onsets more
+  than other frames do, so there is no rhythm to report.
 - **"Beat grid: … beats, … downbeats (N/4 time), stability=…"**: the decoded grid and the
   meter chosen for downbeats. Stability near 1.0 means steady beat intervals.
 

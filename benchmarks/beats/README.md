@@ -6,21 +6,23 @@ beat annotations, so beats are measured here.
 
 ## Results
 
-stratum-dsp 1.4.0 (unreleased, branch `v2/beats` at `bdfcd8e`), `AnalysisConfig::default()`,
+stratum-dsp 1.4.0 (unreleased, branch `v2/beats` at `6d4c971`), `AnalysisConfig::default()`,
 Linux, one thread, 2026-12-01. The 1.3.0 column is the previous tracker on the same data.
 
 | Dataset | Tracks | Metric | 1.3.0 | 1.4.0 |
 |---|---|---|---|---|
-| Ballroom (development) | 698 | Beat F-measure | 30.0 % | **78.6 %** |
+| Ballroom (development) | 698 | Beat F-measure | 30.0 % | **78.1 %** |
 | | | CMLt | 11.1 % | 58.9 % |
-| | | AMLt | 16.0 % | 85.3 % |
-| | | Downbeat F-measure | 2.4 % | 40.4 % |
-| GTZAN (test) | 998 | Beat F-measure | 26.2 % | **68.1 %** |
-| | | CMLt | 13.2 % | 59.3 % |
-| | | AMLt | 18.7 % | 78.6 % |
-| | | Downbeat F-measure | 2.0 % | 31.2 % |
+| | | AMLt | 16.0 % | 84.8 % |
+| | | Downbeat F-measure | 2.4 % | 40.5 % |
+| GTZAN (test) | 998 | Beat F-measure | 26.2 % | **76.9 %** |
+| | | CMLt | 13.2 % | 61.6 % |
+| | | AMLt | 18.7 % | 81.9 % |
+| | | Downbeat F-measure | 2.0 % | 35.4 % |
 
-**The tracker's settings were chosen on Ballroom.** GTZAN was run once, after they were fixed.
+**The tracker's settings were chosen on Ballroom.** GTZAN was run after they were fixed, and
+again after the fixes from code review (a frame-rate error at 22.05 kHz had cost GTZAN about
+9 points); no setting was chosen on it.
 The choices and the numbers behind them are in the
 [phase 4 plan](../../docs/superpowers/plans/2026-12-01-v2-phase4-beat-tracker.md).
 
@@ -28,16 +30,16 @@ The choices and the numbers behind them are in the
 
 | Genre | Beat F | AMLt |
 |---|---|---|
-| Disco | 86.2 % | 95.1 % |
-| Reggae | 76.4 % | 88.2 % |
-| Metal | 74.6 % | 84.5 % |
-| Country | 72.2 % | 87.2 % |
-| Pop | 70.9 % | 81.6 % |
-| Rock | 70.7 % | 79.6 % |
-| Hip-hop | 67.6 % | 79.0 % |
-| Blues | 66.4 % | 75.1 % |
-| Jazz | 48.3 % | 62.9 % |
-| Classical | 47.1 % | 52.5 % |
+| Disco | 94.3 % | 95.7 % |
+| Reggae | 87.1 % | 96.2 % |
+| Hip-hop | 82.2 % | 80.8 % |
+| Metal | 81.6 % | 88.2 % |
+| Rock | 80.4 % | 83.0 % |
+| Pop | 80.2 % | 84.3 % |
+| Country | 79.4 % | 91.2 % |
+| Blues | 75.0 % | 78.7 % |
+| Jazz | 58.3 % | 66.9 % |
+| Classical | 50.9 % | 53.9 % |
 
 **Reading the numbers:**
 - **AMLt and CMLt.** AMLt counts a grid as right at double or half the annotated tempo, or
@@ -50,8 +52,11 @@ The choices and the numbers behind them are in the
   the waltzes.
 - **Not dance music.** Neither dataset is electronic dance music. Ballroom is ballroom-dance
   recordings and GTZAN is ten genres. GTZAN's disco tracks are the closest to a DJ library.
-- **Speed.** Median analysis time per 30-second excerpt (whole `analyze_bpm`): 341 ms on
-  Ballroom (44.1 kHz) and 61 ms on GTZAN (22.05 kHz).
+- **No grid.** When the beats the tracker decodes don't land on onsets more than other frames
+  do (onset evidence below 1.1), the grid is empty. That happens on rhythmless audio, and on
+  about 2 % of Ballroom tracks, whose grids were mostly wrong anyway (mean beat F 28 %).
+- **Speed.** Median analysis time per 30-second excerpt (whole `analyze_bpm`): 331 ms on
+  Ballroom (44.1 kHz) and 62 ms on GTZAN (22.05 kHz).
 
 ## Datasets
 

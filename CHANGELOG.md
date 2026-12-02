@@ -20,10 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   state-space model (after Krebs, Böck & Widmer 2015) on the audio's onset strength. Before, they
   laid a fixed grid from the first onset at the nominal BPM. The new grid follows tempo drift and
   ramps, keeps its phase through breakdowns, and doesn't depend on whether the first onset falls
-  on a beat. Beat F-measure: Ballroom 30.0 % → 78.6 %, GTZAN 26.2 % → 68.1 %.
+  on a beat. Beat F-measure: Ballroom 30.0 % → 78.1 %, GTZAN 26.2 % → 76.9 %.
 - **Downbeats come from the audio:** beat 1 is where the kick and bass land hardest, and 3/4 is
   chosen when it fits clearly better than 4/4. Before, the first beat was taken as beat 1.
-  Downbeat F-measure: Ballroom 2.4 % → 40.4 %, GTZAN 2.0 % → 31.2 %.
+  Downbeat F-measure: Ballroom 2.4 % → 40.5 %, GTZAN 2.0 % → 35.4 %.
+- **`grid_stability` now also measures whether the beats land on onsets**, not only how even
+  the intervals are. Audio without a clear beat (a steady tone, noise) gets an empty grid and
+  stability 0.0 instead of a regular grid, as documented for "no tempo". A BPM outside 20–300
+  also gets no grid.
 - Beat grids and `grid_stability` change for most inputs. BPM is unchanged. Key is unchanged
   except with `enable_key_beat_synchronous`, which aligns chroma to the new beats.
 

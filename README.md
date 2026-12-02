@@ -167,9 +167,9 @@ Version 1.3.0 on Linux, one thread, 2026-12-01 (measured at commit `f1b8bae`, wh
 | | | Exact key | 56.3 % | 30.5 % |
 | Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **60.2 %** | 60.2 % |
 | | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.6 % | 85.6 % |
-| Speed | 1,268 | Median analysis time per 2-minute track | 1.20 s* | 1.21 s |
+| Speed | 1,268 | Median analysis time per 2-minute track | 1.19 s* | 1.21 s |
 
-\* Measured with the unreleased beat tracker (commit `865b549`); 1.3.0 took 1.23 s. Key and
+\* Measured with the unreleased beat tracker (commit `6d4c971`); 1.3.0 took 1.23 s. Key and
 tempo results are the same at that commit.
 
 The key settings were chosen on a separate development set, GiantSteps MTG Key, where the
@@ -186,12 +186,12 @@ Linux, 2026-12-01:
 
 | Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.3.0 beat F |
 |---|---|---|---|---|---|
-| Ballroom (development) | 698 | **78.6 %** | 85.3 % | 40.4 % | 30.0 % |
-| GTZAN, 10 genres (test) | 998 | **68.1 %** | 78.6 % | 31.2 % | 26.2 % |
+| Ballroom (development) | 698 | **78.1 %** | 84.8 % | 40.5 % | 30.0 % |
+| GTZAN, 10 genres (test) | 998 | **76.9 %** | 81.9 % | 35.4 % | 26.2 % |
 
 The F-measure counts a beat within ±70 ms of the annotation. AMLt also accepts a grid at double
 or half tempo, or on the off-beat. The tracker's settings were chosen on Ballroom; GTZAN was run
-once afterwards. On GTZAN's disco tracks, the closest to dance music, beat F is 86.2 %.
+once afterwards. On GTZAN's disco tracks, the closest to dance music, beat F is 94.3 %.
 
 **Where it goes wrong:**
 - **Tempo:** 150 of the 263 tempo misses are half the true tempo.
@@ -223,8 +223,10 @@ records remain in [`docs/progress-reports/`](docs/progress-reports/README.md).
   (for example `--jobs 1` in the `analyze_batch` example).
 - **Beat grid.**
   - The grid follows the reported BPM, so a half-tempo BPM gives a half-tempo grid.
-  - Downbeats are found on about 40 % of Ballroom bars and 31 % of GTZAN bars. They are most
+  - Downbeat F-measure is about 40 % on Ballroom and 35 % on GTZAN. Downbeats are most
     reliable with a steady kick drum.
+  - Audio without a clear beat gets no grid (`grid_stability` 0.0), and so does a BPM outside
+    20–300.
   - 3/4 is detected only when it fits clearly better than 4/4, so many waltzes are reported in
     4/4.
 - **Sample rate.** Tuned at 44.1 kHz. Other rates work, but their accuracy hasn't been measured.
