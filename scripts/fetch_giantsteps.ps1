@@ -28,20 +28,30 @@
 
 .PARAMETER Datasets
     Which datasets to fetch: key, tempo, mtg-key, mtg-tempo. Default: key, tempo.
+    Several names are separated by commas.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\fetch_giantsteps.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts\fetch_giantsteps.ps1 -Datasets mtg-key, mtg-tempo
+    powershell -ExecutionPolicy Bypass -File scripts\fetch_giantsteps.ps1 -Datasets mtg-key,mtg-tempo
 #>
 param(
     [string]$DataDir = (Join-Path (Split-Path -Parent $PSScriptRoot) ".bench-data"),
-    [ValidateSet("key", "tempo", "mtg-key", "mtg-tempo")]
     [string[]]$Datasets = @("key", "tempo")
 )
 
 $ErrorActionPreference = "Stop"
+
+# With powershell -File, "-Datasets mtg-key,mtg-tempo" arrives as one string (-File does not
+# build arrays), so split on commas here instead of relying on ValidateSet.
+$Datasets = @($Datasets | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($name in $Datasets) {
+    if (@("key", "tempo", "mtg-key", "mtg-tempo") -notcontains $name) {
+        Write-Error "Unknown dataset '$name'. Use key, tempo, mtg-key or mtg-tempo."
+        exit 1
+    }
+}
 $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is very slow with the progress bar on
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
