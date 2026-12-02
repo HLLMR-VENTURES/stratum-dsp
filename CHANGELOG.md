@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-01
+
+Key detection rework, plus a public benchmark. Key results change. The API gains one enum
+variant, `TemplateSet::FaraldoBraw`; code that matches `TemplateSet` exhaustively needs an arm
+for it.
+
 ### Added
 - Public benchmark on GiantSteps Key (604 tracks) and GiantSteps Tempo (664 tracks):
   - `scripts/fetch_giantsteps.ps1` fetches the data, md5-verified, into the git-ignored
@@ -194,7 +200,8 @@ println!("BPM: {:.1} | Key: {} ({})",
 - Unused dependencies: `ndarray`, `ndarray-linalg`
 - Unimplemented public IO stubs moved out of the crate (archived under `archive/`)
 
-[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/releases/tag/v1.0.0

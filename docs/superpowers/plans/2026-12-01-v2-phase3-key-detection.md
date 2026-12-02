@@ -125,7 +125,8 @@ often is visible.
      1 thread).
    - Update the README accuracy table and known limitations, the CHANGELOG, `PIPELINE.md` and
      the `AnalysisConfig` docs.
-   - Release as 1.3.0. Key results change, but the API doesn't break.
+   - Release as 1.3.0 (released 2026-12-01). Key results change. The new `TemplateSet` variant
+     breaks only code that matches the enum exhaustively; the owner chose 1.3.0 over 2.0.
 
 ## Done when
 

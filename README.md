@@ -30,7 +30,7 @@ runtime dependencies are `rustfft`, `serde` and `log`.
 
 ```toml
 [dependencies]
-stratum-dsp = "1.2"
+stratum-dsp = "1.3"
 ```
 
 ## Usage
@@ -157,7 +157,7 @@ Tempo](benchmarks/giantsteps/README.md), with `AnalysisConfig::default()`. Anyon
 these numbers with one script and one `cargo run`; the method, metrics and per-track results
 are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
-Unreleased (commit `f1b8bae`, after 1.2.0) on Linux, one thread, 2026-12-01:
+Version 1.3.0 on Linux, one thread, 2026-12-01 (measured at commit `f1b8bae`, which has the same analysis code):
 
 | Task | Tracks | Metric | Result | 1.2.0 |
 |---|---|---|---|---|
