@@ -115,9 +115,10 @@ pub fn detect_and_trim(
         ));
     }
 
-    if detector.frame_size == 0 {
+    // Frames hop by frame_size / 2, so 1 would give a hop of 0.
+    if detector.frame_size < 2 {
         return Err(AnalysisError::InvalidInput(
-            "Frame size must be > 0".to_string(),
+            "Frame size must be >= 2".to_string(),
         ));
     }
 
@@ -142,11 +143,16 @@ pub fn detect_and_trim(
 
     // Step 1: Frame audio and compute RMS per frame
     let hop_size = detector.frame_size / 2; // 50% overlap for smoother detection
-    let num_frames = if samples.len() >= detector.frame_size {
+    let mut num_frames = if samples.len() >= detector.frame_size {
         (samples.len() - detector.frame_size) / hop_size + 1
     } else {
         1 // At least one frame
     };
+    // Samples after the last whole frame get a final, shorter frame, so they are measured
+    // rather than assumed silent when the audio before them is (1.3.0 review finding 9).
+    if (num_frames - 1) * hop_size + detector.frame_size < samples.len() {
+        num_frames += 1;
+    }
 
     let mut frame_rms = Vec::with_capacity(num_frames);
     let mut frame_starts = Vec::with_capacity(num_frames);
@@ -375,6 +381,31 @@ mod tests {
         bad_detector.frame_size = 0;
         let result = detect_and_trim(&samples, 44100, bad_detector);
         assert!(result.is_err());
+
+        // Frame size 1 gives a hop of 0 (1.3.0 review finding 6: divide-by-zero panic)
+        let mut bad_detector = detector.clone();
+        bad_detector.frame_size = 1;
+        let result = detect_and_trim(&samples, 44100, bad_detector);
+        assert!(result.is_err());
+    }
+
+    // 1.3.0 review finding 9: samples after the last whole frame were never measured, and a
+    // trailing silent region swallowed them.
+    #[test]
+    fn test_detect_and_trim_measures_samples_after_last_whole_frame() {
+        let mut samples = vec![0.0f32; 2048];
+        samples.push(1.0);
+        let detector = SilenceDetector {
+            threshold_db: -40.0,
+            min_duration_ms: 500,
+            frame_size: 2048,
+        };
+        let (trimmed, _) = detect_and_trim(&samples, 44100, detector).unwrap();
+        assert!(
+            trimmed.contains(&1.0),
+            "the final non-silent sample was trimmed away ({} samples left)",
+            trimmed.len()
+        );
     }
 
     #[test]

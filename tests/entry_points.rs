@@ -97,3 +97,119 @@ fn invalid_hop_size_is_an_error_for_every_entry_point() {
     assert!(analyze_bpm(&x, SR, cfg()).is_err());
     assert!(analyze_key(&x, SR, cfg()).is_err());
 }
+
+fn sine(freq_hz: f32, amplitude: f32, seconds: f32, sr: u32) -> Vec<f32> {
+    let n = (seconds * sr as f32) as usize;
+    (0..n)
+        .map(|i| amplitude * (2.0 * std::f32::consts::PI * freq_hz * i as f32 / sr as f32).sin())
+        .collect()
+}
+
+// 1.3.0 review finding 1: input with no rhythm reported `bpm = min_bpm` (40.0) as a result.
+// The documented contract is `bpm = 0.0` with an empty grid. (A long steady tone is not
+// covered: its STFT magnitudes beat regularly against the hop size, which the tempogram reads
+// as a weak rhythm. That needs an absolute novelty floor; see the 1.4.1 changelog.)
+#[test]
+fn input_without_rhythm_reports_no_tempo() {
+    let inputs: [(&str, Vec<f32>); 2] = [
+        ("DC at 0.5 for 10 s", vec![0.5f32; 10 * SR as usize]),
+        (
+            "440 Hz tone, 5,000 samples",
+            sine(440.0, 0.5, 5_000.0 / SR as f32, SR),
+        ),
+    ];
+    for (name, x) in inputs {
+        let full = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
+        assert_eq!(full.bpm, 0.0, "{name}: analyze_audio bpm");
+        assert_eq!(
+            full.bpm_confidence, 0.0,
+            "{name}: analyze_audio bpm_confidence"
+        );
+        assert!(full.beat_grid.beats.is_empty(), "{name}: beat grid");
+        let tempo = analyze_bpm(&x, SR, AnalysisConfig::default()).unwrap();
+        assert_eq!(tempo.bpm, 0.0, "{name}: analyze_bpm bpm");
+    }
+}
+
+// 1.3.0 review findings 3 and 6: these configs hung, aborted on allocation, panicked or
+// returned Ok. Each must be `InvalidInput` from every entry point.
+#[test]
+fn invalid_config_values_are_invalid_input_for_every_entry_point() {
+    use stratum_dsp::AnalysisError;
+    let bad: Vec<(&str, AnalysisConfig)> = vec![
+        (
+            "frame_size 0",
+            AnalysisConfig {
+                frame_size: 0,
+                ..AnalysisConfig::default()
+            },
+        ),
+        (
+            "frame_size 1",
+            AnalysisConfig {
+                frame_size: 1,
+                ..AnalysisConfig::default()
+            },
+        ),
+        (
+            "max_bpm NaN",
+            AnalysisConfig {
+                max_bpm: f32::NAN,
+                ..AnalysisConfig::default()
+            },
+        ),
+        (
+            "min_bpm >= max_bpm",
+            AnalysisConfig {
+                min_bpm: 200.0,
+                max_bpm: 100.0,
+                ..AnalysisConfig::default()
+            },
+        ),
+        (
+            "min_bpm 0",
+            AnalysisConfig {
+                min_bpm: 0.0,
+                ..AnalysisConfig::default()
+            },
+        ),
+        (
+            "bpm_resolution 1e-7 (below f32 precision)",
+            AnalysisConfig {
+                bpm_resolution: 1e-7,
+                ..AnalysisConfig::default()
+            },
+        ),
+        (
+            "bpm_resolution 1e-4 (absurd candidate count)",
+            AnalysisConfig {
+                bpm_resolution: 1e-4,
+                ..AnalysisConfig::default()
+            },
+        ),
+        (
+            "bpm_resolution 0",
+            AnalysisConfig {
+                bpm_resolution: 0.0,
+                ..AnalysisConfig::default()
+            },
+        ),
+    ];
+    let x = click_track(128.0, 0.0, 5.0);
+    for (name, cfg) in bad {
+        let is_invalid =
+            |r: Result<(), AnalysisError>| matches!(r, Err(AnalysisError::InvalidInput(_)));
+        assert!(
+            is_invalid(analyze_audio(&x, SR, cfg.clone()).map(|_| ())),
+            "{name}: analyze_audio"
+        );
+        assert!(
+            is_invalid(analyze_bpm(&x, SR, cfg.clone()).map(|_| ())),
+            "{name}: analyze_bpm"
+        );
+        assert!(
+            is_invalid(analyze_key(&x, SR, cfg).map(|_| ())),
+            "{name}: analyze_key"
+        );
+    }
+}

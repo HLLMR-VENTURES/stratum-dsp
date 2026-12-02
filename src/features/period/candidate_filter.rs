@@ -273,62 +273,70 @@ pub fn merge_bpm_candidates(
         .take(MAX_CANDIDATES_PER_METHOD)
         .collect();
 
-    // Step 5: Group candidates within tolerance
-    let mut groups: Vec<(f32, f32, u32, f32)> = Vec::new(); // (bpm, total_confidence, method_count, max_confidence)
-
-    // Process autocorr candidates
-    for candidate in &autocorr_limited {
-        let mut found_group = false;
-        for group in &mut groups {
-            if (candidate.bpm - group.0).abs() <= DEFAULT_BPM_TOLERANCE {
-                // Add to existing group
-                let count = group.2;
-                group.0 = (group.0 * (count as f32) + candidate.bpm) / ((count + 1) as f32);
-                group.1 += candidate.confidence;
-                group.2 += 1;
-                group.3 = group.3.max(candidate.confidence); // Track max confidence in group
-                found_group = true;
-                break;
-            }
-        }
-        if !found_group {
-            groups.push((candidate.bpm, candidate.confidence, 1, candidate.confidence));
-        }
+    // Step 5: Group candidates within tolerance. A group can hold several candidates from
+    // the same method; "agreement" counts distinct methods (autocorrelation, comb), not
+    // candidates (1.3.0 review finding 2).
+    struct Group {
+        bpm: f32,
+        total_confidence: f32,
+        candidate_count: u32,
+        max_confidence: f32,
+        has_autocorr: bool,
+        has_comb: bool,
     }
+    let mut groups: Vec<Group> = Vec::new();
 
-    // Process comb candidates
-    for candidate in &comb_limited {
-        let mut found_group = false;
-        for group in &mut groups {
-            if (candidate.bpm - group.0).abs() <= DEFAULT_BPM_TOLERANCE {
-                // Add to existing group
-                let count = group.2;
-                group.0 = (group.0 * (count as f32) + candidate.bpm) / ((count + 1) as f32);
-                group.1 += candidate.confidence;
-                group.2 += 1;
-                group.3 = group.3.max(candidate.confidence); // Track max confidence in group
-                found_group = true;
-                break;
+    let sources = autocorr_limited
+        .iter()
+        .map(|c| (c, true))
+        .chain(comb_limited.iter().map(|c| (c, false)));
+    for (candidate, from_autocorr) in sources {
+        let existing = groups
+            .iter_mut()
+            .find(|g| (candidate.bpm - g.bpm).abs() <= DEFAULT_BPM_TOLERANCE);
+        let group = match existing {
+            Some(g) => {
+                let count = g.candidate_count;
+                g.bpm = (g.bpm * (count as f32) + candidate.bpm) / ((count + 1) as f32);
+                g.total_confidence += candidate.confidence;
+                g.candidate_count += 1;
+                g.max_confidence = g.max_confidence.max(candidate.confidence);
+                g
             }
-        }
-        if !found_group {
-            groups.push((candidate.bpm, candidate.confidence, 1, candidate.confidence));
+            None => {
+                groups.push(Group {
+                    bpm: candidate.bpm,
+                    total_confidence: candidate.confidence,
+                    candidate_count: 1,
+                    max_confidence: candidate.confidence,
+                    has_autocorr: false,
+                    has_comb: false,
+                });
+                groups.last_mut().expect("just pushed")
+            }
+        };
+        if from_autocorr {
+            group.has_autocorr = true;
+        } else {
+            group.has_comb = true;
         }
     }
 
     // Step 5: Convert groups to BpmEstimate with confidence boosting
     let mut estimates: Vec<BpmEstimate> = groups
         .into_iter()
-        .map(|(bpm, total_conf, method_count, max_conf)| {
+        .map(|g| {
+            let method_count = u32::from(g.has_autocorr) + u32::from(g.has_comb);
             // Boost confidence when both methods agree
             let mut confidence = if method_count >= 2 {
                 // Both methods agree: use average of total confidence and max confidence
                 // This prevents low-quality candidates from dominating
-                let avg_conf = total_conf / method_count as f32;
-                ((avg_conf + max_conf) / 2.0 * 1.2).min(1.0)
+                let avg_conf = g.total_confidence / g.candidate_count as f32;
+                ((avg_conf + g.max_confidence) / 2.0 * 1.2).min(1.0)
             } else {
-                // Single method: use original confidence
-                total_conf.min(1.0)
+                // Single method: use the best candidate's confidence. (Summing several
+                // candidates of one method is not agreement.)
+                g.max_confidence.min(1.0)
             };
 
             // Penalize confidence if methods significantly disagree
@@ -338,7 +346,7 @@ pub fn merge_bpm_candidates(
             }
 
             BpmEstimate {
-                bpm,
+                bpm: g.bpm,
                 confidence,
                 method_agreement: method_count,
             }
@@ -446,6 +454,25 @@ pub fn merge_bpm_candidates(
 mod tests {
     use super::*;
 
+    // 1.3.0 review finding 2: two comb candidates in one group counted as two agreeing
+    // methods, which applied the agreement formula and reported confidence above 1.
+    #[test]
+    fn test_merge_candidates_counts_methods_not_candidates() {
+        let comb = vec![
+            BpmCandidate {
+                bpm: 120.0,
+                confidence: 0.8,
+            },
+            BpmCandidate {
+                bpm: 121.0,
+                confidence: 0.8,
+            },
+        ];
+        let merged = merge_bpm_candidates(vec![], comb, 50.0).unwrap();
+        let best = &merged[0];
+        assert_eq!(best.method_agreement, 1, "only the comb filter contributed");
+    }
+
     #[test]
     fn test_merge_candidates_agreement() {
         // Both methods agree on 120 BPM
@@ -532,7 +559,8 @@ mod tests {
         let best = &merged[0];
         // Average should be around 120.2
         assert!((best.bpm - 120.0).abs() < 2.0);
-        assert_eq!(best.method_agreement, 3); // All 3 candidates grouped
+        // All 3 candidates grouped; they come from 2 methods (1.3.0 review finding 2)
+        assert_eq!(best.method_agreement, 2);
     }
 
     #[test]

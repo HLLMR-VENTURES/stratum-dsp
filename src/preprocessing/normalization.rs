@@ -86,176 +86,177 @@ impl Default for LoudnessMetadata {
 /// Numerical stability epsilon for divisions
 const EPSILON: f32 = 1e-10;
 
-/// Gate threshold for LUFS calculation (ITU-R BS.1770-4)
-const LUFS_GATE_THRESHOLD: f32 = -70.0;
-
-/// Block size for LUFS integration (400ms at 48kHz = 19200 samples)
-/// We'll use a configurable block size based on sample rate
-const LUFS_BLOCK_DURATION_MS: f32 = 400.0;
-
-/// K-weighting filter for ITU-R BS.1770-4 loudness measurement
+/// ITU-R BS.1770-5 K-weighting and gated integrated loudness.
 ///
-/// Implements the high-pass shelving filter component of the K-weighting filter
-/// as specified in ITU-R BS.1770-4 Annex 2. The filter models human perception
-/// of loudness by boosting frequencies around 1681.97 Hz.
+/// Implements Recommendation ITU-R BS.1770-5 (11/2023), section 2 and equations (1)–(7):
 ///
-/// # Reference
+/// 1. K-weighting: stage 1 high shelf (head model) then stage 2 high-pass ("RLB"). BS.1770
+///    gives the coefficients at 48 kHz (Tables 1 and 2) and asks other sample rates to
+///    reproduce the same response. Both stages are derived here from their analog
+///    prototypes with the bilinear transform, so the 48 kHz case reproduces Tables 1 and 2
+///    (checked by a test).
+/// 2. Mean square in 400 ms gating blocks with 75 % overlap; incomplete blocks at the end are
+///    not used.
+/// 3. Block loudness `-0.691 + 10·log10(Σ Gᵢ·zᵢ)`, with `Gᵢ = 1.0` for every channel given
+///    (left, right and centre all weigh 1.0 in BS.1770 Table 3).
+/// 4. Absolute gate at -70 LKFS, then a relative gate 10 LU below the loudness of the blocks
+///    that passed the absolute gate.
 ///
-/// ITU-R BS.1770-4 (2015). Algorithms to measure audio programme loudness and true-peak audio level.
-/// International Telecommunication Union.
-///
-/// # Note
-///
-/// This implementation uses a single high-pass shelving filter. The full ITU-R BS.1770-4
-/// standard includes both high-shelf and low-shelf filters, but the high-pass component
-/// is the primary contributor to the K-weighting response.
-struct KWeightingFilter {
-    // High-pass filter state (shelving filter)
-    // Direct Form II transposed only needs x1 and x2
-    x1: f32,
-    x2: f32,
-    // Coefficients for 48kHz
-    b0: f32,
-    b1: f32,
-    b2: f32,
-    a1: f32,
-    a2: f32,
-}
+/// Tested against the EBU Tech 3341 v4.0 (2023) minimum-requirement signals 1–5 and the
+/// BS.1770 statement that a 0 dBFS 997 Hz sine in one front channel reads -3.01 LKFS.
+mod bs1770 {
+    /// Absolute gating threshold (LKFS).
+    const ABSOLUTE_GATE_LKFS: f64 = -70.0;
+    /// Relative gating threshold below the absolute-gated loudness (LU).
+    const RELATIVE_GATE_LU: f64 = -10.0;
+    /// Gating block duration (seconds).
+    const BLOCK_SECONDS: f64 = 0.4;
 
-impl KWeightingFilter {
-    /// Create a new K-weighting filter for the given sample rate
-    ///
-    /// The K-weighting filter consists of:
-    /// 1. High-pass filter (shelving filter) with specific frequency response
-    /// 2. Pre-filtering stage as per ITU-R BS.1770-4
-    fn new(sample_rate: f32) -> Self {
-        // K-weighting filter coefficients for ITU-R BS.1770-4
-        // These are standard coefficients for the high-pass shelving filter
-        // Reference: ITU-R BS.1770-4 Annex 2
+    // Analog prototype parameters of the two K-weighting stages, as used by libebur128 and
+    // pyloudnorm. At 48 kHz they reproduce BS.1770-5 Tables 1 and 2 (see the
+    // `k_weighting_matches_bs1770_tables_at_48khz` test).
+    const SHELF_F0_HZ: f64 = 1681.974450955533;
+    const SHELF_GAIN_DB: f64 = 3.999843853973347;
+    const SHELF_Q: f64 = 0.7071752369554196;
+    const SHELF_VB_EXPONENT: f64 = 0.4996667741545416;
+    const HIGHPASS_F0_HZ: f64 = 38.13547087602444;
+    const HIGHPASS_Q: f64 = 0.5003270373238773;
 
-        // For 48kHz, the coefficients are:
-        let w0 = 2.0 * std::f32::consts::PI * 1_681.974_5 / sample_rate;
-        let cos_w0 = w0.cos();
-        let sin_w0 = w0.sin();
-        let alpha = sin_w0 / 2.0 * (1.0f32 / 0.707f32).sqrt(); // Q = 0.707
+    /// The shelf stage can only be built when its corner frequency is below Nyquist.
+    pub(super) const MIN_SAMPLE_RATE_HZ: f64 = 2.0 * SHELF_F0_HZ;
 
-        let b0 = (1.0 + cos_w0) / 2.0;
-        let b1 = -(1.0 + cos_w0);
-        let b2 = (1.0 + cos_w0) / 2.0;
-        let a0 = 1.0 + alpha;
-        let a1 = -2.0 * cos_w0;
-        let a2 = 1.0 - alpha;
+    /// Biquad coefficients `[b0, b1, b2, a1, a2]` (a0 = 1).
+    pub(super) type Coefficients = [f64; 5];
 
-        Self {
-            x1: 0.0,
-            x2: 0.0,
-            b0: b0 / a0,
-            b1: b1 / a0,
-            b2: b2 / a0,
-            a1: a1 / a0,
-            a2: a2 / a0,
+    /// Stage 1 (high shelf) and stage 2 (high-pass) coefficients at `sample_rate`.
+    pub(super) fn k_weighting(sample_rate: f64) -> (Coefficients, Coefficients) {
+        let k = (std::f64::consts::PI * SHELF_F0_HZ / sample_rate).tan();
+        let vh = 10f64.powf(SHELF_GAIN_DB / 20.0);
+        let vb = vh.powf(SHELF_VB_EXPONENT);
+        let a0 = 1.0 + k / SHELF_Q + k * k;
+        let shelf = [
+            (vh + vb * k / SHELF_Q + k * k) / a0,
+            2.0 * (k * k - vh) / a0,
+            (vh - vb * k / SHELF_Q + k * k) / a0,
+            2.0 * (k * k - 1.0) / a0,
+            (1.0 - k / SHELF_Q + k * k) / a0,
+        ];
+
+        let k = (std::f64::consts::PI * HIGHPASS_F0_HZ / sample_rate).tan();
+        let a0 = 1.0 + k / HIGHPASS_Q + k * k;
+        let highpass = [
+            1.0,
+            -2.0,
+            1.0,
+            2.0 * (k * k - 1.0) / a0,
+            (1.0 - k / HIGHPASS_Q + k * k) / a0,
+        ];
+        (shelf, highpass)
+    }
+
+    /// K-weight one channel (both stages, transposed direct form II, f64 state).
+    fn k_weight(samples: &[f32], sample_rate: f64) -> Vec<f64> {
+        let (s1, s2) = k_weighting(sample_rate);
+        let mut out = Vec::with_capacity(samples.len());
+        let (mut z1a, mut z2a, mut z1b, mut z2b) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        for &x in samples {
+            let x = x as f64;
+            let y = s1[0] * x + z1a;
+            z1a = s1[1] * x - s1[3] * y + z2a;
+            z2a = s1[2] * x - s1[4] * y;
+            let w = s2[0] * y + z1b;
+            z1b = s2[1] * y - s2[3] * w + z2b;
+            z2b = s2[2] * y - s2[4] * w;
+            out.push(w);
         }
+        out
     }
 
-    /// Process a single sample through the K-weighting filter
-    fn process(&mut self, sample: f32) -> f32 {
-        // Direct Form II transposed implementation
-        let output = self.b0 * sample + self.x1;
-        self.x1 = self.b1 * sample + self.x2 - self.a1 * output;
-        self.x2 = self.b2 * sample - self.a2 * output;
-        output
+    fn lkfs(power: f64) -> f64 {
+        -0.691 + 10.0 * power.log10()
     }
 
-    /// Reset filter state
-    #[allow(dead_code)] // Useful for testing and reuse
-    fn reset(&mut self) {
-        self.x1 = 0.0;
-        self.x2 = 0.0;
+    /// Gated integrated loudness (LKFS, the same scale as LUFS) of equally long channels,
+    /// each weighted 1.0.
+    ///
+    /// `None` when there is no complete 400 ms block or no block passes the absolute gate.
+    /// The caller checks that `sample_rate` is above [`MIN_SAMPLE_RATE_HZ`].
+    pub(super) fn integrated_loudness(channels: &[&[f32]], sample_rate: f64) -> Option<f64> {
+        let len = channels.iter().map(|c| c.len()).min()?;
+        let block = (BLOCK_SECONDS * sample_rate).round() as usize;
+        if block == 0 || len < block {
+            return None;
+        }
+        // Prefix sums of the K-weighted squares give each block's mean square in O(1).
+        let prefix: Vec<Vec<f64>> = channels
+            .iter()
+            .map(|ch| {
+                let mut acc = 0.0f64;
+                let mut p = Vec::with_capacity(len + 1);
+                p.push(0.0);
+                for y in k_weight(&ch[..len], sample_rate) {
+                    acc += y * y;
+                    p.push(acc);
+                }
+                p
+            })
+            .collect();
+
+        // Block j starts at j·Tg/4 (75 % overlap), to the nearest sample.
+        let mut powers = Vec::new();
+        for j in 0usize.. {
+            let start = (j as f64 * block as f64 / 4.0).round() as usize;
+            let end = start + block;
+            if end > len {
+                break;
+            }
+            let z: f64 = prefix
+                .iter()
+                .map(|p| (p[end] - p[start]) / block as f64)
+                .sum();
+            powers.push(z);
+        }
+
+        let above_absolute: Vec<f64> = powers
+            .into_iter()
+            .filter(|&z| z > 0.0 && lkfs(z) > ABSOLUTE_GATE_LKFS)
+            .collect();
+        if above_absolute.is_empty() {
+            return None;
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let relative_gate = lkfs(mean(&above_absolute)) + RELATIVE_GATE_LU;
+        let gated: Vec<f64> = above_absolute
+            .into_iter()
+            .filter(|&z| lkfs(z) > relative_gate)
+            .collect();
+        // Never empty: the loudest block is at least the mean, which is 10 LU above the gate.
+        Some(lkfs(mean(&gated)))
     }
 }
 
-/// Calculate LUFS (Loudness Units relative to Full Scale) using ITU-R BS.1770-4
+/// Integrated loudness (LUFS) of a single channel, measured per ITU-R BS.1770-5.
 ///
-/// Algorithm:
-/// 1. Apply K-weighting filter
-/// 2. Compute mean square over 400ms blocks
-/// 3. Apply gate at -70 LUFS
-/// 4. Integrate gated blocks
-/// 5. Convert to LUFS
-fn calculate_lufs(samples: &[f32], sample_rate: f32) -> Result<f32, AnalysisError> {
+/// The samples are one channel with weight 1.0. A mono signal played on both stereo channels
+/// reads 3.01 LU louder than this value.
+///
+/// Returns `Ok(None)` when the audio is shorter than one 400 ms gating block or every block
+/// is below the -70 LUFS absolute gate.
+fn calculate_lufs(samples: &[f32], sample_rate: f32) -> Result<Option<f32>, AnalysisError> {
     if samples.is_empty() {
         return Err(AnalysisError::InvalidInput(
             "Empty audio samples".to_string(),
         ));
     }
-
-    if sample_rate <= 0.0 {
-        return Err(AnalysisError::InvalidInput(
-            "Invalid sample rate".to_string(),
-        ));
+    let sample_rate = sample_rate as f64;
+    if !(sample_rate.is_finite() && sample_rate > bs1770::MIN_SAMPLE_RATE_HZ) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Loudness measurement needs a sample rate above {:.0} Hz, got {}",
+            bs1770::MIN_SAMPLE_RATE_HZ,
+            sample_rate
+        )));
     }
-
-    let block_size = (sample_rate * LUFS_BLOCK_DURATION_MS / 1000.0) as usize;
-    if block_size == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Sample rate too low for LUFS calculation".to_string(),
-        ));
-    }
-
-    // Apply K-weighting filter
-    let mut filter = KWeightingFilter::new(sample_rate);
-    let filtered: Vec<f32> = samples.iter().map(|&s| filter.process(s)).collect();
-
-    // Compute mean square for each 400ms block
-    let num_blocks = filtered.len().div_ceil(block_size);
-    let mut block_energies = Vec::with_capacity(num_blocks);
-
-    for i in 0..num_blocks {
-        let start = i * block_size;
-        let end = (start + block_size).min(filtered.len());
-
-        // Mean square of block
-        let sum_sq: f32 = filtered[start..end].iter().map(|&x| x * x).sum();
-        let mean_sq = sum_sq / (end - start) as f32;
-        block_energies.push(mean_sq);
-    }
-
-    if block_energies.is_empty() {
-        return Err(AnalysisError::ProcessingError(
-            "No blocks computed for LUFS".to_string(),
-        ));
-    }
-
-    // Convert to LUFS and apply gate
-    // LUFS = -0.691 + 10 * log10(mean_square)
-    // Gate: only include blocks above -70 LUFS
-    let gate_threshold_linear = 10.0_f32.powf((LUFS_GATE_THRESHOLD + 0.691) / 10.0);
-
-    let mut gated_energies = Vec::new();
-    for &energy in &block_energies {
-        if energy > gate_threshold_linear {
-            gated_energies.push(energy);
-        }
-    }
-
-    // If all blocks are below gate, return very quiet value
-    if gated_energies.is_empty() {
-        log::warn!("All audio blocks below LUFS gate threshold (-70 LUFS)");
-        return Ok(f32::NEG_INFINITY);
-    }
-
-    // Average of gated blocks
-    let mean_gated: f32 = gated_energies.iter().sum::<f32>() / gated_energies.len() as f32;
-
-    // Convert to LUFS: LUFS = -0.691 + 10 * log10(mean_square)
-    if mean_gated <= EPSILON {
-        return Err(AnalysisError::NumericalError(
-            "Mean square too small for LUFS calculation".to_string(),
-        ));
-    }
-
-    let lufs = -0.691 + 10.0 * mean_gated.log10();
-    Ok(lufs)
+    Ok(bs1770::integrated_loudness(&[samples], sample_rate).map(|l| l as f32))
 }
 
 /// Normalize audio samples using peak normalization
@@ -411,12 +412,13 @@ fn normalize_lufs(
     }
 
     // Calculate current LUFS
-    let measured_lufs = calculate_lufs(samples, sample_rate)?;
-
-    if measured_lufs == f32::NEG_INFINITY {
-        log::warn!("Audio is too quiet for LUFS measurement, using peak normalization fallback");
+    let Some(measured_lufs) = calculate_lufs(samples, sample_rate)? else {
+        log::warn!(
+            "Audio is too short (< 400 ms) or too quiet (< -70 LUFS) for a loudness \
+             measurement, using peak normalization fallback"
+        );
         return normalize_peak(samples, max_headroom_db);
-    }
+    };
 
     // Calculate gain needed to reach target LUFS
     let lufs_diff = target_lufs - measured_lufs;
@@ -621,20 +623,10 @@ mod tests {
 
     #[test]
     fn test_lufs_calculation() {
-        // Generate a louder signal for LUFS testing
-        let samples = generate_test_signal(48000 * 2, 0.8, 48000.0); // 2 seconds at 48kHz
-
-        let lufs = calculate_lufs(&samples, 48000.0).unwrap();
-
-        // For a 0.8 amplitude sine wave, LUFS depends on K-weighting filter response
-        // K-weighting reduces low frequencies, so a pure tone at 440Hz will have lower LUFS
-        // than the peak level. The value should be finite and reasonable.
-        assert!(lufs.is_finite(), "LUFS should be finite: {:.2} LUFS", lufs);
-        assert!(
-            lufs < 0.0,
-            "LUFS should be negative for normalized audio: {:.2} LUFS",
-            lufs
-        );
+        // 2 s of a 440 Hz sine at peak 0.8 (-1.94 dBFS), one channel: about -5 LUFS.
+        let samples = generate_test_signal(48000 * 2, 0.8, 48000.0);
+        let lufs = calculate_lufs(&samples, 48000.0).unwrap().unwrap();
+        assert!((-6.0..-4.0).contains(&lufs), "{lufs:.2} LUFS");
     }
 
     #[test]
@@ -708,32 +700,116 @@ mod tests {
         assert!(result.is_err(), "Empty samples should return error");
     }
 
-    #[test]
-    fn test_k_weighting_filter() {
-        let sample_rate = 48000.0;
-        let mut filter = KWeightingFilter::new(sample_rate);
+    // ---- ITU-R BS.1770-5 / EBU Tech 3341 conformance (1.3.0 review finding 4) ----
 
-        // Test with impulse
-        let output = filter.process(1.0);
-        assert!(
-            !output.is_nan() && !output.is_infinite(),
-            "Filter output should be finite"
-        );
-
-        // Reset and test with sine wave
-        filter.reset();
-        let test_signal = generate_test_signal(1000, 0.5, sample_rate);
-        let filtered: Vec<f32> = test_signal.iter().map(|&s| filter.process(s)).collect();
-
-        // Filtered signal should be different from input (K-weighting changes frequency response)
-        assert_ne!(
-            filtered, test_signal,
-            "K-weighting filter should modify signal"
-        );
-
-        // All outputs should be finite
-        for &x in &filtered {
-            assert!(x.is_finite(), "Filter output should be finite");
+    /// Sine at `freq_hz` with peak level `dbfs`, continuing the phase across segments.
+    fn tone_segments(segments: &[(f64, f64)], freq_hz: f64, sample_rate: f64) -> Vec<f32> {
+        let mut out = Vec::new();
+        for &(seconds, dbfs) in segments {
+            let amp = 10f64.powf(dbfs / 20.0);
+            let n = (seconds * sample_rate).round() as usize;
+            for _ in 0..n {
+                let t = out.len() as f64 / sample_rate;
+                out.push((amp * (2.0 * std::f64::consts::PI * freq_hz * t).sin()) as f32);
+            }
         }
+        out
+    }
+
+    fn stereo_loudness(segments: &[(f64, f64)], sample_rate: f64) -> f64 {
+        // Tech 3341: the same signal in phase on both channels.
+        let x = tone_segments(segments, 1000.0, sample_rate);
+        bs1770::integrated_loudness(&[&x, &x], sample_rate).unwrap()
+    }
+
+    #[test]
+    fn k_weighting_matches_bs1770_tables_at_48khz() {
+        let (s1, s2) = bs1770::k_weighting(48_000.0);
+        // BS.1770-5 Table 1 (stage 1) and Table 2 (stage 2), as [b0, b1, b2, a1, a2].
+        let table1 = [
+            1.53512485958697,
+            -2.69169618940638,
+            1.19839281085285,
+            -1.69065929318241,
+            0.73248077421585,
+        ];
+        let table2 = [1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621];
+        for (got, want) in s1.iter().zip(table1).chain(s2.iter().zip(table2)) {
+            assert!((got - want).abs() < 1e-8, "got {got}, table {want}");
+        }
+    }
+
+    #[test]
+    fn ebu_tech_3341_minimum_requirement_signals_1_to_5() {
+        // EBU Tech 3341 v4.0 (2023) Table 1: stereo 1 kHz tones; expected I ±0.1 LUFS.
+        let cases: [(&str, Vec<(f64, f64)>, f64); 5] = [
+            ("1", vec![(20.0, -23.0)], -23.0),
+            ("2", vec![(20.0, -33.0)], -33.0),
+            (
+                "3",
+                vec![(10.0, -36.0), (60.0, -23.0), (10.0, -36.0)],
+                -23.0,
+            ),
+            (
+                "4",
+                vec![
+                    (10.0, -72.0),
+                    (10.0, -36.0),
+                    (60.0, -23.0),
+                    (10.0, -36.0),
+                    (10.0, -72.0),
+                ],
+                -23.0,
+            ),
+            (
+                "5",
+                vec![(20.0, -26.0), (20.1, -20.0), (20.0, -26.0)],
+                -23.0,
+            ),
+        ];
+        for sample_rate in [48_000.0, 44_100.0] {
+            for (name, segments, expected) in &cases {
+                let got = stereo_loudness(segments, sample_rate);
+                assert!(
+                    (got - expected).abs() <= 0.1,
+                    "Tech 3341 case {name} at {sample_rate} Hz: {got:.3} LUFS, expected {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn full_scale_997_hz_in_one_channel_reads_minus_3_01_lkfs() {
+        // BS.1770-5: "If a 0 dB FS, 1 kHz (997 Hz to be exact) sine wave is applied to the
+        // left, centre, or right channel input, the indicated loudness will equal -3.01 LKFS."
+        for sample_rate in [48_000.0f32, 44_100.0, 96_000.0] {
+            let x = tone_segments(&[(5.0, 0.0)], 997.0, sample_rate as f64);
+            let got = calculate_lufs(&x, sample_rate).unwrap().unwrap();
+            assert!((got + 3.01).abs() < 0.02, "{sample_rate} Hz: {got:.3} LKFS");
+        }
+    }
+
+    #[test]
+    fn bass_tone_is_measured_not_treated_as_silent() {
+        // 1.3.0 review finding 4: a 100 Hz sine at peak 0.1 read as silent (`None`). At
+        // 100 Hz the high-pass stage is about 1.2 dB down and the shelf adds nothing, while
+        // at 997 Hz the shelf adds 0.69 dB; so this reads about 1.9 dB below a 997 Hz tone at
+        // the same level (-23.01 LUFS): about -24.9 LUFS.
+        let x = tone_segments(&[(10.0, -20.0)], 100.0, 48_000.0);
+        let got = calculate_lufs(&x, 48_000.0).unwrap().unwrap();
+        assert!((-25.2..-24.6).contains(&got), "{got:.2} LUFS");
+    }
+
+    #[test]
+    fn loudness_needs_one_full_block_and_a_usable_sample_rate() {
+        // Shorter than one 400 ms block: no measurement, normalization falls back to peak.
+        let short = tone_segments(&[(0.3, -20.0)], 1000.0, 48_000.0);
+        assert_eq!(calculate_lufs(&short, 48_000.0).unwrap(), None);
+        // All blocks below the -70 LUFS absolute gate.
+        let quiet = tone_segments(&[(2.0, -80.0)], 1000.0, 48_000.0);
+        assert_eq!(calculate_lufs(&quiet, 48_000.0).unwrap(), None);
+        // The shelf stage cannot be built below about 3.4 kHz.
+        assert!(calculate_lufs(&short, 3_000.0).is_err());
+        assert!(calculate_lufs(&short, f32::NAN).is_err());
     }
 }

@@ -36,6 +36,11 @@ use super::tempogram_fft::{fft_tempogram, find_best_bpm_fft};
 use super::BpmEstimate;
 use crate::error::AnalysisError;
 
+/// A best candidate scoring at or below this means no candidate has any support: the
+/// tempogram estimators return an error instead of a tempo. Scores are normalized to about
+/// 0–1, so any real peak is far above it.
+const MIN_CANDIDATE_SCORE: f32 = 1e-6;
+
 /// Configuration for band-limited novelty fusion inside the tempogram BPM estimator.
 ///
 /// This targets the dominant remaining bottleneck we’ve observed empirically:
@@ -660,6 +665,14 @@ fn estimate_bpm_tempogram_impl(
     let mut best = scored.first().cloned().ok_or_else(|| {
         AnalysisError::ProcessingError("No BPM candidates could be scored".to_string())
     })?;
+    // Input with no rhythm (silence, DC, a steady tone) leaves every candidate at score 0.
+    // Picking the first one would report the lowest BPM in range as a tempo; fail instead so
+    // the caller can fall back and finally report "no tempo" (bpm 0.0).
+    if !(best.score > MIN_CANDIDATE_SCORE) {
+        return Err(AnalysisError::ProcessingError(
+            "No tempo: every BPM candidate scored zero (input has no rhythm)".to_string(),
+        ));
+    }
 
     // Tempo-octave correction (DJ-centric metrical-level selection):
     // If the best candidate is above the preferred range (>180), check whether its /2 fold
@@ -810,6 +823,16 @@ mod tests {
         let spectrogram = vec![];
         let result = estimate_bpm_tempogram(&spectrogram, 44100, 512, 40.0, 240.0, 0.5);
         assert!(result.is_err());
+    }
+
+    // 1.3.0 review finding 1: every candidate scores 0, which used to return the lowest BPM
+    // in range (40.0) as a success.
+    #[test]
+    fn test_estimate_bpm_tempogram_without_rhythm_is_an_error() {
+        let silent = vec![vec![0.0f32; 1025]; 100];
+        assert!(estimate_bpm_tempogram(&silent, 44100, 512, 40.0, 240.0, 1.0).is_err());
+        let steady = vec![vec![0.5f32; 1025]; 400];
+        assert!(estimate_bpm_tempogram(&steady, 44100, 512, 40.0, 240.0, 1.0).is_err());
     }
 
     #[test]

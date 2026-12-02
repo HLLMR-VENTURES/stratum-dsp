@@ -102,19 +102,9 @@ pub fn autocorrelation_tempogram(
         ));
     }
 
-    if min_bpm <= 0.0 || max_bpm <= min_bpm {
-        return Err(AnalysisError::InvalidInput(format!(
-            "Invalid BPM range: min={}, max={}",
-            min_bpm, max_bpm
-        )));
-    }
-
-    if bpm_resolution <= 0.0 {
-        return Err(AnalysisError::InvalidInput(format!(
-            "BPM resolution must be > 0, got {}",
-            bpm_resolution
-        )));
-    }
+    // Validates the range and step (1.3.0 review finding 3: a step below f32 precision used to
+    // loop forever).
+    let num_candidates = super::bpm_grid_len(min_bpm, max_bpm, bpm_resolution)?;
 
     // Compute frame rate (frames per second)
     let frame_rate = sample_rate as f32 / hop_size as f32;
@@ -123,10 +113,14 @@ pub fn autocorrelation_tempogram(
                 novelty_curve.len(), frame_rate, min_bpm, max_bpm, bpm_resolution);
 
     // For each BPM hypothesis, compute autocorrelation at tempo lag
-    let mut tempogram = Vec::new();
+    let mut tempogram = Vec::with_capacity(num_candidates);
 
-    let mut bpm = min_bpm;
-    while bpm <= max_bpm {
+    // Indexed rather than accumulated, so the loop always ends.
+    for i in 0..num_candidates {
+        let bpm = min_bpm + i as f32 * bpm_resolution;
+        if bpm > max_bpm {
+            break;
+        }
         // Convert BPM to period in frames
         // BPM = beats per minute = beats_per_second * 60
         // frames_per_beat = frame_rate / beats_per_second = frame_rate / (BPM / 60.0)
@@ -157,8 +151,6 @@ pub fn autocorrelation_tempogram(
         };
 
         tempogram.push((bpm, strength));
-
-        bpm += bpm_resolution;
     }
 
     // Sort by strength (highest first)
