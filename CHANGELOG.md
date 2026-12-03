@@ -28,7 +28,11 @@ New features (v2 phase 7). No breaking API changes. `analyze_audio`, `analyze_bp
   samples and their sample rate (`DecodedAudio`), and `analyze_file(path, config)` decodes and
   runs `analyze_audio`. It uses Symphonia 0.6.1. Formats: MP3, AAC-LC (M4A/MP4 or ADTS), ALAC,
   FLAC, WAV, AIFF, OGG Vorbis, and MKV/WebM with those codecs. A packet that can't be decoded is
-  replaced with silence of the same length. Encoder delay and padding are not trimmed.
+  replaced with silence of the same length; a packet with no length in the file (in an MKV
+  track with no default frame duration, say) gets the length of a packet that decoded. The
+  sample rate is the decoder's, even if the file's header gives another; a stream whose rate
+  changes partway through is an error. `analyze_file` checks the config before it opens the
+  file. Encoder delay and padding are not trimmed.
 - CI checks the library for `wasm32-unknown-unknown` with default features. This is why
   `decode` is off by default.
 

@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, Once};
-use stratum_dsp::{analyze_audio, analyze_file, decode_file, AnalysisConfig, AnalysisError};
+use stratum_dsp::{
+    analyze_audio, analyze_file, decode_file, AnalysisConfig, AnalysisError, DecodedAudio,
+};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -213,6 +215,95 @@ fn a_corrupt_mp3_frame_becomes_silence_of_the_same_length() {
         bits(&clean.samples[..skipped.start])
     );
     assert!(audio.samples[skipped].iter().all(|&s| s == 0.0));
+}
+
+/// The byte offsets of the MP3 frames in the MKV fixture. Each block's data is the track number
+/// (0x81), a 2-byte timecode, the flags, then the frame, whose MPEG-1 Layer III header starts
+/// with 0xFF 0xFB. The flags are 0x80 (a keyframe) in the SimpleBlocks and 0x00 in the last
+/// frame's Block, which is in a BlockGroup with a DiscardPadding.
+fn mkv_mp3_frame_offsets(bytes: &[u8]) -> Vec<usize> {
+    bytes
+        .windows(6)
+        .enumerate()
+        .filter(|(_, w)| w[0] == 0x81 && w[3] & 0x7F == 0 && w[4] == 0xFF && w[5] == 0xFB)
+        .map(|(i, _)| i + 4)
+        .collect()
+}
+
+/// Decodes `bytes` from a temp file named `name`, then removes the file.
+fn decode_bytes(name: &str, bytes: &[u8]) -> (PathBuf, DecodedAudio) {
+    let path = temp_path(name);
+    std::fs::write(&path, bytes).unwrap();
+    let result = decode_file(&path);
+    std::fs::remove_file(&path).ok();
+    (path, result.unwrap())
+}
+
+#[test]
+fn a_corrupt_frame_without_a_duration_becomes_silence_of_the_frame_length() {
+    // MP3 in MKV with no DefaultDuration on the track, so Symphonia gives each SimpleBlock's
+    // packet a duration of 0. The silence takes the length of the last frame that decoded.
+    keep_decode_log();
+    let clean_path = fixture("loud_440hz_0.5s_mp3_no_default_duration.mkv");
+    let clean = decode_file(&clean_path).unwrap();
+    assert_eq!(
+        skipped_packets(&clean_path),
+        0,
+        "the fixture decodes cleanly"
+    );
+    assert_eq!(clean.samples.len(), 21 * 1_152);
+    let bytes = std::fs::read(&clean_path).unwrap();
+    let frames = mkv_mp3_frame_offsets(&bytes);
+    assert_eq!(frames.len(), 21);
+
+    // As in the MP3 test: ones in the side information of the 10th frame.
+    let mut corrupt = bytes.clone();
+    corrupt[frames[9] + 4..frames[9] + 4 + 17].fill(0xFF);
+    let (path, audio) = decode_bytes("corrupt-no-duration.mkv", &corrupt);
+    assert_eq!(skipped_packets(&path), 1);
+    assert_eq!(audio.samples.len(), clean.samples.len());
+    let skipped = 9 * 1_152..10 * 1_152;
+    let bits = |s: &[f32]| s.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(
+        bits(&audio.samples[..skipped.start]),
+        bits(&clean.samples[..skipped.start])
+    );
+    assert!(audio.samples[skipped].iter().all(|&s| s == 0.0));
+}
+
+#[test]
+fn a_corrupt_first_frame_without_a_duration_takes_the_next_frames_length() {
+    keep_decode_log();
+    let clean_path = fixture("loud_440hz_0.5s_mp3_no_default_duration.mkv");
+    let clean = decode_file(&clean_path).unwrap();
+    let mut bytes = std::fs::read(&clean_path).unwrap();
+    let first = mkv_mp3_frame_offsets(&bytes)[0];
+    bytes[first + 4..first + 4 + 17].fill(0xFF);
+    let (path, audio) = decode_bytes("corrupt-first-no-duration.mkv", &bytes);
+    assert_eq!(skipped_packets(&path), 1);
+    assert_eq!(audio.samples.len(), clean.samples.len());
+    assert!(audio.samples[..1_152].iter().all(|&s| s == 0.0));
+}
+
+#[test]
+fn the_sample_rate_is_the_decoders_not_the_headers() {
+    // Vorbis at 22,050 Hz in MKV, with the track's SamplingFrequency edited to 44,100 Hz.
+    let audio = decode_file(fixture("vorbis_22050hz_header_44100hz.mkv")).unwrap();
+    assert_eq!(audio.sample_rate, 22_050);
+    // 0.5 s of audio, plus the Vorbis encoder's padding.
+    let n = audio.samples.len();
+    assert!((11_025..12_000).contains(&n), "{n} samples");
+}
+
+#[test]
+fn analyze_file_reports_an_invalid_config_before_opening_the_file() {
+    let mut cfg = AnalysisConfig::default();
+    cfg.frame_size = 0;
+    let missing = temp_path("missing-with-bad-config.mp3");
+    assert!(matches!(
+        analyze_file(&missing, &cfg),
+        Err(AnalysisError::InvalidInput(_))
+    ));
 }
 
 #[test]

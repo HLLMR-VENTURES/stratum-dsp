@@ -34,7 +34,7 @@ const MAX_SKIP_SECONDS: u64 = 10;
 pub struct DecodedAudio {
     /// Mono samples: each frame is the mean of its channels.
     pub samples: Vec<f32>,
-    /// Sample rate in Hz, as stored in the file (no resampling).
+    /// Sample rate in Hz, as the decoder gives it (no resampling). See [`decode_file`].
     pub sample_rate: u32,
 }
 
@@ -51,6 +51,13 @@ impl fmt::Debug for DecodedAudio {
 /// Decodes an audio file to mono `f32` samples. Needs the `decode` feature.
 ///
 /// The first audio track is decoded. Channels are averaged. The sample rate is kept.
+///
+/// # Sample rate
+///
+/// The sample rate is the decoder's, from the first packet that decodes. If the file's header
+/// gives a different rate, the decoder's rate is used, because it is the rate of the samples.
+/// A stream whose sample rate changes partway through fails with an error: [`DecodedAudio`]
+/// holds one rate.
 ///
 /// # Formats
 ///
@@ -72,6 +79,15 @@ impl fmt::Debug for DecodedAudio {
 /// its place, so later times do not shift. MKV/WebM files usually store packet lengths in whole
 /// milliseconds, so there each skipped packet may shift later times by up to a millisecond.
 ///
+/// Some packets have no length in the file. For example, an MKV/WebM track with no default
+/// frame duration gives its SimpleBlocks none. A skipped packet with no length gets the length of
+/// the last packet that decoded, or, before any packet has decoded, of the first one that does.
+/// Most codecs use one frame size (MP3 1,152 samples, AAC 1,024, ALAC 4,096, FLAC usually
+/// fixed), so this is exact for them. Vorbis frame sizes vary, so there it is approximate. If no
+/// packet decodes at all, packets with no length get no silence.
+///
+/// Silence for a packet skipped before the first packet decodes uses the header's sample rate.
+///
 /// # Encoder delay and padding
 ///
 /// Encoder delay and padding are not trimmed. Times in an analysis of the result are relative to
@@ -82,8 +98,8 @@ impl fmt::Debug for DecodedAudio {
 /// # Errors
 ///
 /// [`AnalysisError::DecodingError`] when the file cannot be opened, its format or codec is not
-/// supported, it has no audio track, or reading or decoding fails in a way that cannot be
-/// skipped. The message starts with the path.
+/// supported, it has no audio track, its sample rate changes partway through, or reading or
+/// decoding fails in a way that cannot be skipped. The message starts with the path.
 ///
 /// A truncated WAV or MP3 file decodes to the part that is there. A truncated FLAC, OGG or M4A
 /// file may fail.
@@ -116,7 +132,9 @@ fn decode_path(path: &Path) -> Result<DecodedAudio, AnalysisError> {
         Some(CodecParameters::Audio(p)) => p.clone(),
         _ => return Err(fail("no audio track".into())),
     };
+    // The header's rate, until the first buffer decodes; the decoder's rate after that.
     let mut sample_rate = params.sample_rate;
+    let mut decoder_rate: Option<u32> = None;
 
     let mut samples: Vec<f32> = Vec::new();
     // Reserve the whole output up front, so a long file does not end up in a buffer up to twice
@@ -149,6 +167,12 @@ fn decode_path(path: &Path) -> Result<DecodedAudio, AnalysisError> {
         .map_err(|e| fail(format!("unsupported codec: {e}")))?;
 
     let mut interleaved: Vec<f32> = Vec::new();
+    // The frame count of the last packet that decoded to any frames, for skipped packets with no
+    // duration.
+    let mut last_frames: Option<usize> = None;
+    // Skipped packets with no duration before any packet decoded. Their silence is put in when
+    // the first packet decodes.
+    let mut pending_skips: usize = 0;
     loop {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
@@ -166,17 +190,58 @@ fn decode_path(path: &Path) -> Result<DecodedAudio, AnalysisError> {
             Ok(d) => d,
             // Symphonia: on these two errors, discard the packet and go on with the next one.
             Err(e @ (SymphoniaError::DecodeError(_) | SymphoniaError::IoError(_))) => {
-                let frames = skipped_frames(&packet, mpeg_audio, time_base, sample_rate);
-                log::debug!(
-                    "{}: skipping a corrupt packet ({e}); {frames} samples of silence instead",
-                    path.display()
-                );
-                samples.resize(samples.len() + frames, 0.0);
+                let frames = match skipped_frames(&packet, mpeg_audio, time_base, sample_rate) {
+                    0 => last_frames,
+                    n => Some(n),
+                };
+                match frames {
+                    Some(frames) => {
+                        log::debug!(
+                            "{}: skipping a corrupt packet ({e}); {frames} samples of silence \
+                             instead",
+                            path.display()
+                        );
+                        samples.resize(samples.len() + frames, 0.0);
+                    }
+                    None => {
+                        log::debug!(
+                            "{}: skipping a corrupt packet ({e}) with no duration; its silence \
+                             is put in when a packet decodes",
+                            path.display()
+                        );
+                        pending_skips += 1;
+                    }
+                }
                 continue;
             }
             Err(e) => return Err(fail(format!("decode error: {e}"))),
         };
-        sample_rate.get_or_insert(decoded.spec().rate());
+        let rate = decoded.spec().rate();
+        if let (None, Some(header)) = (decoder_rate, sample_rate) {
+            if header != rate {
+                log::debug!(
+                    "{}: the header says {header} Hz, the decoder {rate} Hz; using {rate} Hz",
+                    path.display()
+                );
+            }
+        }
+        decoder_rate = Some(check_rate(decoder_rate, rate).map_err(fail)?);
+        sample_rate = decoder_rate;
+        let frames = decoded.frames();
+        if frames > 0 {
+            if pending_skips > 0 {
+                // Only silence comes before the first packet that decodes, so appending here
+                // puts the skipped packets' silence in the right place.
+                log::debug!(
+                    "{}: {frames} samples of silence for each of {pending_skips} skipped packets \
+                     with no duration",
+                    path.display()
+                );
+                samples.resize(samples.len() + pending_skips * frames, 0.0);
+                pending_skips = 0;
+            }
+            last_frames = Some(frames);
+        }
         let channels = decoded.spec().channels().count().max(1);
         decoded.copy_to_vec_interleaved(&mut interleaved);
         if clamp {
@@ -203,7 +268,8 @@ fn decode_path(path: &Path) -> Result<DecodedAudio, AnalysisError> {
 /// already puts the whole frame in the duration and sets the trims on top (only the first and
 /// last packets have trims; `PacketBuilder::trimmed_dur` does not subtract them), so for MPEG
 /// audio the duration alone is used. MKV durations are usually in milliseconds, so there the
-/// length is rounded to the nearest millisecond.
+/// length is rounded to the nearest millisecond. 0 for a packet with no duration; the caller
+/// then uses the length of a packet that decoded.
 fn skipped_frames(
     packet: &Packet,
     mpeg_audio: bool,
@@ -232,6 +298,21 @@ fn skipped_frames(
     usize::try_from(frames.min(max)).unwrap_or(0)
 }
 
+/// The stream's sample rate once a buffer at `rate` has decoded. `stream_rate` is the rate of
+/// the buffers before it, `None` for the first buffer.
+///
+/// # Errors
+///
+/// The message for a stream whose rate changes partway through: [`DecodedAudio`] holds one rate.
+fn check_rate(stream_rate: Option<u32>, rate: u32) -> Result<u32, String> {
+    match stream_rate {
+        Some(r) if r != rate => Err(format!(
+            "sample rate changes partway through: {r} Hz to {rate} Hz"
+        )),
+        _ => Ok(rate),
+    }
+}
+
 /// Decodes a file with [`decode_file`] and analyzes it with [`analyze_audio`]. Needs the
 /// `decode` feature.
 ///
@@ -245,11 +326,14 @@ fn skipped_frames(
 ///
 /// # Errors
 ///
-/// As [`decode_file`], then as [`analyze_audio`].
+/// [`AnalysisError::InvalidInput`] for an invalid config, before the file is opened. Then as
+/// [`decode_file`] and [`analyze_audio`].
 pub fn analyze_file(
     path: impl AsRef<Path>,
     config: &AnalysisConfig,
 ) -> Result<AnalysisResult, AnalysisError> {
+    // Report a bad config before decoding, as every entry point does.
+    config.validate()?;
     let audio = decode_file(path)?;
     analyze_audio(&audio.samples, audio.sample_rate, config)
 }
@@ -279,6 +363,16 @@ mod tests {
         ] {
             assert!(codecs.get_audio_decoder(id).is_some(), "no {name} decoder");
         }
+    }
+
+    #[test]
+    fn the_first_buffer_sets_the_rate_and_a_change_is_an_error() {
+        assert_eq!(check_rate(None, 22_050), Ok(22_050));
+        assert_eq!(check_rate(Some(44_100), 44_100), Ok(44_100));
+        assert_eq!(
+            check_rate(Some(44_100), 48_000),
+            Err("sample rate changes partway through: 44100 Hz to 48000 Hz".to_string())
+        );
     }
 
     #[test]

@@ -163,10 +163,13 @@ Formats:
 - MKV/WebM with the codecs above. Not Opus.
 
 The first audio track is decoded and its channels are averaged. The sample rate is kept; there
-is no resampling. A packet that can't be decoded is replaced with silence of the same length,
-so later times don't shift. Encoder delay and padding are not trimmed, so times include the
-delay (about 25 ms for MP3 files encoded with LAME). This keeps results identical to 2.0's
-benchmark runs.
+is no resampling. It is the decoder's rate: if the file's header gives another rate, the
+decoder's is used. A stream whose rate changes partway through fails with an error. A packet
+that can't be decoded is replaced with silence of the same length, so later times don't shift.
+A packet with no length in the file (in an MKV track with no default frame duration, say)
+gets the length of a packet that decoded. Encoder delay and padding are not trimmed, so times
+include the delay (about 25 ms for MP3 files encoded with LAME). This keeps results identical
+to 2.0's benchmark runs.
 
 ### Waveform overview
 
