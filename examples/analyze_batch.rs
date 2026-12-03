@@ -276,7 +276,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let decoded = decode_audio_file(&path_s);
                 match decoded {
                     Ok((samples, sr)) => {
-                        let r = analyze_audio(&samples, sr, config.clone());
+                        let r = analyze_audio(&samples, sr, &config);
                         match r {
                             Ok(res) => {
                                 let conf = compute_confidence(&res);

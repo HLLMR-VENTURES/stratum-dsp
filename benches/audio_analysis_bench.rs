@@ -378,11 +378,7 @@ fn full_analysis_benchmark(c: &mut Criterion) {
 
     c.bench_function("analyze_audio_30s", |b| {
         b.iter(|| {
-            let _ = analyze_audio(
-                black_box(&samples),
-                black_box(44100),
-                black_box(config.clone()),
-            );
+            let _ = analyze_audio(black_box(&samples), black_box(44100), black_box(&config));
         });
     });
 }

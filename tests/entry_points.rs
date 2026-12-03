@@ -26,8 +26,8 @@ fn click_track(bpm: f32, start_s: f32, total_s: f32) -> Vec<f32> {
 fn analyze_bpm_matches_analyze_audio() {
     for &(bpm, lead) in &[(128.0f32, 0.0f32), (124.5, 2.5), (140.0, 0.0)] {
         let x = click_track(bpm, lead, 30.0);
-        let full = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
-        let tempo = analyze_bpm(&x, SR, AnalysisConfig::default()).unwrap();
+        let full = analyze_audio(&x, SR, &AnalysisConfig::default()).unwrap();
+        let tempo = analyze_bpm(&x, SR, &AnalysisConfig::default()).unwrap();
         assert_eq!(tempo.bpm, full.bpm);
         assert_eq!(tempo.bpm_confidence, full.bpm_confidence);
         assert_eq!(tempo.beat_grid.beats, full.beat_grid.beats);
@@ -64,8 +64,8 @@ fn load_fixture(name: &str) -> (Vec<f32>, u32) {
 fn analyze_key_matches_analyze_audio() {
     for name in ["cmajor_scale.wav", "128bpm_4bar.wav", "120bpm_4bar.wav"] {
         let (x, sr) = load_fixture(name);
-        let full = analyze_audio(&x, sr, AnalysisConfig::default()).unwrap();
-        let k = analyze_key(&x, sr, AnalysisConfig::default()).unwrap();
+        let full = analyze_audio(&x, sr, &AnalysisConfig::default()).unwrap();
+        let k = analyze_key(&x, sr, &AnalysisConfig::default()).unwrap();
         assert_eq!(k.key, full.key, "{name}");
         assert_eq!(k.key_confidence, full.key_confidence, "{name}");
         assert_eq!(k.key_clarity, full.key_clarity, "{name}");
@@ -74,14 +74,12 @@ fn analyze_key_matches_analyze_audio() {
 
 #[test]
 fn invalid_hop_size_is_an_error_for_every_entry_point() {
-    let cfg = || AnalysisConfig {
-        hop_size: 0,
-        ..AnalysisConfig::default()
-    };
+    let mut cfg = AnalysisConfig::default();
+    cfg.hop_size = 0;
     let x = click_track(128.0, 0.0, 10.0);
-    assert!(analyze_audio(&x, SR, cfg()).is_err());
-    assert!(analyze_bpm(&x, SR, cfg()).is_err());
-    assert!(analyze_key(&x, SR, cfg()).is_err());
+    assert!(analyze_audio(&x, SR, &cfg).is_err());
+    assert!(analyze_bpm(&x, SR, &cfg).is_err());
+    assert!(analyze_key(&x, SR, &cfg).is_err());
 }
 
 fn sine(freq_hz: f32, amplitude: f32, seconds: f32, sr: u32) -> Vec<f32> {
@@ -105,14 +103,14 @@ fn input_without_rhythm_reports_no_tempo() {
         ),
     ];
     for (name, x) in inputs {
-        let full = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
+        let full = analyze_audio(&x, SR, &AnalysisConfig::default()).unwrap();
         assert_eq!(full.bpm, 0.0, "{name}: analyze_audio bpm");
         assert_eq!(
             full.bpm_confidence, 0.0,
             "{name}: analyze_audio bpm_confidence"
         );
         assert!(full.beat_grid.beats.is_empty(), "{name}: beat grid");
-        let tempo = analyze_bpm(&x, SR, AnalysisConfig::default()).unwrap();
+        let tempo = analyze_bpm(&x, SR, &AnalysisConfig::default()).unwrap();
         assert_eq!(tempo.bpm, 0.0, "{name}: analyze_bpm bpm");
     }
 }
@@ -122,79 +120,47 @@ fn input_without_rhythm_reports_no_tempo() {
 #[test]
 fn invalid_config_values_are_invalid_input_for_every_entry_point() {
     use stratum_dsp::AnalysisError;
+    let with = |f: fn(&mut AnalysisConfig)| {
+        let mut c = AnalysisConfig::default();
+        f(&mut c);
+        c
+    };
     let bad: Vec<(&str, AnalysisConfig)> = vec![
-        (
-            "frame_size 0",
-            AnalysisConfig {
-                frame_size: 0,
-                ..AnalysisConfig::default()
-            },
-        ),
-        (
-            "frame_size 1",
-            AnalysisConfig {
-                frame_size: 1,
-                ..AnalysisConfig::default()
-            },
-        ),
-        (
-            "max_bpm NaN",
-            AnalysisConfig {
-                max_bpm: f32::NAN,
-                ..AnalysisConfig::default()
-            },
-        ),
+        ("frame_size 0", with(|c| c.frame_size = 0)),
+        ("frame_size 1", with(|c| c.frame_size = 1)),
+        ("max_bpm NaN", with(|c| c.tempo.max_bpm = f32::NAN)),
         (
             "min_bpm >= max_bpm",
-            AnalysisConfig {
-                min_bpm: 200.0,
-                max_bpm: 100.0,
-                ..AnalysisConfig::default()
-            },
+            with(|c| {
+                c.tempo.min_bpm = 200.0;
+                c.tempo.max_bpm = 100.0;
+            }),
         ),
-        (
-            "min_bpm 0",
-            AnalysisConfig {
-                min_bpm: 0.0,
-                ..AnalysisConfig::default()
-            },
-        ),
+        ("min_bpm 0", with(|c| c.tempo.min_bpm = 0.0)),
         (
             "bpm_resolution 1e-7 (below f32 precision)",
-            AnalysisConfig {
-                bpm_resolution: 1e-7,
-                ..AnalysisConfig::default()
-            },
+            with(|c| c.tempo.bpm_resolution = 1e-7),
         ),
         (
             "bpm_resolution 1e-4 (absurd candidate count)",
-            AnalysisConfig {
-                bpm_resolution: 1e-4,
-                ..AnalysisConfig::default()
-            },
+            with(|c| c.tempo.bpm_resolution = 1e-4),
         ),
-        (
-            "bpm_resolution 0",
-            AnalysisConfig {
-                bpm_resolution: 0.0,
-                ..AnalysisConfig::default()
-            },
-        ),
+        ("bpm_resolution 0", with(|c| c.tempo.bpm_resolution = 0.0)),
     ];
     let x = click_track(128.0, 0.0, 5.0);
     for (name, cfg) in bad {
         let is_invalid =
             |r: Result<(), AnalysisError>| matches!(r, Err(AnalysisError::InvalidInput(_)));
         assert!(
-            is_invalid(analyze_audio(&x, SR, cfg.clone()).map(|_| ())),
+            is_invalid(analyze_audio(&x, SR, &cfg).map(|_| ())),
             "{name}: analyze_audio"
         );
         assert!(
-            is_invalid(analyze_bpm(&x, SR, cfg.clone()).map(|_| ())),
+            is_invalid(analyze_bpm(&x, SR, &cfg).map(|_| ())),
             "{name}: analyze_bpm"
         );
         assert!(
-            is_invalid(analyze_key(&x, SR, cfg).map(|_| ())),
+            is_invalid(analyze_key(&x, SR, &cfg).map(|_| ())),
             "{name}: analyze_key"
         );
     }
@@ -207,34 +173,30 @@ fn low_nyquist_does_not_panic() {
     // Default config, 50 Hz and 60 Hz sample rates (mel novelty fmin 30 Hz).
     for sr in [50u32, 60] {
         let x = sine(5.0, 0.5, 600.0, sr);
-        let _ = analyze_bpm(&x, sr, AnalysisConfig::default());
+        let _ = analyze_bpm(&x, sr, &AnalysisConfig::default());
     }
     // Mel novelty lower cutoff above Nyquist at 44.1 kHz.
-    let cfg = AnalysisConfig {
-        tempogram_mel_fmin_hz: 30_000.0,
-        ..AnalysisConfig::default()
-    };
-    let _ = analyze_bpm(&click_track(128.0, 0.0, 10.0), SR, cfg);
+    let mut cfg = AnalysisConfig::default();
+    cfg.tempo.tempogram.mel_fmin_hz = 30_000.0;
+    let _ = analyze_bpm(&click_track(128.0, 0.0, 10.0), SR, &cfg);
     // Key detection through the key spectrogram path at very low sample rates.
     for sr in [100u32, 150] {
         let x = sine(20.0, 0.5, 120.0, sr);
-        let _ = analyze_key(&x, sr, AnalysisConfig::default());
+        let _ = analyze_key(&x, sr, &AnalysisConfig::default());
     }
 }
 
 // 1.3.0 review finding 10: key detection was skipped when the input was shorter than the
-// shared `frame_size`, even though the key STFT uses `key_stft_frame_size`.
+// shared `frame_size`, even though the key STFT uses `key.stft_frame_size`.
 #[test]
 fn key_detection_is_gated_on_the_key_fft_size() {
-    let cfg = AnalysisConfig {
-        frame_size: 8192,
-        enable_key_stft_override: true,
-        key_stft_frame_size: 2048,
-        enable_silence_trimming: false,
-        ..AnalysisConfig::default()
-    };
+    let mut cfg = AnalysisConfig::default();
+    cfg.frame_size = 8192;
+    cfg.key.stft_override = true;
+    cfg.key.stft_frame_size = 2048;
+    cfg.preprocess.trim_silence = false;
     let x = sine(440.0, 0.5, 4096.0 / SR as f32, SR);
-    let k = analyze_key(&x, SR, cfg).unwrap();
+    let k = analyze_key(&x, SR, &cfg).unwrap();
     assert!(
         k.key_confidence > 0.0,
         "key detection was skipped: {:?} at {}",

@@ -3,7 +3,7 @@
 //! Scores chroma vectors against 24 key templates to detect the musical key of an audio
 //! track. The template set comes from the [`KeyTemplates`] passed in: [`KeyTemplates::new`]
 //! gives Krumhansl-Kessler profiles, while the analysis pipeline uses
-//! `AnalysisConfig::key_template_set` (Faraldo's EDM profiles, `TemplateSet::FaraldoBraw`,
+//! the config's `key.templates` (Faraldo's EDM profiles, `TemplateSet::FaraldoBraw`,
 //! by default since 1.3.0).
 //!
 //! # Reference

@@ -272,7 +272,7 @@ fn score(e: &Entry) -> Row {
         Err(err) => return fail(format!("decode: {err}")),
     };
     let t0 = Instant::now();
-    let result = analyze_bpm(&samples, sr, AnalysisConfig::default());
+    let result = analyze_bpm(&samples, sr, &AnalysisConfig::default());
     let analysis_s = t0.elapsed().as_secs_f64();
     // A failed analysis scores 0, like an empty grid: it is the library's result on this track.
     let (est_beats, est_downbeats, bpm) = match result {

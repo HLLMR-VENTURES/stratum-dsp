@@ -11,7 +11,7 @@
 //! use stratum_dsp::analysis::confidence::compute_confidence;
 //!
 //! let samples = vec![0.0f32; 44100 * 30];
-//! let result = analyze_audio(&samples, 44100, AnalysisConfig::default())?;
+//! let result = analyze_audio(&samples, 44100, &AnalysisConfig::default())?;
 //! let confidence = compute_confidence(&result);
 //!
 //! println!("Overall confidence: {:.2}", confidence.overall_confidence);
@@ -61,7 +61,7 @@ pub struct AnalysisConfidence {
 /// use stratum_dsp::analysis::confidence::compute_confidence;
 ///
 /// let samples = vec![0.0f32; 44100 * 30];
-/// let result = analyze_audio(&samples, 44100, AnalysisConfig::default())?;
+/// let result = analyze_audio(&samples, 44100, &AnalysisConfig::default())?;
 /// let confidence = compute_confidence(&result);
 ///
 /// if confidence.overall_confidence < 0.5 {

@@ -53,7 +53,7 @@ fn main() -> Result<(), AnalysisError> {
         .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
         .collect();
 
-    let result = analyze_audio(&samples, sample_rate, AnalysisConfig::default())?;
+    let result = analyze_audio(&samples, sample_rate, &AnalysisConfig::default())?;
     let confidence = compute_confidence(&result);
 
     println!("BPM: {:.2} (confidence {:.2})", result.bpm, confidence.bpm_confidence);
@@ -85,8 +85,8 @@ fn main() -> Result<(), AnalysisError> {
         .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
         .collect();
 
-    let tempo = analyze_bpm(&samples, sample_rate, AnalysisConfig::default())?; // TempoResult
-    let key = analyze_key(&samples, sample_rate, AnalysisConfig::default())?; // KeyResult
+    let tempo = analyze_bpm(&samples, sample_rate, &AnalysisConfig::default())?; // TempoResult
+    let key = analyze_key(&samples, sample_rate, &AnalysisConfig::default())?; // KeyResult
     println!("{:.2} BPM, {} beats, key {}", tempo.bpm, tempo.beat_grid.beats.len(), key.key.name());
     Ok(())
 }

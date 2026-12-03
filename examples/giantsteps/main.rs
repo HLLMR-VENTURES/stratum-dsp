@@ -347,7 +347,7 @@ fn run_key(
                 return (row, None, (0.0, 0.0));
             };
             let t = timed(&audio_path(dir, &id), |s, sr| {
-                analyze_key(s, sr, AnalysisConfig::default()).map_err(|e| e.to_string())
+                analyze_key(s, sr, &AnalysisConfig::default()).map_err(|e| e.to_string())
             });
             match t.value {
                 Ok(k) => {
@@ -519,7 +519,7 @@ fn run_tempo(
         .map(|(id, v2, v1)| {
             let (id, v2, v1) = (id.clone(), *v2, *v1);
             let t = timed(&audio_path(dir, &id), |s, sr| {
-                analyze_bpm(s, sr, AnalysisConfig::default()).map_err(|e| e.to_string())
+                analyze_bpm(s, sr, &AnalysisConfig::default()).map_err(|e| e.to_string())
             });
             match t.value {
                 Ok(r) => {

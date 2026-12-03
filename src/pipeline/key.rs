@@ -14,8 +14,8 @@ pub(crate) fn detect_key(
     // Key-only STFT override (optional): allow higher frequency resolution for key detection.
     // Gate on the FFT size the key stage actually uses, not the shared `frame_size`
     // (1.3.0 review finding 10).
-    let key_fft_size = if config.enable_key_stft_override {
-        config.key_stft_frame_size.max(256)
+    let key_fft_size = if config.key.stft_override {
+        config.key.stft_frame_size.max(256)
     } else {
         config.frame_size
     };
@@ -37,13 +37,13 @@ pub(crate) fn detect_key(
             compute_key_clarity, detect_key_weighted, KeyDetectionResult, KeyTemplates,
         };
 
-        let key_hop_size = if config.enable_key_stft_override {
-            config.key_stft_hop_size.max(1)
+        let key_hop_size = if config.key.stft_override {
+            config.key.stft_hop_size.max(1)
         } else {
             config.hop_size
         };
 
-        let key_spec_frames = if config.enable_key_stft_override {
+        let key_spec_frames = if config.key.stft_override {
             match compute_stft(trimmed_samples, key_fft_size, key_hop_size) {
                 Ok(s) => s,
                 Err(e) => {
@@ -60,11 +60,11 @@ pub(crate) fn detect_key(
 
         // Key-only spectrogram conditioning: suppress percussive broadband transients.
         let spec_for_key = if !key_spec_frames.is_empty() {
-            if config.enable_key_harmonic_mask {
+            if config.key.harmonic_mask {
                 match harmonic_spectrogram_time_mask(
                     &key_spec_frames,
-                    config.key_spectrogram_smooth_margin,
-                    config.key_harmonic_mask_power,
+                    config.key.spectrogram_smooth_margin,
+                    config.key.harmonic_mask_power,
                 ) {
                     Ok(s) => s,
                     Err(e) => {
@@ -72,10 +72,10 @@ pub(crate) fn detect_key(
                         key_spec_frames.clone()
                     }
                 }
-            } else if config.enable_key_spectrogram_time_smoothing {
+            } else if config.key.spectrogram_time_smoothing {
                 match smooth_spectrogram_time(
                     &key_spec_frames,
-                    config.key_spectrogram_smooth_margin,
+                    config.key.spectrogram_smooth_margin,
                 ) {
                     Ok(s) => s,
                     Err(e) => {
@@ -93,38 +93,38 @@ pub(crate) fn detect_key(
             key_spec_frames.clone()
         };
 
-        let chroma_call = if config.enable_key_hpcp {
+        let chroma_call = if config.key.hpcp {
             extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
                 &spec_for_key,
                 sample_rate,
                 key_fft_size,
-                config.soft_mapping_sigma,
+                config.key.soft_mapping_sigma,
                 0.0,
-                config.key_hpcp_peaks_per_frame,
-                config.key_hpcp_num_harmonics,
-                config.key_hpcp_harmonic_decay,
-                config.key_hpcp_mag_power,
+                config.key.hpcp_peaks_per_frame,
+                config.key.hpcp_num_harmonics,
+                config.key.hpcp_harmonic_decay,
+                config.key.hpcp_mag_power,
             )
         } else {
             extract_chroma_from_spectrogram_with_options_and_energy(
                 &spec_for_key,
                 sample_rate,
                 key_fft_size,
-                config.soft_chroma_mapping,
-                config.soft_mapping_sigma,
+                config.key.soft_chroma_mapping,
+                config.key.soft_mapping_sigma,
             )
         };
 
         match chroma_call {
             Ok((mut chroma_vectors, _frame_energies)) => {
                 // Apply chroma sharpening if enabled (power > 1.0)
-                if config.chroma_sharpening_power > 1.0 {
+                if config.key.chroma_sharpening_power > 1.0 {
                     for chroma in &mut chroma_vectors {
-                        *chroma = sharpen_chroma(chroma, config.chroma_sharpening_power);
+                        *chroma = sharpen_chroma(chroma, config.key.chroma_sharpening_power);
                     }
                     log::debug!(
                         "Applied chroma sharpening with power {:.2}",
-                        config.chroma_sharpening_power
+                        config.key.chroma_sharpening_power
                     );
                 }
 
@@ -136,7 +136,7 @@ pub(crate) fn detect_key(
                 let chroma_slice: &[Vec<f32>] = &chroma_vectors;
 
                 // Detect key using templates (selected template set)
-                let templates = KeyTemplates::new_with_template_set(config.key_template_set);
+                let templates = KeyTemplates::new_with_template_set(config.key.templates);
                 let key_call: Result<KeyDetectionResult, AnalysisError> =
                     detect_key_weighted(chroma_slice, &templates, None);
 
@@ -153,7 +153,7 @@ pub(crate) fn detect_key(
                         );
 
                         // Optional debug dump to stderr (captured by validation harness)
-                        if let Some(track_id) = config.debug_track_id {
+                        if let Some(track_id) = config.diagnostics.track_id {
                             // Pitch-class summary (for diagnosing collapses)
                             let mut agg = [0.0f32; 12];
                             let used = chroma_slice.len();
@@ -182,12 +182,12 @@ pub(crate) fn detect_key(
                                 clarity,
                                 chroma_slice.len(),
                                 used,
-                                config.soft_chroma_mapping,
-                                config.soft_mapping_sigma,
-                                config.enable_key_harmonic_mask,
-                                config.key_harmonic_mask_power,
-                                config.enable_key_spectrogram_time_smoothing,
-                                config.key_spectrogram_smooth_margin
+                                config.key.soft_chroma_mapping,
+                                config.key.soft_mapping_sigma,
+                                config.key.harmonic_mask,
+                                config.key.harmonic_mask_power,
+                                config.key.spectrogram_time_smoothing,
+                                config.key.spectrogram_smooth_margin
                             );
                             eprintln!(
                                 "top_keys: {}",
@@ -211,7 +211,7 @@ pub(crate) fn detect_key(
                             );
                         }
 
-                        let template = KeyTemplates::new_with_template_set(config.key_template_set);
+                        let template = KeyTemplates::new_with_template_set(config.key.templates);
                         let key_template = match key_result.key {
                             Key::Major(pc) => template.get_major_template(pc),
                             Key::Minor(pc) => template.get_minor_template(pc),

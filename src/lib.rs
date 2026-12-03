@@ -26,7 +26,7 @@
 //!     .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
 //!     .collect();
 //!
-//! let result = analyze_audio(&samples, sample_rate, AnalysisConfig::default())?;
+//! let result = analyze_audio(&samples, sample_rate, &AnalysisConfig::default())?;
 //! let confidence = compute_confidence(&result);
 //!
 //! println!("BPM: {:.2} (confidence {:.2})", result.bpm, confidence.bpm_confidence);
@@ -94,10 +94,8 @@ struct ReadmeDoctests;
 ///
 /// # Errors
 ///
-/// [`AnalysisError::InvalidInput`] for empty input, a zero sample rate or hop size,
-/// non-finite samples, or a config value the analysis cannot use: `frame_size` below 2, a BPM
-/// range that is not finite with `0 < min_bpm < max_bpm`, or a `bpm_resolution` that is not
-/// positive or splits the BPM range into more than 200,000 steps.
+/// [`AnalysisError::InvalidInput`] for a config that fails [`AnalysisConfig::validate`]
+/// (checked first, before any work), empty input, a zero sample rate or non-finite samples.
 /// [`AnalysisError::ProcessingError`] if silence trimming leaves no audio. Errors from later
 /// stages are passed through.
 ///
@@ -108,15 +106,16 @@ struct ReadmeDoctests;
 ///
 /// # let samples: Vec<f32> = vec![];
 /// // `samples`: decoded mono f32 audio at 44.1 kHz
-/// let result = analyze_audio(&samples, 44100, AnalysisConfig::default())?;
+/// let result = analyze_audio(&samples, 44100, &AnalysisConfig::default())?;
 /// println!("{:.2} BPM, key {}", result.bpm, result.key.alphanumeric());
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn analyze_audio(
     samples: &[f32],
     sample_rate: u32,
-    config: AnalysisConfig,
+    config: &AnalysisConfig,
 ) -> Result<AnalysisResult, AnalysisError> {
+    config.validate()?;
     use std::time::Instant;
     let start_time = Instant::now();
 
@@ -129,17 +128,17 @@ pub fn analyze_audio(
     let pipeline::preprocess::Prepared {
         trimmed: trimmed_samples,
         trim_offset_seconds,
-    } = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
+    } = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
 
     // Phase 1A: Onset Detection
     // Energy-flux onsets. STFT-based onset detectors (spectral flux, HFC) run inside
     // `pipeline::tempo` for onset consensus.
-    let energy_onsets = pipeline::onsets::detect_onsets(&trimmed_samples, &config)?;
+    let energy_onsets = pipeline::onsets::detect_onsets(&trimmed_samples, config)?;
 
     // Phase 1F: Tempogram-based BPM Detection (replaces Phase 1B period estimation)
     // Compute STFT once (used by tempogram BPM, STFT-based onset detectors and key detection)
     let magnitude_spec_frames =
-        pipeline::spectrogram::magnitude_spectrogram(&trimmed_samples, &config)?;
+        pipeline::spectrogram::magnitude_spectrogram(&trimmed_samples, config)?;
 
     let pipeline::tempo::TempoStage {
         bpm,
@@ -150,7 +149,7 @@ pub fn analyze_audio(
         sample_rate,
         &energy_onsets,
         &magnitude_spec_frames,
-        &config,
+        config,
     )?;
 
     if bpm == 0.0 {
@@ -167,13 +166,13 @@ pub fn analyze_audio(
         bpm,
         grid: beat_grid,
         stability: grid_stability,
-    } = pipeline::beats::track_beats(&trimmed_samples, sample_rate, bpm, config.max_bpm);
+    } = pipeline::beats::track_beats(&trimmed_samples, sample_rate, bpm, config.tempo.max_bpm);
 
     let (key, key_confidence, key_clarity) = pipeline::key::detect_key(
         &trimmed_samples,
         sample_rate,
         &magnitude_spec_frames,
-        &config,
+        config,
     )?;
 
     let processing_time_ms = start_time.elapsed().as_secs_f32() * 1000.0;
@@ -245,20 +244,25 @@ pub fn analyze_audio(
 pub fn analyze_bpm(
     samples: &[f32],
     sample_rate: u32,
-    config: AnalysisConfig,
+    config: &AnalysisConfig,
 ) -> Result<TempoResult, AnalysisError> {
-    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
-    let energy_onsets = pipeline::onsets::detect_onsets(&prepared.trimmed, &config)?;
-    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, &config)?;
+    config.validate()?;
+    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
+    let energy_onsets = pipeline::onsets::detect_onsets(&prepared.trimmed, config)?;
+    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, config)?;
     let tempo = pipeline::tempo::estimate_tempo(
         &prepared.trimmed,
         sample_rate,
         &energy_onsets,
         &spec,
-        &config,
+        config,
     )?;
-    let rhythm =
-        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm, config.max_bpm);
+    let rhythm = pipeline::beats::track_beats(
+        &prepared.trimmed,
+        sample_rate,
+        tempo.bpm,
+        config.tempo.max_bpm,
+    );
     Ok(TempoResult {
         bpm: rhythm.bpm,
         bpm_confidence: tempo.bpm_confidence,
@@ -277,12 +281,13 @@ pub fn analyze_bpm(
 pub fn analyze_key(
     samples: &[f32],
     sample_rate: u32,
-    config: AnalysisConfig,
+    config: &AnalysisConfig,
 ) -> Result<KeyResult, AnalysisError> {
-    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
-    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, &config)?;
+    config.validate()?;
+    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
+    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, config)?;
     let (key, key_confidence, key_clarity) =
-        pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, &config)?;
+        pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, config)?;
     Ok(KeyResult {
         key,
         key_confidence,

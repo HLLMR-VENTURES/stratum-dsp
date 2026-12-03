@@ -35,7 +35,7 @@ pub(crate) fn estimate_tempo(
     // or integrate legacy and tempogram estimates, we want the best onsets we can get.
     let mut onsets_for_legacy: Vec<usize> = energy_onsets.clone();
 
-    if config.enable_onset_consensus && !magnitude_spec_frames.is_empty() {
+    if config.onset.consensus && !magnitude_spec_frames.is_empty() {
         use crate::features::onset::consensus::{vote_onsets, OnsetConsensus};
         use crate::features::onset::hfc::detect_hfc_onsets;
         use crate::features::onset::spectral_flux::detect_spectral_flux_onsets;
@@ -53,7 +53,7 @@ pub(crate) fn estimate_tempo(
 
         let spectral_onsets_frames = match detect_spectral_flux_onsets(
             magnitude_spec_frames,
-            config.onset_threshold_percentile,
+            config.onset.threshold_percentile,
         ) {
             Ok(v) => v,
             Err(e) => {
@@ -70,7 +70,7 @@ pub(crate) fn estimate_tempo(
         let hfc_onsets_frames = match detect_hfc_onsets(
             magnitude_spec_frames,
             sample_rate,
-            config.onset_threshold_percentile,
+            config.onset.threshold_percentile,
         ) {
             Ok(v) => v,
             Err(e) => {
@@ -95,10 +95,12 @@ pub(crate) fn estimate_tempo(
             hpss: Vec::new(),
         };
 
+        // Slot 4 was HPSS (removed); vote_onsets divides by all 4 weights, so 0.25 keeps 1.x.
+        let w = config.onset.consensus_weights;
         match vote_onsets(
             consensus,
-            config.onset_consensus_weights,
-            config.onset_consensus_tolerance_ms,
+            [w[0], w[1], w[2], 0.25],
+            config.onset.consensus_tolerance_ms,
             sample_rate,
         ) {
             Ok(candidates) => {
@@ -141,23 +143,23 @@ pub(crate) fn estimate_tempo(
             estimate_bpm, estimate_bpm_with_guardrails, LegacyBpmGuardrails,
         };
         if onsets_for_legacy.len() >= 2 {
-            if config.enable_legacy_bpm_guardrails {
+            if config.tempo.legacy.guardrails {
                 let guardrails = LegacyBpmGuardrails {
-                    preferred_min: config.legacy_bpm_preferred_min,
-                    preferred_max: config.legacy_bpm_preferred_max,
-                    soft_min: config.legacy_bpm_soft_min,
-                    soft_max: config.legacy_bpm_soft_max,
-                    mul_preferred: config.legacy_bpm_conf_mul_preferred,
-                    mul_soft: config.legacy_bpm_conf_mul_soft,
-                    mul_extreme: config.legacy_bpm_conf_mul_extreme,
+                    preferred_min: config.tempo.legacy.preferred_min,
+                    preferred_max: config.tempo.legacy.preferred_max,
+                    soft_min: config.tempo.legacy.soft_min,
+                    soft_max: config.tempo.legacy.soft_max,
+                    mul_preferred: config.tempo.legacy.conf_mul_preferred,
+                    mul_soft: config.tempo.legacy.conf_mul_soft,
+                    mul_extreme: config.tempo.legacy.conf_mul_extreme,
                 };
                 estimate_bpm_with_guardrails(
                     &onsets_for_legacy,
                     sample_rate,
                     config.hop_size,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                     guardrails,
                 )?
             } else {
@@ -165,9 +167,9 @@ pub(crate) fn estimate_tempo(
                     &onsets_for_legacy,
                     sample_rate,
                     config.hop_size,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                 )?
             }
         } else {
@@ -190,44 +192,45 @@ pub(crate) fn estimate_tempo(
         };
 
         let band_cfg = TempogramBandFusionConfig {
-            enabled: config.enable_tempogram_band_fusion,
-            low_max_hz: config.tempogram_band_low_max_hz,
-            mid_max_hz: config.tempogram_band_mid_max_hz,
-            high_max_hz: config.tempogram_band_high_max_hz,
-            w_full: config.tempogram_band_w_full,
-            w_low: config.tempogram_band_w_low,
-            w_mid: config.tempogram_band_w_mid,
-            w_high: config.tempogram_band_w_high,
-            seed_only: config.tempogram_band_seed_only,
-            support_threshold: config.tempogram_band_support_threshold,
-            consensus_bonus: config.tempogram_band_consensus_bonus,
-            enable_mel: config.enable_tempogram_mel_novelty,
-            mel_n_mels: config.tempogram_mel_n_mels,
-            mel_fmin_hz: config.tempogram_mel_fmin_hz,
-            mel_fmax_hz: config.tempogram_mel_fmax_hz,
-            mel_max_filter_bins: config.tempogram_mel_max_filter_bins,
-            w_mel: config.tempogram_mel_weight,
-            novelty_w_spectral: config.tempogram_novelty_w_spectral,
-            novelty_w_energy: config.tempogram_novelty_w_energy,
-            novelty_w_hfc: config.tempogram_novelty_w_hfc,
-            novelty_local_mean_window: config.tempogram_novelty_local_mean_window,
-            novelty_smooth_window: config.tempogram_novelty_smooth_window,
-            debug_track_id: config.debug_track_id,
-            debug_gt_bpm: config.debug_gt_bpm,
-            debug_top_n: config.debug_top_n,
-            superflux_max_filter_bins: config.tempogram_superflux_max_filter_bins,
+            enabled: config.tempo.tempogram.band_fusion,
+            low_max_hz: config.tempo.tempogram.band_low_max_hz,
+            mid_max_hz: config.tempo.tempogram.band_mid_max_hz,
+            high_max_hz: config.tempo.tempogram.band_high_max_hz,
+            w_full: config.tempo.tempogram.band_w_full,
+            w_low: config.tempo.tempogram.band_w_low,
+            w_mid: config.tempo.tempogram.band_w_mid,
+            w_high: config.tempo.tempogram.band_w_high,
+            seed_only: config.tempo.tempogram.band_seed_only,
+            support_threshold: config.tempo.tempogram.band_support_threshold,
+            consensus_bonus: config.tempo.tempogram.band_consensus_bonus,
+            enable_mel: config.tempo.tempogram.mel_novelty,
+            mel_n_mels: config.tempo.tempogram.mel_n_mels,
+            mel_fmin_hz: config.tempo.tempogram.mel_fmin_hz,
+            mel_fmax_hz: config.tempo.tempogram.mel_fmax_hz,
+            mel_max_filter_bins: config.tempo.tempogram.mel_max_filter_bins,
+            w_mel: config.tempo.tempogram.mel_weight,
+            novelty_w_spectral: config.tempo.tempogram.novelty_w_spectral,
+            novelty_w_energy: config.tempo.tempogram.novelty_w_energy,
+            novelty_w_hfc: config.tempo.tempogram.novelty_w_hfc,
+            novelty_local_mean_window: config.tempo.tempogram.novelty_local_mean_window,
+            novelty_smooth_window: config.tempo.tempogram.novelty_smooth_window,
+            debug_track_id: config.diagnostics.track_id,
+            debug_gt_bpm: config.diagnostics.reference_bpm,
+            debug_top_n: config.diagnostics.top_n,
+            superflux_max_filter_bins: config.tempo.tempogram.superflux_max_filter_bins,
         };
 
-        let use_aux_variants = config.enable_tempogram_band_fusion
-            || config.enable_tempogram_mel_novelty
-            || config.tempogram_band_consensus_bonus > 0.0;
+        let use_aux_variants = config.tempo.tempogram.band_fusion
+            || config.tempo.tempogram.mel_novelty
+            || config.tempo.tempogram.band_consensus_bonus > 0.0;
 
-        if config.enable_tempogram_multi_resolution {
+        if config.tempo.tempogram.multi_resolution {
             // Run single-resolution tempogram first; only escalate to multi-resolution
             // when the result looks ambiguous (prevents global regressions).
             let base_top_n = config
-                .tempogram_candidates_top_n
-                .max(config.tempogram_multi_res_top_k)
+                .diagnostics
+                .tempo_candidates_top_n
+                .max(config.tempo.tempogram.multi_res_top_k)
                 .max(10);
 
             let base_call = if use_aux_variants {
@@ -235,9 +238,9 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                     base_top_n,
                     band_cfg.clone(),
                 )
@@ -246,9 +249,9 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                     base_top_n,
                 )
             };
@@ -277,7 +280,7 @@ pub(crate) fn estimate_tempo(
                         best
                     }
 
-                    let tol = 2.0f32.max(config.bpm_resolution);
+                    let tol = 2.0f32.max(config.tempo.bpm_resolution);
                     let s_base = cand_support(&base_cands, base_est.bpm, tol);
                     let s_2x = cand_support(&base_cands, base_est.bpm * 2.0, tol);
                     let s_half = cand_support(&base_cands, base_est.bpm * 0.5, tol);
@@ -304,9 +307,9 @@ pub(crate) fn estimate_tempo(
                     // Instrumentation: "triggered" means we *considered* escalation, not just "base looks ambiguous".
                     tempogram_multi_res_triggered = Some(ambiguous);
 
-                    if let Some(track_id) = config.debug_track_id {
+                    if let Some(track_id) = config.diagnostics.track_id {
                         eprintln!("\n=== DEBUG base tempogram (track_id={}) ===", track_id);
-                        if let Some(gt) = config.debug_gt_bpm {
+                        if let Some(gt) = config.diagnostics.reference_bpm {
                             eprintln!("GT bpm: {:.3}", gt);
                         }
                         eprintln!(
@@ -341,16 +344,16 @@ pub(crate) fn estimate_tempo(
                             trimmed_samples,
                             sample_rate,
                             config.frame_size,
-                            config.min_bpm,
-                            config.max_bpm,
-                            config.bpm_resolution,
-                            config.tempogram_multi_res_top_k,
-                            config.tempogram_multi_res_w512,
-                            config.tempogram_multi_res_w256,
-                            config.tempogram_multi_res_w1024,
-                            config.tempogram_multi_res_structural_discount,
-                            config.tempogram_multi_res_double_time_512_factor,
-                            config.tempogram_multi_res_margin_threshold,
+                            config.tempo.min_bpm,
+                            config.tempo.max_bpm,
+                            config.tempo.bpm_resolution,
+                            config.tempo.tempogram.multi_res_top_k,
+                            config.tempo.tempogram.multi_res_w512,
+                            config.tempo.tempogram.multi_res_w256,
+                            config.tempo.tempogram.multi_res_w1024,
+                            config.tempo.tempogram.multi_res_structural_discount,
+                            config.tempo.tempogram.multi_res_double_time_512_factor,
+                            config.tempo.tempogram.multi_res_margin_threshold,
                             Some(band_cfg.clone()),
                         ) {
                             Ok((mr_est, mr_cands_512)) => {
@@ -389,12 +392,12 @@ pub(crate) fn estimate_tempo(
                                     used_mr = true;
                                 }
 
-                                if let Some(track_id) = config.debug_track_id {
+                                if let Some(track_id) = config.diagnostics.track_id {
                                     eprintln!(
                                         "\n=== DEBUG multi-res decision (track_id={}) ===",
                                         track_id
                                     );
-                                    if let Some(gt) = config.debug_gt_bpm {
+                                    if let Some(gt) = config.diagnostics.reference_bpm {
                                         eprintln!("GT bpm: {:.3}", gt);
                                     }
                                     eprintln!(
@@ -428,7 +431,7 @@ pub(crate) fn estimate_tempo(
                     // diagnostics are regrouped (task 6).
                     tempogram_percussive_triggered = Some(ambiguous && trap_low);
 
-                    if config.emit_tempogram_candidates {
+                    if config.diagnostics.emit_tempo_candidates {
                         tempogram_candidates = Some(
                             chosen_cands
                                 .into_iter()
@@ -458,16 +461,16 @@ pub(crate) fn estimate_tempo(
                     None
                 }
             }
-        } else if config.emit_tempogram_candidates {
+        } else if config.diagnostics.emit_tempo_candidates {
             let call = if use_aux_variants {
                 estimate_bpm_tempogram_with_candidates_band_fusion(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
-                    config.tempogram_candidates_top_n,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
+                    config.diagnostics.tempo_candidates_top_n,
                     band_cfg.clone(),
                 )
             } else {
@@ -475,10 +478,10 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
-                    config.tempogram_candidates_top_n,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
+                    config.diagnostics.tempo_candidates_top_n,
                 )
             };
 
@@ -516,9 +519,9 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                     band_cfg.clone(),
                 )
             } else {
@@ -526,9 +529,9 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                 )
             };
 
@@ -570,7 +573,14 @@ pub(crate) fn estimate_tempo(
         match spectral_flux_novelty(magnitude_spec_frames)
             .ok()
             .and_then(|nov| {
-                refine_bpm_within(&nov, frame_rate, bpm, 0.03, config.min_bpm, config.max_bpm)
+                refine_bpm_within(
+                    &nov,
+                    frame_rate,
+                    bpm,
+                    0.03,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                )
             }) {
             Some(r) => {
                 log::debug!(

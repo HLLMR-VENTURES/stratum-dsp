@@ -26,7 +26,7 @@
 use crate::error::AnalysisError;
 
 /// Normalization method
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NormalizationMethod {
     /// Simple peak normalization (fast, scales to max peak)
     Peak,

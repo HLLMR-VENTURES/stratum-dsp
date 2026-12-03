@@ -80,15 +80,13 @@ fn cases() -> Vec<(&'static str, Vec<f32>, u32, AnalysisConfig)> {
         AnalysisConfig::default(),
     ));
     let (x, sr) = load_wav("128bpm_4bar.wav");
-    let cfg = AnalysisConfig {
-        emit_tempogram_candidates: true,
-        ..AnalysisConfig::default()
-    };
+    let mut cfg = AnalysisConfig::default();
+    cfg.diagnostics.emit_tempo_candidates = true;
     v.push(("128bpm_4bar_candidates", x, sr, cfg));
     v
 }
 
-fn result_json(samples: &[f32], sr: u32, cfg: AnalysisConfig) -> Value {
+fn result_json(samples: &[f32], sr: u32, cfg: &AnalysisConfig) -> Value {
     let r = analyze_audio(samples, sr, cfg).unwrap();
     // Documented ranges; the golden files must never pin a value outside them (1.3.0 review
     // finding 2: the legacy BPM path used to record bpm_confidence 2.73).
@@ -171,7 +169,7 @@ fn analyze_audio_matches_golden_outputs() {
     }
     let mut errors = Vec::new();
     for (name, x, sr, cfg) in cases() {
-        let got = result_json(&x, sr, cfg);
+        let got = result_json(&x, sr, &cfg);
         let file = dir.join(format!("{name}.json"));
         if update {
             std::fs::create_dir_all(&dir).unwrap();

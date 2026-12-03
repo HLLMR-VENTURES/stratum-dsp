@@ -294,7 +294,7 @@ pub struct AnalysisResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalysisMetadata {
     /// Duration in seconds of the audio that was analyzed, i.e. *after* leading/trailing
-    /// silence trimming when `enable_silence_trimming` is on. Beat-grid times are always
+    /// silence trimming when `preprocess.trim_silence` is on. Beat-grid times are always
     /// relative to the start of the audio passed in, not to the trimmed audio.
     pub duration_seconds: f32,
 
@@ -323,7 +323,7 @@ pub struct AnalysisMetadata {
     pub confidence_warnings: Vec<String>,
 
     /// Tempogram candidate list (top-N) for diagnostics. Set only when
-    /// `AnalysisConfig::emit_tempogram_candidates` is true.
+    /// `diagnostics.emit_tempo_candidates` is true in the config.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tempogram_candidates: Option<Vec<TempoCandidateDebug>>,
 

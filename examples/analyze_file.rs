@@ -248,217 +248,216 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Configure analysis
     let mut config = AnalysisConfig::default();
     if no_preprocess {
-        config.enable_normalization = false;
-        config.enable_silence_trimming = false;
+        config.preprocess.normalize = false;
+        config.preprocess.trim_silence = false;
     }
     if no_normalize {
-        config.enable_normalization = false;
+        config.preprocess.normalize = false;
     }
     if no_trim {
-        config.enable_silence_trimming = false;
+        config.preprocess.trim_silence = false;
     }
     if no_onset_consensus {
-        config.enable_onset_consensus = false;
+        config.onset.consensus = false;
     }
     if bpm_candidates {
-        config.emit_tempogram_candidates = true;
+        config.diagnostics.emit_tempo_candidates = true;
     }
     if let Some(n) = parse_usize(&args, "--bpm-candidates-top") {
-        config.emit_tempogram_candidates = true;
-        config.tempogram_candidates_top_n = n;
+        config.diagnostics.emit_tempo_candidates = true;
+        config.diagnostics.tempo_candidates_top_n = n;
     }
 
     // Key tuning flags (Phase 1F+ key fixes)
     if no_key_harmonic_mask {
-        config.enable_key_harmonic_mask = false;
+        config.key.harmonic_mask = false;
     }
     if let Some(x) = parse_f32(&args, "--key-harmonic-mask-power") {
-        config.key_harmonic_mask_power = x;
+        config.key.harmonic_mask_power = x;
     }
 
     // Key-only STFT override (higher frequency resolution for key detection).
     // Any explicit override parameter implicitly enables the override.
     if no_key_stft_override {
-        config.enable_key_stft_override = false;
+        config.key.stft_override = false;
     }
     if args.contains(&"--key-stft-override".to_string()) {
-        config.enable_key_stft_override = true;
+        config.key.stft_override = true;
     }
     if let Some(n) = parse_usize(&args, "--key-stft-frame-size") {
-        config.enable_key_stft_override = true;
-        config.key_stft_frame_size = n.max(256);
+        config.key.stft_override = true;
+        config.key.stft_frame_size = n.max(256);
     }
     if let Some(n) = parse_usize(&args, "--key-stft-hop-size") {
-        config.enable_key_stft_override = true;
-        config.key_stft_hop_size = n.max(1);
+        config.key.stft_override = true;
+        config.key.stft_hop_size = n.max(1);
     }
 
     // Key template set selection
     if args.contains(&"--key-template-temperley".to_string()) {
-        config.key_template_set = stratum_dsp::features::key::templates::TemplateSet::Temperley;
+        config.key.templates = stratum_dsp::features::key::templates::TemplateSet::Temperley;
     }
     if args.contains(&"--key-template-kk".to_string()) {
-        config.key_template_set =
-            stratum_dsp::features::key::templates::TemplateSet::KrumhanslKessler;
+        config.key.templates = stratum_dsp::features::key::templates::TemplateSet::KrumhanslKessler;
     }
 
     // HPCP-style key chroma flags (experimental)
     if key_hpcp {
-        config.enable_key_hpcp = true;
+        config.key.hpcp = true;
     }
     if let Some(n) = parse_usize(&args, "--key-hpcp-peaks") {
-        config.enable_key_hpcp = true;
-        config.key_hpcp_peaks_per_frame = n;
+        config.key.hpcp = true;
+        config.key.hpcp_peaks_per_frame = n;
     }
     if let Some(n) = parse_usize(&args, "--key-hpcp-harmonics") {
-        config.enable_key_hpcp = true;
-        config.key_hpcp_num_harmonics = n;
+        config.key.hpcp = true;
+        config.key.hpcp_num_harmonics = n;
     }
     if let Some(x) = parse_f32(&args, "--key-hpcp-harmonic-decay") {
-        config.enable_key_hpcp = true;
-        config.key_hpcp_harmonic_decay = x;
+        config.key.hpcp = true;
+        config.key.hpcp_harmonic_decay = x;
     }
     if let Some(x) = parse_f32(&args, "--key-hpcp-mag-power") {
-        config.enable_key_hpcp = true;
-        config.key_hpcp_mag_power = x;
+        config.key.hpcp = true;
+        config.key.hpcp_mag_power = x;
     }
 
     if no_key_spec_smooth {
-        config.enable_key_spectrogram_time_smoothing = false;
+        config.key.spectrogram_time_smoothing = false;
     }
     if let Some(n) = parse_usize(&args, "--key-spec-smooth-margin") {
-        config.key_spectrogram_smooth_margin = n;
+        config.key.spectrogram_smooth_margin = n;
     }
 
     // Multi-resolution tempogram tuning (Phase 1F)
     if no_tempogram_multi_res {
-        config.enable_tempogram_multi_resolution = false;
+        config.tempo.tempogram.multi_resolution = false;
     }
     if let Some(n) = parse_usize(&args, "--multi-res-top-k") {
-        config.enable_tempogram_multi_resolution = true;
-        config.tempogram_multi_res_top_k = n;
+        config.tempo.tempogram.multi_resolution = true;
+        config.tempo.tempogram.multi_res_top_k = n;
     }
     if let Some(v) = parse_f32(&args, "--multi-res-w512") {
-        config.enable_tempogram_multi_resolution = true;
-        config.tempogram_multi_res_w512 = v;
+        config.tempo.tempogram.multi_resolution = true;
+        config.tempo.tempogram.multi_res_w512 = v;
     }
     if let Some(v) = parse_f32(&args, "--multi-res-w256") {
-        config.enable_tempogram_multi_resolution = true;
-        config.tempogram_multi_res_w256 = v;
+        config.tempo.tempogram.multi_resolution = true;
+        config.tempo.tempogram.multi_res_w256 = v;
     }
     if let Some(v) = parse_f32(&args, "--multi-res-w1024") {
-        config.enable_tempogram_multi_resolution = true;
-        config.tempogram_multi_res_w1024 = v;
+        config.tempo.tempogram.multi_resolution = true;
+        config.tempo.tempogram.multi_res_w1024 = v;
     }
     if let Some(v) = parse_f32(&args, "--multi-res-structural-discount") {
-        config.enable_tempogram_multi_resolution = true;
-        config.tempogram_multi_res_structural_discount = v;
+        config.tempo.tempogram.multi_resolution = true;
+        config.tempo.tempogram.multi_res_structural_discount = v;
     }
     if let Some(v) = parse_f32(&args, "--multi-res-double-time-512-factor") {
-        config.enable_tempogram_multi_resolution = true;
-        config.tempogram_multi_res_double_time_512_factor = v;
+        config.tempo.tempogram.multi_resolution = true;
+        config.tempo.tempogram.multi_res_double_time_512_factor = v;
     }
     if let Some(v) = parse_f32(&args, "--multi-res-margin-threshold") {
-        config.enable_tempogram_multi_resolution = true;
-        config.tempogram_multi_res_margin_threshold = v;
+        config.tempo.tempogram.multi_resolution = true;
+        config.tempo.tempogram.multi_res_margin_threshold = v;
     }
 
     // Band fusion tuning (Phase 1F)
     if no_tempogram_band_fusion {
-        config.enable_tempogram_band_fusion = false;
+        config.tempo.tempogram.band_fusion = false;
     }
     if band_score_fusion {
-        config.tempogram_band_seed_only = false;
+        config.tempo.tempogram.band_seed_only = false;
     }
     if no_tempogram_mel_novelty {
-        config.enable_tempogram_mel_novelty = false;
+        config.tempo.tempogram.mel_novelty = false;
     }
     if debug_track_id.is_some() {
-        config.debug_track_id = debug_track_id;
-        config.debug_gt_bpm = debug_gt_bpm;
+        config.diagnostics.track_id = debug_track_id;
+        config.diagnostics.reference_bpm = debug_gt_bpm;
     }
     if let Some(v) = parse_f32(&args, "--band-low-max-hz") {
-        config.tempogram_band_low_max_hz = v;
+        config.tempo.tempogram.band_low_max_hz = v;
     }
     if let Some(v) = parse_f32(&args, "--band-mid-max-hz") {
-        config.tempogram_band_mid_max_hz = v;
+        config.tempo.tempogram.band_mid_max_hz = v;
     }
     if let Some(v) = parse_f32(&args, "--band-high-max-hz") {
-        config.tempogram_band_high_max_hz = v;
+        config.tempo.tempogram.band_high_max_hz = v;
     }
     if let Some(v) = parse_f32(&args, "--band-w-full") {
-        config.tempogram_band_w_full = v;
+        config.tempo.tempogram.band_w_full = v;
     }
     if let Some(v) = parse_f32(&args, "--band-w-low") {
-        config.tempogram_band_w_low = v;
+        config.tempo.tempogram.band_w_low = v;
     }
     if let Some(v) = parse_f32(&args, "--band-w-mid") {
-        config.tempogram_band_w_mid = v;
+        config.tempo.tempogram.band_w_mid = v;
     }
     if let Some(v) = parse_f32(&args, "--band-w-high") {
-        config.tempogram_band_w_high = v;
+        config.tempo.tempogram.band_w_high = v;
     }
     if let Some(v) = parse_usize(&args, "--superflux-max-filter-bins") {
-        config.tempogram_superflux_max_filter_bins = v;
+        config.tempo.tempogram.superflux_max_filter_bins = v;
     }
     if let Some(v) = parse_f32(&args, "--band-support-threshold") {
-        config.tempogram_band_support_threshold = v;
+        config.tempo.tempogram.band_support_threshold = v;
     }
     if let Some(v) = parse_f32(&args, "--band-consensus-bonus") {
-        config.tempogram_band_consensus_bonus = v;
+        config.tempo.tempogram.band_consensus_bonus = v;
     }
     if let Some(v) = parse_usize(&args, "--mel-n-mels") {
-        config.tempogram_mel_n_mels = v;
+        config.tempo.tempogram.mel_n_mels = v;
     }
     if let Some(v) = parse_f32(&args, "--mel-fmin-hz") {
-        config.tempogram_mel_fmin_hz = v;
+        config.tempo.tempogram.mel_fmin_hz = v;
     }
     if let Some(v) = parse_f32(&args, "--mel-fmax-hz") {
-        config.tempogram_mel_fmax_hz = v;
+        config.tempo.tempogram.mel_fmax_hz = v;
     }
     if let Some(v) = parse_usize(&args, "--mel-max-filter-bins") {
-        config.tempogram_mel_max_filter_bins = v;
+        config.tempo.tempogram.mel_max_filter_bins = v;
     }
     if let Some(v) = parse_f32(&args, "--mel-weight") {
-        config.tempogram_mel_weight = v;
+        config.tempo.tempogram.mel_weight = v;
     }
     if let Some(v) = parse_f32(&args, "--novelty-w-spectral") {
-        config.tempogram_novelty_w_spectral = v;
+        config.tempo.tempogram.novelty_w_spectral = v;
     }
     if let Some(v) = parse_f32(&args, "--novelty-w-energy") {
-        config.tempogram_novelty_w_energy = v;
+        config.tempo.tempogram.novelty_w_energy = v;
     }
     if let Some(v) = parse_f32(&args, "--novelty-w-hfc") {
-        config.tempogram_novelty_w_hfc = v;
+        config.tempo.tempogram.novelty_w_hfc = v;
     }
     if let Some(v) = parse_usize(&args, "--novelty-local-mean-window") {
-        config.tempogram_novelty_local_mean_window = v;
+        config.tempo.tempogram.novelty_local_mean_window = v;
     }
     if let Some(v) = parse_usize(&args, "--novelty-smooth-window") {
-        config.tempogram_novelty_smooth_window = v;
+        config.tempo.tempogram.novelty_smooth_window = v;
     }
 
     // Optional tuning overrides for legacy BPM guardrails (confidence multipliers by tempo range)
     if let Some(v) = parse_f32(&args, "--legacy-preferred-min") {
-        config.legacy_bpm_preferred_min = v;
+        config.tempo.legacy.preferred_min = v;
     }
     if let Some(v) = parse_f32(&args, "--legacy-preferred-max") {
-        config.legacy_bpm_preferred_max = v;
+        config.tempo.legacy.preferred_max = v;
     }
     if let Some(v) = parse_f32(&args, "--legacy-soft-min") {
-        config.legacy_bpm_soft_min = v;
+        config.tempo.legacy.soft_min = v;
     }
     if let Some(v) = parse_f32(&args, "--legacy-soft-max") {
-        config.legacy_bpm_soft_max = v;
+        config.tempo.legacy.soft_max = v;
     }
     if let Some(v) = parse_f32(&args, "--legacy-mul-preferred") {
-        config.legacy_bpm_conf_mul_preferred = v;
+        config.tempo.legacy.conf_mul_preferred = v;
     }
     if let Some(v) = parse_f32(&args, "--legacy-mul-soft") {
-        config.legacy_bpm_conf_mul_soft = v;
+        config.tempo.legacy.conf_mul_soft = v;
     }
     if let Some(v) = parse_f32(&args, "--legacy-mul-extreme") {
-        config.legacy_bpm_conf_mul_extreme = v;
+        config.tempo.legacy.conf_mul_extreme = v;
     }
 
     if debug_mode {
@@ -477,7 +476,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Analyze
-    let result = match analyze_audio(&samples, sample_rate, config) {
+    let result = match analyze_audio(&samples, sample_rate, &config) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("ERROR: Analysis failed: {}", e);
