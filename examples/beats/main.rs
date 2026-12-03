@@ -90,8 +90,9 @@ fn parse_args() -> Result<Args, String> {
 
 /// Decodes a WAV file (or anything else `stratum_dsp::decode_file` reads) to mono f32.
 ///
-/// `decode_file` skips a corrupt frame, which would shift later beats against the annotations.
-/// Ballroom and GTZAN have no corrupt frames (checked 2026-12-03 with Symphonia 0.5 and 0.6).
+/// `decode_file` replaces a corrupt frame with silence of the same length, so later beats stay
+/// aligned with the annotations. Ballroom and GTZAN have no corrupt frames (checked 2026-12-03
+/// with Symphonia 0.5 and 0.6).
 fn decode(path: &Path) -> Result<(Vec<f32>, u32), String> {
     stratum_dsp::decode_file(path)
         .map(|a| (a.samples, a.sample_rate))
