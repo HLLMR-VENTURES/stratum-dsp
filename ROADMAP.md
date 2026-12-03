@@ -18,6 +18,8 @@ This page summarizes it.
   config validation, BS.1770 loudness). Results unchanged.
 - **1.5.0** (2026-12-02): tempo octave choice (v2 phase 5): fast music is no longer
   reported at half speed as often. GiantSteps Tempo Accuracy1 60.2 % → 71.9 %.
+- **2.0.0** (next): the 2.0 API (v2 phase 6). Breaking changes only; default results are the
+  same as 1.5.0. [`MIGRATION.md`](MIGRATION.md) covers the upgrade.
 
 ## v2 phases
 
@@ -28,11 +30,12 @@ This page summarizes it.
 | 3 | Key detection rework: fix the chroma front end, EDM key profiles, a separate development set, calibrated confidence | No | Done in 1.3.0 ([plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md)) |
 | 4 | Beat tracker rework (HMM state model and numerical underflow) | No | Done in 1.4.0 ([plan](docs/superpowers/plans/2026-12-01-v2-phase4-beat-tracker.md), [`benchmarks/beats/`](benchmarks/beats/README.md)) |
 | 5 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Done in 1.5.0 ([plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)) |
-| 6 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence | **Yes** | Planned |
-| 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Planned |
-| 8 | Performance work, then re-measure the README's speed figures | No | Planned |
+| 6 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence; the 18 experiment switches that lost on the development sets removed | **Yes** | Done, unreleased; ships as 2.0.0 ([plan](docs/superpowers/plans/2026-12-02-v2-phase6-api-2.0.md), [`MIGRATION.md`](MIGRATION.md)) |
+| 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Planned, as 2.1 |
+| 8 | Performance work, then re-measure the README's speed figures | No | Planned, as 2.2 |
 
-The breaking changes are collected in phase 6 so that 2.0 breaks users once.
+The breaking changes are collected in phase 6 so that 2.0 breaks users once. 2.0.0 ships right
+after phase 6; phases 7 and 8 are additive and ship later as 2.x releases.
 
 ## Earlier history
 

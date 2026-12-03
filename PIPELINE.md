@@ -1,7 +1,7 @@
 # Stratum DSP - Processing Pipeline
 
 This document describes the runtime processing flow and decision points of `stratum-dsp` as
-of v1.2. It covers:
+of 2.0. It covers:
 
 - what happens, and in which order, inside `analyze_audio()`, `analyze_bpm()` and `analyze_key()`
 - why particular branches and fallbacks exist
@@ -11,7 +11,8 @@ of v1.2. It covers:
 > Source of truth: the entry points in `src/lib.rs` and the stage functions in `src/pipeline/`.
 > If this document and the code disagree, the code is right; please open an issue.
 
-Defaults quoted below are those of `AnalysisConfig::default()` (`src/config.rs`).
+Defaults quoted below are those of `AnalysisConfig::default()` (`src/config.rs`). Config fields
+are named by their path from `AnalysisConfig`, for example `tempo.min_bpm`.
 
 ---
 
@@ -22,63 +23,78 @@ the crate):
 
 | Stage | Function | File | `analyze_audio` | `analyze_bpm` | `analyze_key` |
 |---|---|---|---|---|---|
-| Validate, normalize, trim | `preprocess` | `src/pipeline/preprocess.rs` | yes | yes | yes |
-| Energy-flux onsets | `detect_onsets` | `src/pipeline/onsets.rs` | yes | yes | only if beat-synchronous key |
+| Validate the config | `AnalysisConfig::validate` | `src/config.rs` | yes | yes | yes |
+| Check samples, normalize, trim | `preprocess` | `src/pipeline/preprocess.rs` | yes | yes | yes |
+| Energy-flux onsets | `detect_onsets` | `src/pipeline/onsets.rs` | yes | yes | no |
 | STFT magnitudes | `magnitude_spectrogram` | `src/pipeline/spectrogram.rs` | yes | yes | yes |
-| Onset consensus, tempo, refinement | `estimate_tempo` | `src/pipeline/tempo.rs` | yes | yes | only if beat-synchronous key |
-| Tempo octave, beat grid | `track_beats` | `src/pipeline/beats.rs` | yes | yes | only if beat-synchronous key |
+| Onset consensus, tempo, refinement | `estimate_tempo` | `src/pipeline/tempo.rs` | yes | yes | no |
+| Tempo octave, beat grid | `track_beats` | `src/pipeline/beats.rs` | yes | yes | no |
 | Key | `detect_key` | `src/pipeline/key.rs` | yes | no | yes |
 | Warnings and flags | `confidence_warnings` | `src/pipeline/report.rs` | yes | no | no |
 
-"Beat-synchronous key" means `config.enable_key_beat_synchronous` (default: false). Because the
-same stage functions run with the same inputs, `analyze_bpm` and `analyze_key` return exactly
-the values `analyze_audio` reports in the matching fields. `tests/golden.rs` pins the output of
-all three.
+Because the same stage functions run with the same inputs, `analyze_bpm` and `analyze_key`
+return exactly the values `analyze_audio` reports in the matching fields. `tests/golden.rs`
+pins the output of all three.
 
 All stages work in **trimmed-audio time**. The entry points shift beat-grid times back to the
-time of the audio the caller passed in (`pipeline::shift_grid`), after key detection, because
-beat-synchronous chroma needs trimmed-audio times.
+time of the audio the caller passed in (`pipeline::shift_grid`) before returning.
 
 ---
 
 ## High-level flow (`analyze_audio`)
 
 ```text
-analyze_audio(samples, sample_rate, config)
-  ├─ Input validation
+analyze_audio(samples, sample_rate, &config)
+  ├─ Config validation (AnalysisConfig::validate)
+  ├─ Sample validation
   ├─ Preprocessing
   │   ├─ Normalization (Peak/RMS/LUFS)
   │   └─ Silence detection + trim
   ├─ Energy-flux onsets (on samples)
   ├─ STFT magnitudes (shared by onset consensus, tempo and key)
   ├─ Tempo
-  │   ├─ Onset consensus (spectral flux + HFC + optional HPSS) -> onsets for legacy BPM
+  │   ├─ Onset consensus (energy flux + spectral flux + HFC) -> onsets for legacy BPM
   │   ├─ Tempogram BPM (primary)
   │   │   ├─ Novelty curves (full band, low/mid/high bands, log-mel)
   │   │   ├─ FFT tempogram + autocorrelation tempogram
   │   │   ├─ Candidate folding + scoring + preferred-range gating
   │   │   └─ Multi-resolution escalation when the estimate is ambiguous
-  │   ├─ Legacy onset-list BPM (fallback if the tempogram fails)
+  │   ├─ Legacy onset-list BPM (runs too; used only if the tempogram gives no estimate)
   │   └─ BPM refinement (±3%, never changes the tempo family)
   ├─ Beat tracking (onset strength, tempo/phase state space, tempo octave, downbeats)
   ├─ Key detection (key-only STFT, harmonic mask, HPCP, templates, calibrated confidence)
+  ├─ Methods list (metadata.methods_used)
   ├─ Warnings and flags
   ├─ Shift beat grid to input time
-  └─ Confidence scoring (computed and logged; not returned)
+  └─ Confidence scoring (stored in result.confidence)
 ```
 
 ---
 
 ## 0) Validation
 
-**File**: `src/pipeline/preprocess.rs`
+### 0.1 Config
 
-### Decision points
+**File**: `src/config.rs` (`AnalysisConfig::validate`)
+
+Every entry point calls `config.validate()` first, before it looks at the samples. It returns
+`AnalysisError::InvalidInput`, with a message naming the field by its path, for:
+
+- `frame_size` below 2, `hop_size` 0, `key.stft_frame_size` below 2 or `key.stft_hop_size` 0
+- a BPM range that is not finite with `0 < tempo.min_bpm < tempo.max_bpm`
+- a `tempo.bpm_resolution` that is not finite and positive, is too small to change
+  `tempo.max_bpm` in `f32`, or splits the range into more than 200,000 steps
+- `onset.threshold_percentile` outside 0.0–1.0
+- a negative or non-finite weight (`onset.consensus_weights` and the `tempo.tempogram` weights)
+- a non-finite `preprocess.silence_threshold_db`
+
+### 0.2 Samples
+
+**File**: `src/pipeline/preprocess.rs`
 
 - **Empty samples** → `AnalysisError::InvalidInput("Empty audio samples")`
 - **sample_rate == 0** → `AnalysisError::InvalidInput("Invalid sample rate")`
 - **NaN or infinite sample** → `AnalysisError::InvalidInput("Non-finite sample ...")`
-- **hop_size == 0** → `AnalysisError::InvalidInput("Hop size must be > 0")` (checked after trimming)
 
 ---
 
@@ -88,18 +104,18 @@ analyze_audio(samples, sample_rate, config)
 
 **Files**: `src/pipeline/preprocess.rs`, `src/preprocessing/normalization.rs`
 
-- Applied to a working copy of the samples when `enable_normalization` is true (default).
-- Method: `AnalysisConfig.normalization` (default: Peak).
+- Applied to a working copy of the samples when `preprocess.normalize` is true (default).
+- Method: `preprocess.normalization` (default: Peak).
 - LUFS target: **-14 LUFS**, 1 dB max headroom.
 
 ### 1.2 Silence detection + trimming
 
 **Files**: `src/pipeline/preprocess.rs`, `src/preprocessing/silence.rs`
 
-Runs when `enable_silence_trimming` is true (default).
+Runs when `preprocess.trim_silence` is true (default).
 
 **Key parameters**:
-- `threshold_db = config.min_amplitude_db` (default: -40 dB)
+- `threshold_db = preprocess.silence_threshold_db` (default: -40 dB)
 - `min_duration_ms = 500`
 - `frame_size = config.frame_size`
 
@@ -118,14 +134,14 @@ Onsets are computed in two layers:
 
 1. **Energy flux on samples** (always computed): `detect_energy_flux_onsets(...)` in
    `src/features/onset/energy_flux.rs`, called from `src/pipeline/onsets.rs`.
-2. **Multi-detector consensus** (default: on, `enable_onset_consensus`), run inside the tempo
+2. **Multi-detector consensus** (default: on, `onset.consensus`), run inside the tempo
    stage (`src/pipeline/tempo.rs`) when the STFT is non-empty. It combines:
    - energy flux (samples)
    - spectral flux (STFT): `src/features/onset/spectral_flux.rs`
    - HFC (STFT): `src/features/onset/hfc.rs`
-   - HPSS (STFT, `enable_hpss_onsets`, default off; more expensive): `src/features/onset/hpss.rs`
 
-   Voting: `vote_onsets(...)` in `src/features/onset/consensus.rs`.
+   Voting: `vote_onsets(...)` in `src/features/onset/consensus.rs`, with
+   `onset.consensus_weights` (default `[0.25, 0.25, 0.25]`).
 
 **Output** (inside the tempo stage):
 - `onsets_for_legacy: Vec<usize>` (sample indices)
@@ -136,8 +152,9 @@ own onset strength.)
 
 ### Notes
 
-- Consensus clusters onsets within `onset_consensus_tolerance_ms` (default: 50 ms) and records
-  which detectors agreed.
+- Consensus clusters onsets within `onset.consensus_tolerance_ms` (default: 50 ms) and records
+  which detectors agreed. The fraction of clusters found by at least two detectors is reported
+  as `metadata.onset_method_consensus` (`None` when consensus did not run).
 - Selection policy:
   - prefer onsets confirmed by **≥2 methods**
   - if none are, use the full clustered set (≥1 method)
@@ -172,13 +189,13 @@ the tempogram and key detection.
 **File**: `src/features/period/novelty.rs`
 
 - Spectral flux, energy flux and HFC novelty, combined with weights
-  `tempogram_novelty_w_{spectral,energy,hfc}` (default: 0.30 / 0.35 / 0.35).
+  `tempo.tempogram.novelty_w_{spectral,energy,hfc}` (default: 0.30 / 0.35 / 0.35).
 - Conditioning: local-mean subtraction + half-wave rectification, light smoothing,
   normalization.
-- **Band fusion** (`enable_tempogram_band_fusion`, default on): novelty and tempograms are also
-  computed for low/mid/high frequency bands. By default (`tempogram_band_seed_only`) the bands
-  only propose candidates; final scoring stays full-band.
-- **Log-mel novelty** (`enable_tempogram_mel_novelty`, default on): a SuperFlux-style log-mel
+- **Band fusion** (`tempo.tempogram.band_fusion`, default on): novelty and tempograms are also
+  computed for low/mid/high frequency bands. By default (`tempo.tempogram.band_seed_only`) the
+  bands only propose candidates; final scoring stays full-band.
+- **Log-mel novelty** (`tempo.tempogram.mel_novelty`, default on): a SuperFlux-style log-mel
   novelty curve adds candidates and consensus support.
 
 #### 3.2.2 Two periodicity representations
@@ -223,7 +240,7 @@ A `BpmEstimate` with:
 **Why**: the dominant failure mode is metrical-level ambiguity (T vs 2T vs T/2). Recomputing
 the STFT at several hop sizes helps tell these apart.
 
-**What happens** (when `enable_tempogram_multi_resolution` is on, the default):
+**What happens** (when `tempo.tempogram.multi_resolution` is on, the default):
 - A base estimate is always computed at the configured hop size (default 512).
 - If the base estimate looks ambiguous (a competing tempo-family candidate, weak confidence, or
   a tempo in a known trap range), the stage escalates:
@@ -234,18 +251,16 @@ the STFT at several hop sizes helps tell these apart.
 **Safety rule**: multi-resolution never promotes an in-range tempo to an extreme one (e.g.
 120 → 240). It corrects folding errors; it doesn't create them.
 
-**HPSS percussive fallback** (`enable_tempogram_percussive_fallback`, default **off**): in
-ambiguous cases, re-runs the tempogram on the percussive part of an HPSS decomposition. Off by
-default because it is expensive and caused multi-second outliers in batch runs.
+Whether escalation was considered and whether its result was used are reported in
+`metadata.tempo_diagnostics.multi_res_triggered` and `multi_res_used`.
 
-**Knobs** (`AnalysisConfig`, and `analyze_file` CLI flags):
-- `enable_tempogram_multi_resolution` (`--no-tempogram-multi-res` to disable)
-- `tempogram_multi_res_top_k` (`--multi-res-top-k N`)
-- `tempogram_multi_res_w512`, `tempogram_multi_res_w256`, `tempogram_multi_res_w1024`
-- `tempogram_multi_res_structural_discount`
-- `tempogram_multi_res_double_time_512_factor`
-- `tempogram_multi_res_margin_threshold`
-- `tempogram_multi_res_use_human_prior` (`--multi-res-human-prior`)
+**Knobs** (`tempo.tempogram`, and `analyze_file` CLI flags):
+- `multi_resolution` (`--no-tempogram-multi-res` to disable)
+- `multi_res_top_k` (`--multi-res-top-k N`)
+- `multi_res_w512`, `multi_res_w256`, `multi_res_w1024`
+- `multi_res_structural_discount`
+- `multi_res_double_time_512_factor`
+- `multi_res_margin_threshold`
 
 ### 3.3 Legacy BPM estimation (fallback path)
 
@@ -256,9 +271,13 @@ Components:
 - Comb filterbank scoring: `src/features/period/comb_filter.rs`
 - Candidate filtering and merging: `src/features/period/candidate_filter.rs`
 
-With `enable_legacy_bpm_guardrails` (default on), legacy candidates get confidence multipliers
+With `tempo.legacy.guardrails` (default on), legacy candidates get confidence multipliers
 by tempo range (preferred 72–168, soft 60–210, extreme outside that) so extreme tempos rarely
 win.
+
+It runs whenever there are at least two onsets (`legacy_estimate` in `src/pipeline/tempo.rs`).
+If it returns an error, the error is logged as a warning and the analysis goes on without a
+legacy estimate. (Before 2.0 such an error failed the whole analysis.)
 
 ### 3.4 BPM refinement
 
@@ -272,26 +291,32 @@ reports the nearest whole BPM when it fits about as well. It never changes the t
 ### Decision points for BPM estimation
 
 **Tempogram used when**:
-- the STFT has frames and the tempogram estimation succeeds, and `force_legacy_bpm` is false.
+- the STFT has frames and the tempogram estimation succeeds.
 
 **Legacy used when**:
 - the STFT is empty, **or**
-- the tempogram estimation returns an error, **or**
-- `force_legacy_bpm` is true.
+- the tempogram estimation returns an error,
+
+and the legacy estimator found a tempo.
 
 **If both fail**: `bpm = 0.0`, `bpm_confidence = 0.0`; a warning is recorded in metadata.
 
+The estimate that set the BPM is recorded in `metadata.tempo_diagnostics.selected`
+(`TempoEstimator::Tempogram` or `TempoEstimator::LegacyTempo`; `None` without a tempo).
+
 ### Optional modes (A/B testing and tuning)
 
-- **Skip preprocessing**: `enable_normalization=false`, `enable_silence_trimming=false` (CLI: `--no-preprocess`)
-- **Skip onset consensus**: `enable_onset_consensus=false` (CLI: `--no-onset-consensus`)
-- **Force legacy BPM**: `force_legacy_bpm=true` (CLI: `--force-legacy-bpm`)
-- **BPM fusion (validator)**: `enable_bpm_fusion=true` (CLI: `--bpm-fusion`). Does **not**
-  override the tempogram BPM; it only adjusts the BPM confidence based on agreement with the
-  legacy estimate.
-- **Skip multi-resolution**: `enable_tempogram_multi_resolution=false` (CLI: `--no-tempogram-multi-res`)
-- **Emit tempo candidates**: `emit_tempogram_candidates=true` (CLI: `--bpm-candidates`) fills
-  `metadata.tempogram_candidates`.
+- **Skip preprocessing**: `preprocess.normalize = false`, `preprocess.trim_silence = false`
+  (CLI: `--no-preprocess`)
+- **Skip onset consensus**: `onset.consensus = false` (CLI: `--no-onset-consensus`)
+- **Skip multi-resolution**: `tempo.tempogram.multi_resolution = false`
+  (CLI: `--no-tempogram-multi-res`)
+- **Emit tempo candidates**: `diagnostics.emit_tempo_candidates = true` (CLI:
+  `--bpm-candidates`) fills `metadata.tempo_diagnostics.candidates`.
+
+2.0 removed the tempo switches that were off by default (HPSS onsets, forced legacy BPM, BPM
+fusion, the multi-resolution human prior and the HPSS percussive fallback). None raised
+Accuracy1 on MTG Tempo; the figures are in [`MIGRATION.md`](MIGRATION.md#fields-removed-in-20).
 
 ---
 
@@ -351,8 +376,8 @@ reports the nearest whole BPM when it fits about as well. It never changes the t
      1.5 (1).
 
 The 1.x onset-list tracker (`generate_beat_grid`, `HmmBeatTracker`, `BayesianBeatTracker`)
-and the v1.1 phase alignment (`phase.rs`) are no longer used by the pipeline. The first three
-are deprecated and are removed in 2.0.
+was removed in 2.0. The v1.1 phase alignment (`phase.rs`) is still in the crate but the
+pipeline doesn't use it.
 
 ### Decision points
 
@@ -368,49 +393,46 @@ are deprecated and are removed in 2.0.
 
 Default path:
 
-1. **Key-only STFT** (`enable_key_stft_override`, default on): 8192-point frames, hop 512, for
-   finer pitch resolution than the shared 2048-point STFT.
+1. **Key-only STFT** (`key.stft_override`, default on): `key.stft_frame_size`-point frames
+   (default 8192), hop `key.stft_hop_size` (default 512), for finer pitch resolution than the
+   shared 2048-point STFT. With `key.stft_override` off, the shared STFT is used.
 2. **Percussion suppression**, first enabled of:
-   - median-filter HPSS harmonic part (`enable_key_hpss_harmonic`, default off)
-   - harmonic soft mask from time smoothing (`enable_key_harmonic_mask`, default **on**)
-   - plain time smoothing (`enable_key_spectrogram_time_smoothing`, default on)
-3. Optional log-frequency spectrogram (`enable_key_log_frequency`, default off) and tuning
-   compensation (`enable_key_tuning_compensation`, default off).
-4. **Pitch-class features**, first enabled of:
-   - beat-synchronous chroma (`enable_key_beat_synchronous`, default off; needs a beat grid)
-   - log-frequency chroma
-   - **HPCP** (`enable_key_hpcp`, default **on**): spectral peaks between 25 and 3500 Hz;
+   - harmonic soft mask from time smoothing (`key.harmonic_mask`, default **on**;
+     `harmonic_spectrogram_time_mask`)
+   - plain time smoothing (`key.spectrogram_time_smoothing`, default on)
+3. **Pitch-class features**:
+   - **HPCP** (`key.hpcp`, default **on**): spectral peaks between 25 and 3500 Hz;
      each peak also credits the fundamentals it could be a harmonic of (`f0/2`, `f0/3`, ...)
-   - STFT-bin chroma (`extract_chroma_with_options` in `src/features/chroma/extractor.rs`)
-5. Optional sharpening (`chroma_sharpening_power` > 1; default 1.0, off), temporal smoothing,
-   optional edge trimming (`enable_key_edge_trim`, default off).
-6. Optional frame weighting by tonalness and energy (`enable_key_frame_weighting`, default
-   off since 1.3.0).
-7. **Template matching** (`src/features/key/detector.rs`), first enabled of:
-   - K-K + Temperley ensemble (`enable_key_ensemble`, default off)
-   - multi-scale voting (`enable_key_multi_scale`, default off)
-   - segment voting (`enable_key_segment_voting`, default off since 1.3.0): windowed
-     detection with clarity-weighted score accumulation
-   - **single global detection** (default): the chroma frames are summed and scored against
-     all 24 templates
+     (`extract_hpcp_from_spectrogram_with_options_and_energy` in
+     `src/features/chroma/extractor.rs`)
+   - otherwise STFT-bin chroma (`extract_chroma_from_spectrogram_with_options_and_energy`)
+4. Optional sharpening (`key.chroma_sharpening_power` > 1; default 1.0, off), then temporal
+   smoothing over 5 frames.
+5. **Template matching** (`detect_key` in `src/features/key/detector.rs`): the chroma frames
+   are summed and scored against all 24 templates.
 
-   Templates: `key_template_set`, default `FaraldoBraw` since 1.3.0: Faraldo's profiles for
+   Templates: `key.templates`, default `FaraldoBraw` since 1.3.0: Faraldo's profiles for
    electronic dance music, mean-centred so the score ranks keys as Pearson correlation does.
-   The mode heuristic (`enable_key_mode_heuristic`) and minor harmonic bonus
-   (`enable_key_minor_harmonic_bonus`) are both off by default.
-8. Key clarity (`src/features/key/key_clarity.rs`).
-9. **Key confidence**: the Pearson correlation between the summed chroma and the chosen key's
+6. Key clarity (`src/features/key/key_clarity.rs`).
+7. **Key confidence**: the Pearson correlation between the summed chroma and the chosen key's
    template, mapped through a logistic curve fitted on the GiantSteps MTG Key development set.
    It estimates the probability that the key is exactly right (`calibrated_key_confidence` in
    `src/pipeline/key.rs`).
+
+2.0 removed the key switches that were off by default (HPSS harmonic part, log-frequency
+spectrogram, tuning compensation, beat-synchronous chroma, edge trimming, frame weighting,
+ensemble, multi-scale and segment voting, mode heuristic, minor harmonic bonus, HPCP whitening
+and bass blend). Each scored lower than the default on GiantSteps MTG Key; the figures are in
+[`MIGRATION.md`](MIGRATION.md#fields-removed-in-20).
 
 The 1.3.0 defaults were chosen on GiantSteps MTG Key and are reported on GiantSteps Key; see
 [`benchmarks/giantsteps/`](benchmarks/giantsteps/README.md).
 
 ### Decision points
 
-- Fewer samples than `frame_size` → skip key detection; key is `None` with 0 confidence
-  and clarity
+- Fewer samples than the key FFT size (`key.stft_frame_size`, at least 256, with
+  `key.stft_override`; otherwise `frame_size`) → skip key detection; key is `None` with 0
+  confidence and clarity
 - Chroma extraction or key detection fails → key is `None` with 0 confidence (not fatal)
 
 ---
@@ -430,10 +452,27 @@ The 1.3.0 defaults were chosen on GiantSteps MTG Key and are reported on GiantSt
 - key confidence < 0.3
 - key clarity < 0.2 (also adds `AnalysisFlag::WeakTonality`)
 
+### Methods list
+
+`metadata.methods_used` names the stages that ran, in pipeline order:
+
+| Name | When |
+|---|---|
+| `onset_consensus` | onset consensus produced a value (`metadata.onset_method_consensus`) |
+| `legacy_tempo` | the legacy tempo estimator ran (two or more onsets) |
+| `tempogram` | the tempogram tempo estimator ran (the STFT has frames) |
+| `multi_resolution` | the multi-resolution tempogram result was used |
+| `octave_doubling` | the tempo octave choice doubled the BPM |
+| `state_space_beats` | the beat grid is not empty |
+| `hpcp` / `chroma` | key detection extracted HPCP or chroma, by `key.hpcp` |
+| `key_templates` | a key was found |
+
+Which tempo estimate set the BPM is in `metadata.tempo_diagnostics.selected`.
+
 ### Confidence
 
-`compute_confidence(&result)` is called after assembly and its scores are logged at debug level.
-They are **not** stored in the result; callers call `compute_confidence` themselves.
+`compute_confidence(&result)` (`src/analysis/confidence.rs`) is called after assembly. Its
+output is stored in `result.confidence` and logged at debug level.
 
 ---
 
@@ -447,7 +486,7 @@ Tempogram path (primary)
   ├─ novelty -> tempograms -> fold/score/select (-> multi-resolution if ambiguous)
   └─ bpm
 
-Legacy path (fallback, or force_legacy_bpm)
+Legacy path (always runs with two or more onsets; used if the tempogram gives no estimate)
   ├─ onset list (consensus or energy flux)
   ├─ autocorrelation + comb filterbank + merge (+ guardrails)
   └─ bpm
@@ -455,7 +494,8 @@ Legacy path (fallback, or force_legacy_bpm)
 Either path -> BPM refinement
 ```
 
-It also serves as the comparison estimate for `enable_bpm_fusion` and for A/B tests.
+The legacy estimator's result is used only as a fallback. Its errors are logged and don't fail
+the analysis.
 
 ---
 
@@ -483,8 +523,12 @@ Run it without arguments to list the flags; most `AnalysisConfig` fields have on
 
 ## Appendix: module map
 
+The `features` and `preprocessing` modules are private unless the crate is built with the
+`unstable` feature.
+
 | Stage | Pipeline file | Algorithm entry points | Algorithm files |
 |---|---|---|---|
+| Config validation | — | `AnalysisConfig::validate` | `src/config.rs` |
 | Preprocessing | `src/pipeline/preprocess.rs` | `normalize`, `detect_and_trim` | `src/preprocessing/*` |
 | Onsets | `src/pipeline/onsets.rs`, `src/pipeline/tempo.rs` | `detect_energy_flux_onsets`, `vote_onsets` | `src/features/onset/*` |
 | STFT | `src/pipeline/spectrogram.rs` | `compute_stft` | `src/features/chroma/extractor.rs` |
@@ -493,8 +537,9 @@ Run it without arguments to list the flags; most `AnalysisConfig` fields have on
 | BPM refinement | `src/pipeline/tempo.rs` | `refine_bpm` | `src/features/period/refine.rs` |
 | Tempo octave | `src/pipeline/beats.rs` | `choose` | `src/features/period/octave.rs` |
 | Beat grid | `src/pipeline/beats.rs` | `onset_strength`, `track`, `bar_phase` | `src/features/beat_tracking/state_space.rs` |
-| Key | `src/pipeline/key.rs` | `extract_chroma_with_options`, `detect_key` | `src/features/chroma/*`, `src/features/key/*` |
+| Key | `src/pipeline/key.rs` | `harmonic_spectrogram_time_mask`, `extract_hpcp_from_spectrogram_with_options_and_energy`, `detect_key` | `src/features/chroma/*`, `src/features/key/*` |
 | Warnings | `src/pipeline/report.rs` | `confidence_warnings` | — |
+| Methods list, assembly | `src/lib.rs` | `analyze_audio` | `src/analysis/result.rs` |
 | Confidence | `src/lib.rs` | `compute_confidence` | `src/analysis/confidence.rs` |
 
 ---
@@ -518,7 +563,7 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 
 #### Preprocessing
 
-- **Empty/invalid input**: early exit before any DSP work.
+- **Invalid config or empty/invalid input**: early exit before any DSP work.
 - **"Audio is entirely silent after trimming"**: trimming removed everything (hard error).
 
 #### Onset detection
@@ -530,6 +575,8 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 #### BPM estimation (tempogram)
 
 - **"Could not compute STFT for tempogram"**: the tempogram can't run; legacy fallback.
+- **"Legacy tempo estimation failed, continuing without it: …"**: the legacy estimator returned
+  an error; the analysis goes on without it.
 - **"Tempogram BPM detection failed: …"**: the tempogram errored; legacy fallback.
 - **`Tempogram metrical selection: chosen …`**: chosen tempo and its FFT/autocorrelation
   evidence.
@@ -549,7 +596,7 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 
 #### Key detection
 
-- **"Skipping key detection: insufficient samples …"**: input shorter than one frame.
+- **"Skipping key detection: insufficient samples …"**: input shorter than one key FFT frame.
 - **"Detected key: … confidence … clarity …"**: low clarity often means ambiguous tonality.
 
 ### Common "what happened?" cases

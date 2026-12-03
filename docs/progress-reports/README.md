@@ -9,7 +9,9 @@ Things that have changed since they were written include:
 - the pipeline layout (`analyze_audio` was split into stages under `src/pipeline/` in 1.2.0),
 - key detection (1.1.0 removed the separate major/minor score normalization),
 - BPM precision and beat-grid timing (1.1.0),
-- several `AnalysisConfig` defaults.
+- several `AnalysisConfig` defaults,
+- the config names: 2.0 grouped `AnalysisConfig` and removed the experiment switches (see
+  [`MIGRATION.md`](../../MIGRATION.md)).
 
 For current behaviour see [`PIPELINE.md`](../../PIPELINE.md), the
 [`CHANGELOG`](../../CHANGELOG.md) and the [API documentation](https://docs.rs/stratum-dsp).
