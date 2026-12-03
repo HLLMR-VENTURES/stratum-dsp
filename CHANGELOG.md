@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
 New features (v2 phase 7). No breaking API changes. `analyze_audio`, `analyze_bpm` and
 `analyze_key` are not changed.
 
@@ -470,7 +472,8 @@ println!("BPM: {:.1} | Key: {} ({})",
 - Unused dependencies: `ndarray`, `ndarray-linalg`
 - Unimplemented public IO stubs moved out of the crate (archived under `archive/`)
 
-[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.5.0...v2.0.0
 [1.5.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.0...v1.4.1

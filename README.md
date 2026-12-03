@@ -330,7 +330,8 @@ these numbers with one script and one `cargo run`; the method, metrics and per-t
 are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
 Version 2.0.0. It changes the API, not the analysis: its BPM, key and beat results are the
-same as 1.5.0's on every track. The figures were measured on Linux, one thread, 2026-12-03,
+same as 1.5.0's on every track. 2.1.0 adds features and gives the same results as 2.0.0 on
+every track (checked 2026-12-03). The figures were measured on Linux, one thread, 2026-12-03,
 at commit `889dc99` (the 2.0 code). 1.5.0 took 1.18 s per track in the same setup. The 1.4.1
 column is the release before 1.5.0, on the same data.
 
@@ -364,7 +365,8 @@ original v1 annotations, Accuracy1 is 63.4 % and Accuracy2 78.8 % (1.4.1: 53.5 %
 
 **Beat grid.** GiantSteps has no beat annotations, so beats are measured on two other public
 datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Version 2.0.0, measured on
-Linux, 2026-12-03, at commit `889dc99`; every beat and downbeat time is the same as 1.5.0's:
+Linux, 2026-12-03, at commit `889dc99`; every beat and downbeat time is the same as 1.5.0's
+and 2.1.0's:
 
 | Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.4.1 beat F |
 |---|---|---|---|---|---|
