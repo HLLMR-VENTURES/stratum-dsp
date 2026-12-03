@@ -77,6 +77,8 @@
 
 mod analysis;
 mod config;
+#[cfg(feature = "decode")]
+mod decode;
 mod error;
 mod pipeline;
 mod waveform;
@@ -106,6 +108,8 @@ pub use config::{
     AnalysisConfig, DiagnosticsConfig, KeyConfig, LegacyTempoConfig, NormalizationMethod,
     OnsetConfig, PreprocessConfig, TemplateSet, TempoConfig, TempogramConfig,
 };
+#[cfg(feature = "decode")]
+pub use decode::{analyze_file, decode_file, DecodedAudio};
 pub use error::AnalysisError;
 pub use waveform::{
     waveform_overview, WaveformOverview, LOW_MID_CROSSOVER_HZ, MID_HIGH_CROSSOVER_HZ,

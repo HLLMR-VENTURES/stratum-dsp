@@ -31,10 +31,16 @@ rustfft = "6.2"
 serde = { version = "1", features = ["derive"] }
 log = "0.4"
 
+# Optional file decoding (`decode` feature). Default features (WAV, FLAC, OGG/Vorbis, MKV,
+# ID3/APE tags, SIMD) plus the formats DJ libraries hold: MP3, AAC/M4A, ALAC, AIFF.
+symphonia = { version = "0.6.1", optional = true, features = ["mp3", "aac", "isomp4", "alac", "aiff"] }
+
 [dev-dependencies]
 # Used only by the examples (file decoding, JSON output, batch parallelism). The library itself
 # takes decoded samples and does not depend on these (v1.1: moved out of [dependencies]).
-symphonia = { version = "0.5", features = ["all"] }
+# Renamed so it does not clash with the optional 0.6 `symphonia` dependency (`decode` feature)
+# while the examples still have their own 0.5 decode loops.
+symphonia05 = { package = "symphonia", version = "0.5", features = ["all"] }
 serde_json = "1"
 rayon = "1.8"
 env_logger = "0.11"
@@ -46,6 +52,9 @@ default = []
 # Makes the internal `features` and `preprocessing` modules public. Outside semver: any 2.x
 # release may change them.
 unstable = []
+# `decode_file` and `analyze_file`: decode audio files with Symphonia. Off by default to keep
+# WebAssembly builds and the dependency tree small.
+decode = ["dep:symphonia"]
 
 [package.metadata.docs.rs]
 # Document the `unstable` modules too.

@@ -24,8 +24,7 @@ pub enum AnalysisError {
     /// Invalid input parameters
     InvalidInput(String),
 
-    /// Audio decoding error. The library does not decode audio and does not return this
-    /// variant; it is available to callers that wrap decoding and analysis together.
+    /// Audio decoding error, from `decode_file` and `analyze_file` (feature `decode`).
     DecodingError(String),
 
     /// Processing error during analysis

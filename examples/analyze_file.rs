@@ -6,14 +6,14 @@
 use std::env;
 use std::fs::File;
 use stratum_dsp::{analyze_audio, AnalysisConfig};
-use symphonia::core::audio::{AudioBufferRef, Signal};
-use symphonia::core::codecs::DecoderOptions;
-use symphonia::core::formats::FormatOptions;
-use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
-use symphonia::core::sample::i24;
-use symphonia::default::get_probe;
+use symphonia05::core::audio::{AudioBufferRef, Signal};
+use symphonia05::core::codecs::DecoderOptions;
+use symphonia05::core::formats::FormatOptions;
+use symphonia05::core::io::MediaSourceStream;
+use symphonia05::core::meta::MetadataOptions;
+use symphonia05::core::probe::Hint;
+use symphonia05::core::sample::i24;
+use symphonia05::default::get_probe;
 
 /// Convert i24 to f32
 fn i24_to_f32(sample: i24) -> f32 {
@@ -47,12 +47,12 @@ fn decode_audio_file(path: &str) -> Result<(Vec<f32>, u32), Box<dyn std::error::
     let track = format
         .tracks()
         .iter()
-        .find(|t| t.codec_params.codec != symphonia::core::codecs::CODEC_TYPE_NULL)
+        .find(|t| t.codec_params.codec != symphonia05::core::codecs::CODEC_TYPE_NULL)
         .ok_or("No supported audio tracks found")?;
 
     let track_id = track.id;
     let mut decoder =
-        symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
+        symphonia05::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
 
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
     let mut all_samples = Vec::new();
@@ -63,7 +63,7 @@ fn decode_audio_file(path: &str) -> Result<(Vec<f32>, u32), Box<dyn std::error::
         // analyzing truncated audio (1.3.0 review finding 19).
         let packet = match format.next_packet() {
             Ok(p) => p,
-            Err(symphonia::core::errors::Error::IoError(e))
+            Err(symphonia05::core::errors::Error::IoError(e))
                 if e.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
                 break
@@ -179,7 +179,7 @@ fn decode_audio_file(path: &str) -> Result<(Vec<f32>, u32), Box<dyn std::error::
 
                 all_samples.extend(samples_f32);
             }
-            Err(symphonia::core::errors::Error::DecodeError(_)) => {
+            Err(symphonia05::core::errors::Error::DecodeError(_)) => {
                 // Skip decode errors (can happen with corrupted packets)
                 continue;
             }

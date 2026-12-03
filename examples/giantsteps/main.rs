@@ -22,13 +22,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 use stratum_dsp::{analyze_bpm, analyze_key, AnalysisConfig, Key};
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
-use symphonia::core::errors::Error as SymError;
-use symphonia::core::formats::FormatOptions;
-use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
+use symphonia05::core::audio::SampleBuffer;
+use symphonia05::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia05::core::errors::Error as SymError;
+use symphonia05::core::formats::FormatOptions;
+use symphonia05::core::io::MediaSourceStream;
+use symphonia05::core::meta::MetadataOptions;
+use symphonia05::core::probe::Hint;
 
 struct Args {
     data: PathBuf,
@@ -112,7 +112,7 @@ fn decode_mono(path: &Path) -> Result<(Vec<f32>, u32), String> {
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
     hint.with_extension("mp3");
-    let probed = symphonia::default::get_probe()
+    let probed = symphonia05::default::get_probe()
         .format(
             &hint,
             mss,
@@ -128,7 +128,7 @@ fn decode_mono(path: &Path) -> Result<(Vec<f32>, u32), String> {
         .ok_or("no audio track")?;
     let track_id = track.id;
     let mut sample_rate = track.codec_params.sample_rate;
-    let mut decoder = symphonia::default::get_codecs()
+    let mut decoder = symphonia05::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())
         .map_err(|e| format!("codec: {e}"))?;
 
