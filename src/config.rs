@@ -284,15 +284,6 @@ pub struct AnalysisConfig {
     /// Default: 512.
     pub key_stft_hop_size: usize,
 
-    /// Enable multi-scale key detection (ensemble voting across multiple time scales).
-    ///
-    /// This runs key detection at multiple segment lengths (short, medium, long) and aggregates
-    /// results using clarity-weighted voting. This captures both local and global key information,
-    /// improving robustness on tracks with key changes or varying harmonic stability.
-    ///
-    /// Default: false (use single-scale detection).
-    pub enable_key_multi_scale: bool,
-
     /// Template set to use for key detection.
     ///
     /// - `KrumhanslKessler`: Krumhansl-Kessler (1982) templates (empirical, from listening experiments)
@@ -321,23 +312,6 @@ pub struct AnalysisConfig {
     ///
     /// Default: 0.5 (equal weight with K-K).
     pub key_ensemble_temperley_weight: f32,
-
-    /// Segment lengths (in frames) for multi-scale key detection.
-    /// Multiple scales are processed and aggregated with clarity-weighted voting.
-    /// Default: [120, 360, 720] (approximately 2s, 6s, 12s at typical frame rates).
-    pub key_multi_scale_lengths: Vec<usize>,
-
-    /// Hop size (in frames) between segments for multi-scale detection.
-    /// Default: 60 (approximately 1s at typical frame rates).
-    pub key_multi_scale_hop: usize,
-
-    /// Minimum clarity threshold for including a segment in multi-scale aggregation.
-    /// Default: 0.20.
-    pub key_multi_scale_min_clarity: f32,
-
-    /// Optional weights for each scale in multi-scale detection (if empty, all scales weighted equally).
-    /// Length should match `key_multi_scale_lengths`. Default: empty (equal weights).
-    pub key_multi_scale_weights: Vec<f32>,
 
     /// Enable per-track tuning compensation for key detection.
     ///
@@ -559,11 +533,6 @@ impl Default for AnalysisConfig {
             enable_key_stft_override: true,
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
-            enable_key_multi_scale: false,
-            key_multi_scale_lengths: vec![120, 360, 720], // ~2s, 6s, 12s at typical frame rates
-            key_multi_scale_hop: 60,                      // ~1s
-            key_multi_scale_min_clarity: 0.20,
-            key_multi_scale_weights: vec![], // Equal weights by default
             key_template_set: TemplateSet::FaraldoBraw,
             enable_key_ensemble: false,
             key_ensemble_kk_weight: 0.5,

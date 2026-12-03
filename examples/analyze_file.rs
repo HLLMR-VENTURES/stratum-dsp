@@ -235,9 +235,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fn parse_usize(args: &[String], name: &str) -> Option<usize> {
         arg_value(args, name).and_then(|v| v.parse::<usize>().ok())
     }
-    fn parse_string(args: &[String], name: &str) -> Option<String> {
-        arg_value(args, name)
-    }
 
     let debug_track_id = arg_value(&args, "--debug-track-id").and_then(|v| v.parse::<u32>().ok());
     let debug_gt_bpm = arg_value(&args, "--debug-gt-bpm").and_then(|v| v.parse::<f32>().ok());
@@ -300,40 +297,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(n) = parse_usize(&args, "--key-stft-hop-size") {
         config.enable_key_stft_override = true;
         config.key_stft_hop_size = n.max(1);
-    }
-
-    // Key multi-scale detection (ensemble voting across multiple time scales)
-    let key_multi_scale = args.contains(&"--key-multi-scale".to_string());
-    let no_key_multi_scale = args.contains(&"--no-key-multi-scale".to_string());
-    if no_key_multi_scale {
-        config.enable_key_multi_scale = false;
-    }
-    if key_multi_scale {
-        config.enable_key_multi_scale = true;
-    }
-    // Parse multi-scale lengths (comma-separated frame counts)
-    if let Some(s) = parse_string(&args, "--key-multi-scale-lengths") {
-        let lengths: Result<Vec<usize>, _> = s.split(',').map(|x| x.trim().parse()).collect();
-        if let Ok(lens) = lengths {
-            config.key_multi_scale_lengths = lens;
-            config.enable_key_multi_scale = true;
-        }
-    }
-    if let Some(n) = parse_usize(&args, "--key-multi-scale-hop") {
-        config.key_multi_scale_hop = n.max(1);
-        config.enable_key_multi_scale = true;
-    }
-    if let Some(x) = parse_f32(&args, "--key-multi-scale-min-clarity") {
-        config.key_multi_scale_min_clarity = x.clamp(0.0, 1.0);
-        config.enable_key_multi_scale = true;
-    }
-    // Parse multi-scale weights (comma-separated floats)
-    if let Some(s) = parse_string(&args, "--key-multi-scale-weights") {
-        let weights: Result<Vec<f32>, _> = s.split(',').map(|x| x.trim().parse()).collect();
-        if let Ok(wts) = weights {
-            config.key_multi_scale_weights = wts;
-            config.enable_key_multi_scale = true;
-        }
     }
 
     // Key template set selection

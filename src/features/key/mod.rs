@@ -11,8 +11,7 @@ pub mod key_clarity;
 pub mod templates;
 
 pub use detector::{
-    detect_key, detect_key_ensemble, detect_key_multi_scale, detect_key_weighted,
-    detect_key_weighted_mode_heuristic,
+    detect_key, detect_key_ensemble, detect_key_weighted, detect_key_weighted_mode_heuristic,
 };
 pub use key_changes::{detect_key_changes, KeyChange, KeyChangeResult};
 pub use key_clarity::compute_key_clarity;

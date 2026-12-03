@@ -209,21 +209,6 @@ def main():
 
 
 
-    # Key multi-scale detection (pass-through to analyze_file)
-    parser.add_argument(
-        "--key-multi-scale",
-        action="store_true",
-        help="Enable multi-scale key detection (ensemble voting across multiple time scales).",
-    )
-    parser.add_argument(
-        "--no-key-multi-scale",
-        action="store_true",
-        help="Disable multi-scale key detection (use single-scale detection).",
-    )
-    parser.add_argument("--key-multi-scale-lengths", type=str, default=None)
-    parser.add_argument("--key-multi-scale-hop", type=int, default=None)
-    parser.add_argument("--key-multi-scale-min-clarity", type=float, default=None)
-    parser.add_argument("--key-multi-scale-weights", type=str, default=None)
 
     # Key template set selection (pass-through to analyze_file)
     parser.add_argument(
@@ -436,19 +421,6 @@ def main():
 
 
 
-    # Pass-through key multi-scale flags (if provided)
-    if args.key_multi_scale:
-        extra_args.append("--key-multi-scale")
-    if args.no_key_multi_scale:
-        extra_args.append("--no-key-multi-scale")
-    if args.key_multi_scale_lengths is not None:
-        extra_args += ["--key-multi-scale-lengths", args.key_multi_scale_lengths]
-    if args.key_multi_scale_hop is not None:
-        extra_args += ["--key-multi-scale-hop", str(int(args.key_multi_scale_hop))]
-    if args.key_multi_scale_min_clarity is not None:
-        extra_args += ["--key-multi-scale-min-clarity", str(float(args.key_multi_scale_min_clarity))]
-    if args.key_multi_scale_weights is not None:
-        extra_args += ["--key-multi-scale-weights", args.key_multi_scale_weights]
 
     # Pass-through key template set flags (if provided)
     if args.key_template_temperley:

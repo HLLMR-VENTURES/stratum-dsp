@@ -37,7 +37,7 @@ pub(crate) fn detect_key(
         use crate::features::chroma::normalization::sharpen_chroma;
         use crate::features::chroma::smoothing::smooth_chroma;
         use crate::features::key::{
-            compute_key_clarity, detect_key_ensemble, detect_key_multi_scale, detect_key_weighted,
+            compute_key_clarity, detect_key_ensemble, detect_key_weighted,
             detect_key_weighted_mode_heuristic, KeyDetectionResult, KeyTemplates,
         };
 
@@ -221,40 +221,12 @@ pub(crate) fn detect_key(
                         config.key_ensemble_kk_weight,
                         config.key_ensemble_temperley_weight,
                     )
-                // Optional: multi-scale key detection (ensemble voting across multiple time scales).
                 } else {
                     // Detect key using templates (selected template set)
                     let templates = KeyTemplates::new_with_template_set(config.key_template_set);
 
-                    if config.enable_key_multi_scale
-                        && !config.key_multi_scale_lengths.is_empty()
-                        && chroma_slice.len()
-                            >= *config.key_multi_scale_lengths.iter().min().unwrap_or(&1)
-                    {
-                        detect_key_multi_scale(
-                            chroma_slice,
-                            &templates,
-                            None,
-                            &config.key_multi_scale_lengths,
-                            config.key_multi_scale_hop.max(1),
-                            config.key_multi_scale_min_clarity.clamp(0.0, 1.0),
-                            if config.key_multi_scale_weights.is_empty() {
-                                None
-                            } else {
-                                Some(&config.key_multi_scale_weights)
-                            },
-                            config.enable_key_mode_heuristic,
-                            config.key_mode_third_ratio_margin,
-                            if config.enable_key_mode_heuristic {
-                                config.key_mode_flip_min_score_ratio
-                            } else {
-                                0.0
-                            },
-                            config.enable_key_minor_harmonic_bonus,
-                            config.key_minor_leading_tone_bonus_weight,
-                        )
                     // Optional: segment voting (windowed detection + clarity-weighted score accumulation).
-                    } else if config.enable_key_segment_voting
+                    if config.enable_key_segment_voting
                         && chroma_slice.len() >= config.key_segment_len_frames.max(1)
                         && config.key_segment_len_frames >= 120
                         && config.key_segment_hop_frames >= 1
