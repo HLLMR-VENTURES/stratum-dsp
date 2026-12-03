@@ -10,7 +10,7 @@ pub mod key_changes;
 pub mod key_clarity;
 pub mod templates;
 
-pub use detector::{detect_key, detect_key_weighted};
+pub use detector::detect_key;
 pub use key_changes::{detect_key_changes, KeyChange, KeyChangeResult};
 pub use key_clarity::compute_key_clarity;
 pub use templates::KeyTemplates;

@@ -57,23 +57,7 @@ pub fn detect_key(
     chroma_vectors: &[Vec<f32>],
     templates: &KeyTemplates,
 ) -> Result<KeyDetectionResult, AnalysisError> {
-    detect_key_weighted(chroma_vectors, templates, None)
-}
-
-/// Detect musical key from chroma vectors with optional per-frame weights.
-///
-/// This is a small but important upgrade over simple averaging: weighting allows the caller to
-/// emphasize frames with stronger/cleaner tonality (e.g., suppress percussive/noisy frames).
-pub fn detect_key_weighted(
-    chroma_vectors: &[Vec<f32>],
-    templates: &KeyTemplates,
-    frame_weights: Option<&[f32]>,
-) -> Result<KeyDetectionResult, AnalysisError> {
-    log::debug!(
-        "Detecting key from {} chroma vectors (weighted={})",
-        chroma_vectors.len(),
-        frame_weights.is_some()
-    );
+    log::debug!("Detecting key from {} chroma vectors", chroma_vectors.len());
 
     if chroma_vectors.is_empty() {
         return Err(AnalysisError::InvalidInput(
@@ -100,34 +84,21 @@ pub fn detect_key_weighted(
         }
     }
 
-    if let Some(w) = frame_weights {
-        if w.len() != chroma_vectors.len() {
-            return Err(AnalysisError::InvalidInput(format!(
-                "frame_weights length mismatch: got {}, expected {}",
-                w.len(),
-                chroma_vectors.len()
-            )));
-        }
-    }
-
-    // Step 1: Compute weighted scores for all 24 keys.
-    //
-    // We keep the scoring frame-based (sum of dot products) so we can apply frame weights
-    // without constructing a potentially biased global histogram.
+    // Step 1: Score all 24 keys: the sum over frames of each frame's dot product with the
+    // key's template.
     let mut scores = Vec::with_capacity(24);
-    let weights = frame_weights;
 
     // Major keys (0-11)
     for key_idx in 0..12 {
         let template = templates.get_major_template(key_idx);
-        let score = weighted_sum_dot(chroma_vectors, weights, template);
+        let score = sum_dot(chroma_vectors, template);
         scores.push((Key::Major(key_idx), score));
     }
 
     // Minor keys (0-11)
     for key_idx in 0..12 {
         let template = templates.get_minor_template(key_idx);
-        let score = weighted_sum_dot(chroma_vectors, weights, template);
+        let score = sum_dot(chroma_vectors, template);
         scores.push((Key::Minor(key_idx), score));
     }
 
@@ -259,196 +230,22 @@ pub fn detect_key_weighted(
     })
 }
 
-/// Median key detection: detect key from multiple short segments and select median key.
-///
-/// This approach divides the track into multiple short overlapping segments, detects key
-/// for each segment, and selects the median key (most common key across segments). This
-/// helps handle brief modulations, breakdowns, or ambiguous sections that might bias
-/// a global average.
-///
-/// # Arguments
-///
-/// * `chroma_vectors` - Vector of 12-element chroma vectors (one per frame)
-/// * `templates` - Key templates
-/// * `frame_weights` - Optional per-frame weights
-/// * `segment_length_frames` - Length of each segment in frames (default: ~4 seconds)
-/// * `segment_hop_frames` - Hop size between segments in frames (default: ~1 second)
-/// * `min_segments` - Minimum number of segments required (default: 3)
-///
-/// # Returns
-///
-/// Key detection result with median key across segments
-pub fn detect_key_median(
-    chroma_vectors: &[Vec<f32>],
-    templates: &KeyTemplates,
-    frame_weights: Option<&[f32]>,
-    segment_length_frames: usize,
-    segment_hop_frames: usize,
-    min_segments: usize,
-) -> Result<KeyDetectionResult, AnalysisError> {
-    if chroma_vectors.is_empty() {
-        return Err(AnalysisError::InvalidInput(
-            "Empty chroma vectors".to_string(),
-        ));
-    }
-
-    let seg_len = segment_length_frames.min(chroma_vectors.len()).max(120); // Not a simple clamp: min first, then max
-    let hop = segment_hop_frames.max(1);
-    let min_seg = min_segments.max(1);
-
-    // Detect key for each segment
-    let mut segment_keys = Vec::new();
-    let mut segment_scores = Vec::new();
-    let mut start = 0usize;
-
-    while start + seg_len <= chroma_vectors.len() {
-        let seg = &chroma_vectors[start..start + seg_len];
-        let wseg = frame_weights.and_then(|w| {
-            if start + seg_len <= w.len() {
-                Some(&w[start..start + seg_len])
-            } else {
-                None
-            }
-        });
-
-        match detect_key_weighted(seg, templates, wseg) {
-            Ok(result) => {
-                segment_keys.push(result.key);
-                segment_scores.push(result);
-            }
-            Err(_) => {
-                // Skip failed segments
-            }
-        }
-
-        start += hop;
-    }
-
-    if segment_keys.len() < min_seg {
-        // Fallback to global detection if not enough segments
-        return detect_key_weighted(chroma_vectors, templates, frame_weights);
-    }
-
-    // Count key occurrences (weighted by confidence)
-    let mut key_counts: std::collections::HashMap<Key, (usize, f32)> =
-        std::collections::HashMap::new();
-    for (key, result) in segment_keys.iter().zip(segment_scores.iter()) {
-        let entry = key_counts.entry(*key).or_insert((0, 0.0));
-        entry.0 += 1;
-        entry.1 += result.confidence;
-    }
-
-    // Select median key (most common, with confidence as tiebreaker)
-    let (median_key, (count, _total_conf)) = key_counts
-        .iter()
-        .max_by(|a, b| {
-            // First by count, then by total confidence
-            match a.1 .0.cmp(&b.1 .0) {
-                std::cmp::Ordering::Equal => {
-                    a.1 .1
-                        .partial_cmp(&b.1 .1)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                }
-                other => other,
-            }
-        })
-        .unwrap();
-
-    // Compute aggregate scores from all segments for the median key
-    let mut aggregate_scores: Vec<(Key, f32)> = Vec::with_capacity(24);
-    for key_idx in 0..24 {
-        let key = if key_idx < 12 {
-            Key::Major(key_idx as u32)
-        } else {
-            Key::Minor((key_idx - 12) as u32)
-        };
-
-        // Sum scores for this key across all segments
-        let mut total_score = 0.0f32;
-        let mut total_weight = 0.0f32;
-        for result in &segment_scores {
-            if let Some((_, score)) = result.all_scores.iter().find(|(k, _)| *k == key) {
-                total_score += *score * result.confidence;
-                total_weight += result.confidence;
-            }
-        }
-
-        let avg_score = if total_weight > 0.0 {
-            total_score / total_weight
-        } else {
-            0.0
-        };
-
-        aggregate_scores.push((key, avg_score));
-    }
-
-    // Sort by aggregate score
-    aggregate_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-
-    // Use median key, but compute confidence from aggregate scores
-    let median_score = aggregate_scores
-        .iter()
-        .find(|(k, _)| *k == *median_key)
-        .map(|(_, s)| *s)
-        .unwrap_or(0.0);
-    let second_score = aggregate_scores
-        .iter()
-        .find(|(k, _)| *k != *median_key)
-        .map(|(_, s)| *s)
-        .unwrap_or(0.0);
-
-    let confidence = if median_score > 0.0 {
-        ((median_score - second_score) / median_score).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-
-    let top_n = 3;
-    let top_keys: Vec<(Key, f32)> = aggregate_scores.iter().take(top_n).cloned().collect();
-
-    log::debug!(
-        "Median key detection: {:?} (appeared in {}/{} segments, confidence: {:.4})",
-        median_key,
-        count,
-        segment_keys.len(),
-        confidence
-    );
-
-    Ok(KeyDetectionResult {
-        key: *median_key,
-        confidence,
-        all_scores: aggregate_scores,
-        top_keys,
-    })
-}
-
 /// Compute dot product between two vectors.
 fn dot_product(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
 }
 
-/// Sum dot products across frames, optionally applying per-frame weights.
 /// Sort key scores highest-first. NaN-safe (`total_cmp`) and stable, so equal scores keep
 /// their original order and results are deterministic across runs.
 pub(crate) fn sort_scores_desc(scores: &mut [(Key, f32)]) {
     scores.sort_by(|a, b| b.1.total_cmp(&a.1));
 }
 
-fn weighted_sum_dot(chroma_vectors: &[Vec<f32>], weights: Option<&[f32]>, template: &[f32]) -> f32 {
+/// Sum of the dot products of each frame with `template`.
+fn sum_dot(chroma_vectors: &[Vec<f32>], template: &[f32]) -> f32 {
     let mut acc = 0.0f32;
-    match weights {
-        None => {
-            for chroma in chroma_vectors {
-                acc += dot_product(chroma, template);
-            }
-        }
-        Some(w) => {
-            for (chroma, &wt) in chroma_vectors.iter().zip(w.iter()) {
-                if wt > 0.0 {
-                    acc += wt * dot_product(chroma, template);
-                }
-            }
-        }
+    for chroma in chroma_vectors {
+        acc += dot_product(chroma, template);
     }
     acc
 }
@@ -550,14 +347,12 @@ mod tests {
     }
 
     #[test]
-    fn test_average_chroma() {
-        // Historical test placeholder: key detector no longer exposes average-chroma directly.
-        // Keep a sanity check that weighted scoring behaves sensibly.
+    fn test_detect_key_all_zero_chroma() {
+        // Silent frames carry no evidence: detection still succeeds, with zero confidence.
         let templates = KeyTemplates::new();
         let chroma_vectors = vec![vec![0.0f32; 12]; 10];
-        let weights = vec![0.0f32; 10];
-        let result = detect_key_weighted(&chroma_vectors, &templates, Some(&weights));
-        assert!(result.is_ok());
+        let result = detect_key(&chroma_vectors, &templates).unwrap();
+        assert_eq!(result.confidence, 0.0);
     }
 
     #[test]

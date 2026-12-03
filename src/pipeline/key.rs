@@ -39,13 +39,13 @@ pub(crate) fn detect_key(
         use crate::features::chroma::extractor::compute_stft;
         use crate::features::chroma::extractor::{
             extract_chroma_from_spectrogram_with_options_and_energy,
-            extract_hpcp_from_spectrogram_with_options_and_energy_tuned,
-            harmonic_spectrogram_time_mask, smooth_spectrogram_time,
+            extract_hpcp_from_spectrogram_with_options_and_energy, harmonic_spectrogram_time_mask,
+            smooth_spectrogram_time,
         };
         use crate::features::chroma::normalization::sharpen_chroma;
         use crate::features::chroma::smoothing::smooth_chroma;
         use crate::features::key::{
-            compute_key_clarity, detect_key_weighted, KeyDetectionResult, KeyTemplates,
+            compute_key_clarity, detect_key, KeyDetectionResult, KeyTemplates,
         };
 
         let key_hop_size = if config.key.stft_override {
@@ -105,12 +105,11 @@ pub(crate) fn detect_key(
         };
 
         let chroma_call = if config.key.hpcp {
-            extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
+            extract_hpcp_from_spectrogram_with_options_and_energy(
                 &spec_for_key,
                 sample_rate,
                 key_fft_size,
                 config.key.soft_mapping_sigma,
-                0.0,
                 config.key.hpcp_peaks_per_frame,
                 config.key.hpcp_num_harmonics,
                 config.key.hpcp_harmonic_decay,
@@ -150,7 +149,7 @@ pub(crate) fn detect_key(
                 // Detect key using templates (selected template set)
                 let templates = KeyTemplates::new_with_template_set(config.key.templates);
                 let key_call: Result<KeyDetectionResult, AnalysisError> =
-                    detect_key_weighted(chroma_slice, &templates, None);
+                    detect_key(chroma_slice, &templates);
 
                 match key_call {
                     Ok(key_result) => {

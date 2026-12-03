@@ -270,24 +270,6 @@ fn frame_to_chroma(
     soft_mapping: bool,
     soft_mapping_sigma: f32,
 ) -> Result<Vec<f32>, AnalysisError> {
-    frame_to_chroma_tuned(
-        magnitude_frame,
-        sample_rate,
-        fft_size,
-        soft_mapping,
-        soft_mapping_sigma,
-        0.0,
-    )
-}
-
-fn frame_to_chroma_tuned(
-    magnitude_frame: &[f32],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping: bool,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
-) -> Result<Vec<f32>, AnalysisError> {
     // Initialize chroma vector (12 semitone classes)
     let mut chroma = vec![0.0f32; 12];
 
@@ -312,9 +294,9 @@ fn frame_to_chroma_tuned(
             break;
         }
 
-        // Convert frequency to semitone (and apply optional tuning compensation).
+        // Convert frequency to semitone.
         // Formula: semitone = 12 * log2(freq / 440.0) + 57.0
-        let semitone = 12.0 * (freq / A4_FREQ).log2() + SEMITONE_OFFSET - tuning_offset_semitones;
+        let semitone = 12.0 * (freq / A4_FREQ).log2() + SEMITONE_OFFSET;
 
         // Light magnitude compression to reduce dominance of broadband energy.
         // (Key/chroma benefits from compressing dynamic range in real-world mixes.)
@@ -385,12 +367,11 @@ fn frame_to_chroma_tuned(
 /// This is a lightweight approximation intended for real-world mixes (DJ tracks), while still using
 /// the existing STFT front-end (no CQT required).
 #[allow(clippy::too_many_arguments)]
-fn frame_to_hpcp_tuned(
+fn frame_to_hpcp(
     magnitude_frame: &[f32],
     sample_rate: u32,
     fft_size: usize,
     soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
     peaks_per_frame: usize,
     num_harmonics: usize,
     harmonic_decay: f32,
@@ -463,7 +444,7 @@ fn frame_to_hpcp_tuned(
             // chroma folds octaves, so only its pitch class matters.
             let fh = f0 / (h as f32);
 
-            let semitone = 12.0 * (fh / A4_FREQ).log2() + SEMITONE_OFFSET - tuning_offset_semitones;
+            let semitone = 12.0 * (fh / A4_FREQ).log2() + SEMITONE_OFFSET;
             let semitone_pc = semitone.rem_euclid(12.0);
             let primary_pc = semitone_pc.round().rem_euclid(12.0);
             let primary_class = primary_pc as i32;
@@ -492,50 +473,6 @@ fn frame_to_hpcp_tuned(
     Ok(pc)
 }
 
-/// Extract chroma vectors from a precomputed magnitude spectrogram.
-///
-/// This is equivalent to `extract_chroma_with_options`, but avoids recomputing the STFT when the
-/// caller already has magnitude frames (e.g., tempogram pipeline).
-pub fn extract_chroma_from_spectrogram_with_options(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping: bool,
-    soft_mapping_sigma: f32,
-) -> Result<Vec<Vec<f32>>, AnalysisError> {
-    if magnitude_spec_frames.is_empty() {
-        return Ok(Vec::new());
-    }
-    let n_bins = magnitude_spec_frames[0].len();
-    if n_bins == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Empty spectrogram frames".to_string(),
-        ));
-    }
-    for (i, f) in magnitude_spec_frames.iter().enumerate() {
-        if f.len() != n_bins {
-            return Err(AnalysisError::InvalidInput(format!(
-                "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
-                n_bins,
-                i,
-                f.len()
-            )));
-        }
-    }
-
-    let mut chroma_vectors = Vec::with_capacity(magnitude_spec_frames.len());
-    for frame in magnitude_spec_frames {
-        chroma_vectors.push(frame_to_chroma(
-            frame,
-            sample_rate,
-            fft_size,
-            soft_mapping,
-            soft_mapping_sigma,
-        )?);
-    }
-    Ok(chroma_vectors)
-}
-
 /// Extract chroma vectors and per-frame energy (sum of squared magnitudes) from a spectrogram.
 pub fn extract_chroma_from_spectrogram_with_options_and_energy(
     magnitude_spec_frames: &[Vec<f32>],
@@ -543,26 +480,6 @@ pub fn extract_chroma_from_spectrogram_with_options_and_energy(
     fft_size: usize,
     soft_mapping: bool,
     soft_mapping_sigma: f32,
-) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
-    extract_chroma_from_spectrogram_with_options_and_energy_tuned(
-        magnitude_spec_frames,
-        sample_rate,
-        fft_size,
-        soft_mapping,
-        soft_mapping_sigma,
-        0.0,
-    )
-}
-
-/// Like `extract_chroma_from_spectrogram_with_options_and_energy`, but applies a per-track tuning offset
-/// (in semitones) before mapping to pitch classes.
-pub fn extract_chroma_from_spectrogram_with_options_and_energy_tuned(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping: bool,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
 ) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
     if magnitude_spec_frames.is_empty() {
         return Ok((Vec::new(), Vec::new()));
@@ -590,13 +507,12 @@ pub fn extract_chroma_from_spectrogram_with_options_and_energy_tuned(
     for frame in magnitude_spec_frames {
         let e: f32 = frame.iter().map(|&x| x * x).sum();
         energies.push(e);
-        chroma_vectors.push(frame_to_chroma_tuned(
+        chroma_vectors.push(frame_to_chroma(
             frame,
             sample_rate,
             fft_size,
             soft_mapping,
             soft_mapping_sigma,
-            tuning_offset_semitones,
         )?);
     }
     Ok((chroma_vectors, energies))
@@ -606,12 +522,11 @@ pub fn extract_chroma_from_spectrogram_with_options_and_energy_tuned(
 ///
 /// This is a key-only feature option (more robust on real-world mixes than raw chroma).
 #[allow(clippy::too_many_arguments)]
-pub fn extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
+pub fn extract_hpcp_from_spectrogram_with_options_and_energy(
     magnitude_spec_frames: &[Vec<f32>],
     sample_rate: u32,
     fft_size: usize,
     soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
     peaks_per_frame: usize,
     num_harmonics: usize,
     harmonic_decay: f32,
@@ -642,12 +557,11 @@ pub fn extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
     for frame in magnitude_spec_frames {
         let e: f32 = frame.iter().map(|&x| x * x).sum();
         energies.push(e);
-        pcs.push(frame_to_hpcp_tuned(
+        pcs.push(frame_to_hpcp(
             frame,
             sample_rate,
             fft_size,
             soft_mapping_sigma,
-            tuning_offset_semitones,
             peaks_per_frame,
             num_harmonics,
             harmonic_decay,
@@ -911,7 +825,7 @@ mod tests {
     }
 
     fn hpcp(frame: &[f32], num_harmonics: usize) -> Vec<f32> {
-        frame_to_hpcp_tuned(frame, 44_100, 8192, 0.5, 0.0, 24, num_harmonics, 0.6, 1.0).unwrap()
+        frame_to_hpcp(frame, 44_100, 8192, 0.5, 24, num_harmonics, 0.6, 1.0).unwrap()
     }
 
     #[test]
