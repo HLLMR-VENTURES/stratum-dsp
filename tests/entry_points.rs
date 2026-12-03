@@ -215,15 +215,6 @@ fn low_nyquist_does_not_panic() {
         ..AnalysisConfig::default()
     };
     let _ = analyze_bpm(&click_track(128.0, 0.0, 10.0), SR, cfg);
-    // Tuning estimation (81 Hz floor) at low sample rates.
-    for sr in [100u32, 150] {
-        let x = sine(20.0, 0.5, 120.0, sr);
-        let tuning = AnalysisConfig {
-            enable_key_tuning_compensation: true,
-            ..AnalysisConfig::default()
-        };
-        let _ = analyze_key(&x, sr, tuning);
-    }
 }
 
 // 1.3.0 review finding 10: key detection was skipped when the input was shorter than the

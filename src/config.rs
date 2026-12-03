@@ -294,26 +294,6 @@ pub struct AnalysisConfig {
     /// Default: `FaraldoBraw` since 1.3.0 (`KrumhanslKessler` before).
     pub key_template_set: crate::features::key::templates::TemplateSet,
 
-    /// Enable per-track tuning compensation for key detection.
-    ///
-    /// This estimates a global detuning offset (in semitones, relative to A4=440Hz) from the
-    /// key spectrogram, then shifts semitone mapping by that offset during chroma extraction.
-    ///
-    /// Default: false (tuning estimation was unstable on real-world mixes).
-    pub enable_key_tuning_compensation: bool,
-
-    /// Maximum absolute tuning correction to apply (semitones).
-    /// Default: 0.08.
-    pub key_tuning_max_abs_semitones: f32,
-
-    /// Frame subsampling step used for tuning estimation (>= 1).
-    /// Default: 20.
-    pub key_tuning_frame_step: usize,
-
-    /// Relative threshold (fraction of per-frame peak) for selecting bins used in tuning estimation.
-    /// Default: 0.35.
-    pub key_tuning_peak_rel_threshold: f32,
-
     /// Enable trimming the first/last fraction of frames for key detection.
     ///
     /// DJ tracks often have long beat-only intros/outros; trimming edges reduces percussive bias
@@ -515,12 +495,6 @@ impl Default for AnalysisConfig {
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
             key_template_set: TemplateSet::FaraldoBraw,
-            // Default: off. Tuning estimation can be unstable on real-world mixes without a more
-            // peak/partial-aware frontend (HPCP/CQT). Keep available for experimentation.
-            enable_key_tuning_compensation: false,
-            key_tuning_max_abs_semitones: 0.08,
-            key_tuning_frame_step: 20,
-            key_tuning_peak_rel_threshold: 0.35,
             // Default: off. Hard edge trimming can remove useful harmonic content on some tracks.
             // Prefer harmonic masking + frame weighting; keep edge-trim available for experimentation.
             enable_key_edge_trim: false,

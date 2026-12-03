@@ -27,9 +27,7 @@ pub(crate) fn detect_key(
         // to avoid a second STFT pass (and to enable spectrogram-domain conditioning for key).
         use crate::features::chroma::extractor::compute_stft;
         use crate::features::chroma::extractor::{
-            estimate_tuning_offset_semitones_from_spectrogram,
             extract_chroma_from_spectrogram_with_options_and_energy,
-            extract_chroma_from_spectrogram_with_options_and_energy_tuned,
             extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned,
             extract_hpcp_from_spectrogram_with_options_and_energy_tuned,
             harmonic_spectrogram_time_mask, smooth_spectrogram_time,
@@ -97,30 +95,6 @@ pub(crate) fn detect_key(
             key_spec_frames.clone()
         };
 
-        // Optional: estimate tuning offset (in semitones) and apply during chroma mapping.
-        let tuning_offset = if config.enable_key_tuning_compensation && !spec_for_key.is_empty() {
-            match estimate_tuning_offset_semitones_from_spectrogram(
-                &spec_for_key,
-                sample_rate,
-                key_fft_size,
-                80.0,
-                2000.0,
-                config.key_tuning_frame_step,
-                config.key_tuning_peak_rel_threshold,
-            ) {
-                Ok(d) => d.clamp(
-                    -config.key_tuning_max_abs_semitones.abs(),
-                    config.key_tuning_max_abs_semitones.abs(),
-                ),
-                Err(e) => {
-                    log::warn!("Key tuning estimation failed: {}", e);
-                    0.0
-                }
-            }
-        } else {
-            0.0
-        };
-
         let chroma_call = if config.enable_key_hpcp {
             if config.enable_key_hpcp_bass_blend {
                 extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
@@ -128,7 +102,7 @@ pub(crate) fn detect_key(
                     sample_rate,
                     key_fft_size,
                     config.soft_mapping_sigma,
-                    tuning_offset,
+                    0.0,
                     config.key_hpcp_peaks_per_frame,
                     config.key_hpcp_num_harmonics,
                     config.key_hpcp_harmonic_decay,
@@ -145,7 +119,7 @@ pub(crate) fn detect_key(
                     sample_rate,
                     key_fft_size,
                     config.soft_mapping_sigma,
-                    tuning_offset,
+                    0.0,
                     config.key_hpcp_peaks_per_frame,
                     config.key_hpcp_num_harmonics,
                     config.key_hpcp_harmonic_decay,
@@ -154,15 +128,6 @@ pub(crate) fn detect_key(
                     config.key_hpcp_whitening_smooth_bins,
                 )
             }
-        } else if config.enable_key_tuning_compensation && tuning_offset.abs() > 1e-6 {
-            extract_chroma_from_spectrogram_with_options_and_energy_tuned(
-                &spec_for_key,
-                sample_rate,
-                key_fft_size,
-                config.soft_chroma_mapping,
-                config.soft_mapping_sigma,
-                tuning_offset,
-            )
         } else {
             extract_chroma_from_spectrogram_with_options_and_energy(
                 &spec_for_key,
@@ -374,7 +339,7 @@ pub(crate) fn detect_key(
 
                             eprintln!("\n=== DEBUG key (track_id={}) ===", track_id);
                             eprintln!(
-                                "key={} conf={:.4} clarity={:.4} frames={} used_frames={} soft_mapping={} sigma={:.3} harmonic_mask={} mask_p={:.2} tuning={:.4} time_smooth={} margin={} edge_trim={} trim_frac={:.2}",
+                                "key={} conf={:.4} clarity={:.4} frames={} used_frames={} soft_mapping={} sigma={:.3} harmonic_mask={} mask_p={:.2} time_smooth={} margin={} edge_trim={} trim_frac={:.2}",
                                 key_result.key.name(),
                                 key_result.confidence,
                                 clarity,
@@ -384,7 +349,6 @@ pub(crate) fn detect_key(
                                 config.soft_mapping_sigma,
                                 config.enable_key_harmonic_mask,
                                 config.key_harmonic_mask_power,
-                                tuning_offset,
                                 config.enable_key_spectrogram_time_smoothing,
                                 config.key_spectrogram_smooth_margin,
                                 config.enable_key_edge_trim,
