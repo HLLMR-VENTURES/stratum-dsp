@@ -215,6 +215,11 @@ fn low_nyquist_does_not_panic() {
         ..AnalysisConfig::default()
     };
     let _ = analyze_bpm(&click_track(128.0, 0.0, 10.0), SR, cfg);
+    // Key detection through the key spectrogram path at very low sample rates.
+    for sr in [100u32, 150] {
+        let x = sine(20.0, 0.5, 120.0, sr);
+        let _ = analyze_key(&x, sr, AnalysisConfig::default());
+    }
 }
 
 // 1.3.0 review finding 10: key detection was skipped when the input was shorter than the

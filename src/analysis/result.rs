@@ -448,11 +448,14 @@ pub struct AnalysisMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tempogram_multi_res_used: Option<bool>,
 
-    /// Tempogram percussive-only fallback was triggered (ambiguous estimate + HPSS enabled).
+    /// Legacy trap-zone flag: the estimate was ambiguous and in the low-tempo trap zone. The
+    /// percussive fallback it once triggered was removed in 2.0 development, so this records
+    /// only that condition. Kept until the tempogram diagnostics are regrouped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tempogram_percussive_triggered: Option<bool>,
 
-    /// Tempogram percussive-only fallback was selected over the current estimate.
+    /// Always `None`: the percussive fallback was removed in 2.0 development. Kept until the
+    /// tempogram diagnostics are regrouped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tempogram_percussive_used: Option<bool>,
 }

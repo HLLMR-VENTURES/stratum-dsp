@@ -141,7 +141,7 @@ pub fn analyze_audio(
     } = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
 
     // Phase 1A: Onset Detection
-    // Energy-flux onsets. STFT-based onset detectors (spectral flux, HFC, HPSS) run inside
+    // Energy-flux onsets. STFT-based onset detectors (spectral flux, HFC) run inside
     // `pipeline::tempo` for onset consensus.
     let energy_onsets = pipeline::onsets::detect_onsets(&trimmed_samples, &config)?;
 

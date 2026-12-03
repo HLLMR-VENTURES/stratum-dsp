@@ -50,8 +50,8 @@ pub struct AnalysisConfig {
     /// Onset clustering tolerance window in milliseconds for consensus voting (default: 50 ms)
     pub onset_consensus_tolerance_ms: u32,
 
-    /// Consensus method weights [energy_flux, spectral_flux, hfc, hpss] (default: equal weights).
-    /// The HPSS detector no longer exists, so its weight (last entry) has no effect.
+    /// Consensus method weights [energy_flux, spectral_flux, hfc, unused] (default: equal weights).
+    /// The last slot is unused: there are no HPSS onsets, so that vote is always empty.
     pub onset_consensus_weights: [f32; 4],
 
     // BPM detection

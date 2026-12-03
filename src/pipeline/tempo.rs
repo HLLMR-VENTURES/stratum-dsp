@@ -286,7 +286,7 @@ pub(crate) fn estimate_tempo(
 
                     // IMPORTANT: Our tempogram "confidence" is currently conservative and can be low even
                     // for correct tempos. If we use a generic confidence threshold, we end up escalating
-                    // on nearly every track (catastrophic for performance, especially with HPSS).
+                    // on nearly every track (catastrophic for performance).
                     //
                     // For now, only escalate in the known tempo-family trap zones. We'll widen this later
                     // once we have a better uncertainty measure.
@@ -424,8 +424,8 @@ pub(crate) fn estimate_tempo(
                     }
                     tempogram_multi_res_used = Some(used_mr);
 
-                    // The HPSS percussive fallback is gone; the result field stays so the
-                    // output does not change. It still records the trap-zone test.
+                    // Legacy trap-zone flag, kept as a result field until the tempogram
+                    // diagnostics are regrouped (task 6).
                     tempogram_percussive_triggered = Some(ambiguous && trap_low);
 
                     if config.emit_tempogram_candidates {
