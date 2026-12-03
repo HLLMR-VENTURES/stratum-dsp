@@ -144,43 +144,10 @@ pub(crate) fn estimate_tempo(
 
     // BPM estimation: tempogram (Phase 1F) + legacy (Phase 1B), optionally fused
     let ran_legacy = onsets_for_legacy.len() >= 2;
-    let legacy_estimate = {
-        use crate::features::period::{
-            estimate_bpm, estimate_bpm_with_guardrails, LegacyBpmGuardrails,
-        };
-        if ran_legacy {
-            if config.tempo.legacy.guardrails {
-                let guardrails = LegacyBpmGuardrails {
-                    preferred_min: config.tempo.legacy.preferred_min,
-                    preferred_max: config.tempo.legacy.preferred_max,
-                    soft_min: config.tempo.legacy.soft_min,
-                    soft_max: config.tempo.legacy.soft_max,
-                    mul_preferred: config.tempo.legacy.conf_mul_preferred,
-                    mul_soft: config.tempo.legacy.conf_mul_soft,
-                    mul_extreme: config.tempo.legacy.conf_mul_extreme,
-                };
-                estimate_bpm_with_guardrails(
-                    &onsets_for_legacy,
-                    sample_rate,
-                    config.hop_size,
-                    config.tempo.min_bpm,
-                    config.tempo.max_bpm,
-                    config.tempo.bpm_resolution,
-                    guardrails,
-                )?
-            } else {
-                estimate_bpm(
-                    &onsets_for_legacy,
-                    sample_rate,
-                    config.hop_size,
-                    config.tempo.min_bpm,
-                    config.tempo.max_bpm,
-                    config.tempo.bpm_resolution,
-                )?
-            }
-        } else {
-            None
-        }
+    let legacy_estimate = if ran_legacy {
+        legacy_estimate(&onsets_for_legacy, sample_rate, config)
+    } else {
+        None
     };
 
     let mut tempogram_candidates: Option<Vec<crate::analysis::result::TempoCandidateDebug>> = None;
@@ -624,4 +591,85 @@ pub(crate) fn estimate_tempo(
         ran_tempogram,
         onset_consensus,
     })
+}
+
+/// The legacy (onset-interval) estimate, or `None` when it finds no tempo or its estimators
+/// reject the input. An estimator error is logged and does not fail the analysis: the
+/// tempogram estimate, if any, is used instead.
+fn legacy_estimate(
+    onsets: &[usize],
+    sample_rate: u32,
+    config: &AnalysisConfig,
+) -> Option<crate::features::period::BpmEstimate> {
+    use crate::features::period::{
+        estimate_bpm, estimate_bpm_with_guardrails, LegacyBpmGuardrails,
+    };
+    let result = if config.tempo.legacy.guardrails {
+        let guardrails = LegacyBpmGuardrails {
+            preferred_min: config.tempo.legacy.preferred_min,
+            preferred_max: config.tempo.legacy.preferred_max,
+            soft_min: config.tempo.legacy.soft_min,
+            soft_max: config.tempo.legacy.soft_max,
+            mul_preferred: config.tempo.legacy.conf_mul_preferred,
+            mul_soft: config.tempo.legacy.conf_mul_soft,
+            mul_extreme: config.tempo.legacy.conf_mul_extreme,
+        };
+        estimate_bpm_with_guardrails(
+            onsets,
+            sample_rate,
+            config.hop_size,
+            config.tempo.min_bpm,
+            config.tempo.max_bpm,
+            config.tempo.bpm_resolution,
+            guardrails,
+        )
+    } else {
+        estimate_bpm(
+            onsets,
+            sample_rate,
+            config.hop_size,
+            config.tempo.min_bpm,
+            config.tempo.max_bpm,
+            config.tempo.bpm_resolution,
+        )
+    };
+    match result {
+        Ok(estimate) => estimate,
+        Err(e) => {
+            log::warn!(
+                "Legacy tempo estimation failed, continuing without it: {}",
+                e
+            );
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every onset falls in frame 0, so the autocorrelation signal is one frame long and the
+    /// estimator returns `Err` ("Signal too short"). That must be `None`, not a failure.
+    #[test]
+    fn legacy_estimate_is_none_when_the_estimator_errors() {
+        let config = AnalysisConfig::default();
+        let onsets = [0usize, 10];
+        assert!(onsets[1] / config.hop_size < 1);
+        assert!(legacy_estimate(&onsets, 44100, &config).is_none());
+    }
+
+    /// A BPM range the estimators reject (min >= max) is also `None`, with and without
+    /// guardrails.
+    #[test]
+    fn legacy_estimate_is_none_for_a_rejected_config() {
+        let mut config = AnalysisConfig::default();
+        config.tempo.min_bpm = 200.0;
+        config.tempo.max_bpm = 100.0;
+        let onsets: Vec<usize> = (0..20).map(|i| i * 22050).collect();
+        for guardrails in [true, false] {
+            config.tempo.legacy.guardrails = guardrails;
+            assert!(legacy_estimate(&onsets, 44100, &config).is_none());
+        }
+    }
 }
