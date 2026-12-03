@@ -75,7 +75,71 @@ fn invalid_input_is_an_error() {
     assert!(invalid(waveform_overview(&x, SR, 0)));
     assert!(invalid(waveform_overview(&x, SR, 101)));
     assert!(invalid(waveform_overview(&x, 4_000, 10)));
-    let mut nan = x.clone();
-    nan[50] = f32::NAN;
-    assert!(invalid(waveform_overview(&nan, SR, 10)));
+    assert!(invalid(waveform_overview(&x, 7_999, 10)));
+    assert!(waveform_overview(&x, 8_000, 10).is_ok());
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut y = x.clone();
+        y[50] = bad;
+        assert!(invalid(waveform_overview(&y, SR, 10)), "{bad}");
+    }
+}
+
+#[test]
+fn crossovers_are_at_200_hz_and_2_khz() {
+    // At a crossover frequency both neighbouring bands are 6 dB down: RMS 0.25 / √2 for a
+    // 0.5-amplitude sine. Point 0 is skipped while the filters settle.
+    let expected = 0.25 / 2f32.sqrt();
+    // The crossover at `freq` sits between bands `below` and `below + 1`.
+    for (freq, below) in [(200.0f32, 0usize), (2000.0, 1)] {
+        let w = waveform_overview(&sine(freq, 0.5, 1.0), SR, 10).unwrap();
+        let bands = [("low", &w.low), ("mid", &w.mid), ("high", &w.high)];
+        for (name, values) in &bands[below..below + 2] {
+            for p in 1..10 {
+                let v = values[p];
+                assert!(
+                    (v / expected - 1.0).abs() < 0.03,
+                    "{freq} Hz, point {p}: {name} = {v}, expected {expected}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn filters_run_across_points() {
+    // The filters keep their state from one point to the next, so splitting the input into
+    // points must not change the total energy of any band.
+    let n = 44_100;
+    let mut state = 1u32;
+    let noise: Vec<f32> = (0..n)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0
+        })
+        .collect();
+    let whole = waveform_overview(&noise, SR, 1).unwrap();
+    let points = 997;
+    let split = waveform_overview(&noise, SR, points).unwrap();
+    let combine = |values: &[f32]| {
+        let sum: f64 = (0..points)
+            .map(|p| {
+                let len = (p + 1) * n / points - p * n / points;
+                f64::from(values[p]).powi(2) * len as f64
+            })
+            .sum();
+        (sum / n as f64).sqrt()
+    };
+    for (name, one, many) in [
+        ("rms", &whole.rms, &split.rms),
+        ("low", &whole.low, &split.low),
+        ("mid", &whole.mid, &split.mid),
+        ("high", &whole.high, &split.high),
+    ] {
+        let expected = f64::from(one[0]);
+        let got = combine(many);
+        assert!(
+            (got / expected - 1.0).abs() < 1e-4,
+            "{name}: one point {expected}, {points} points combined {got}"
+        );
+    }
 }

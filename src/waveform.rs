@@ -10,11 +10,16 @@ pub const LOW_MID_CROSSOVER_HZ: f32 = 200.0;
 pub const MID_HIGH_CROSSOVER_HZ: f32 = 2000.0;
 
 /// Waveform data for drawing a track, from [`waveform_overview`]. Every vector has one value
-/// per point, in time order. For samples in [-1.0, 1.0] every value is in [0.0, 1.0].
+/// per point, in time order.
+///
+/// For samples in [-1.0, 1.0], `peak` and `rms` are in [0.0, 1.0]. The band values can exceed 1
+/// slightly because of filter overshoot, and up to about 2 with very few samples per point.
+/// Clamp them when drawing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct WaveformOverview {
-    /// Seconds of audio per point (the last point can hold up to one sample more).
+    /// Average seconds of audio per point. Point `p` starts at sample `p * len / points`
+    /// (rounded down), so each point holds `len / points` samples rounded down or up.
     pub seconds_per_point: f64,
     /// Largest absolute sample value in each point.
     pub peak: Vec<f32>,
@@ -28,11 +33,13 @@ pub struct WaveformOverview {
     pub high: Vec<f32>,
 }
 
-/// Peak, RMS and low/mid/high band RMS of `samples`, split into `points` equal parts.
+/// Peak, RMS and low/mid/high band RMS of mono `samples`, split into `points` equal parts.
 ///
-/// For a fixed-width overview pass the width in pixels; for a scrolling view at, say, 150
-/// points per second pass `samples.len() * 150 / sample_rate`. The bands are split with
-/// 4th-order Linkwitz–Riley crossovers at 200 Hz and 2 kHz, run once over the whole input.
+/// For a fixed-width overview pass the width in pixels. For a scrolling view at, say, 150
+/// points per second pass
+/// `((samples.len() as u64 * 150 / u64::from(sample_rate)) as usize).max(1)`.
+/// The bands are split with 4th-order Linkwitz–Riley crossovers at 200 Hz and 2 kHz, run once
+/// over the whole input.
 ///
 /// ```
 /// use stratum_dsp::waveform_overview;
@@ -46,8 +53,8 @@ pub struct WaveformOverview {
 /// # Errors
 ///
 /// [`AnalysisError::InvalidInput`] when `samples` is empty or has a non-finite value, when
-/// `points` is 0 or more than `samples.len()`, or when `sample_rate` is below 8000 Hz (the
-/// 2 kHz crossover needs it).
+/// `points` is 0 or more than `samples.len()`, or when `sample_rate` is below 8000 Hz (8000 Hz
+/// keeps the 2 kHz crossover well below the Nyquist frequency).
 pub fn waveform_overview(
     samples: &[f32],
     sample_rate: u32,
@@ -105,6 +112,9 @@ pub fn waveform_overview(
             let hi = high.process(x64);
             h += hi * hi;
         }
+        for filter in [&mut low, &mut mid_high_pass, &mut mid_low_pass, &mut high] {
+            filter.flush_denormals();
+        }
         let rms = |sum: f64| (sum / part.len() as f64).sqrt() as f32;
         out.peak.push(peak);
         out.rms.push(rms(all));
@@ -160,6 +170,17 @@ impl Biquad {
         self.z2 = self.b2 * x - self.a2 * y;
         y
     }
+
+    /// After sound followed by digital silence the state decays into subnormal numbers and
+    /// stays there, which is slow on many CPUs. Clearing values below 1e-30 (600 dB below full
+    /// scale) changes nothing that can be seen.
+    fn flush_denormals(&mut self) {
+        for z in [&mut self.z1, &mut self.z2] {
+            if z.abs() < 1e-30 {
+                *z = 0.0;
+            }
+        }
+    }
 }
 
 /// 4th-order Linkwitz–Riley filter: two identical Butterworth sections in series.
@@ -174,5 +195,11 @@ impl Crossover {
     fn process(&mut self, x: f64) -> f64 {
         let y = self.0[0].process(x);
         self.0[1].process(y)
+    }
+
+    fn flush_denormals(&mut self) {
+        for section in &mut self.0 {
+            section.flush_denormals();
+        }
     }
 }
