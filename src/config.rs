@@ -284,18 +284,6 @@ pub struct AnalysisConfig {
     /// Default: 512.
     pub key_stft_hop_size: usize,
 
-    /// Enable beat-synchronous chroma extraction for key detection.
-    ///
-    /// This aligns chroma windows to beat boundaries instead of fixed-time frames, improving
-    /// harmonic coherence by aligning to musical structure. For each beat interval, chroma vectors
-    /// from all STFT frames within that interval are averaged.
-    ///
-    /// Requires a valid beat grid (falls back to frame-based chroma if beat grid is unavailable).
-    /// HPCP is disabled when beat-synchronous is enabled (HPCP requires frame-based processing).
-    ///
-    /// Default: false (use frame-based chroma extraction).
-    pub enable_key_beat_synchronous: bool,
-
     /// Enable multi-scale key detection (ensemble voting across multiple time scales).
     ///
     /// This runs key detection at multiple segment lengths (short, medium, long) and aggregates
@@ -571,7 +559,6 @@ impl Default for AnalysisConfig {
             enable_key_stft_override: true,
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
-            enable_key_beat_synchronous: false,
             enable_key_multi_scale: false,
             key_multi_scale_lengths: vec![120, 360, 720], // ~2s, 6s, 12s at typical frame rates
             key_multi_scale_hop: 60,                      // ~1s

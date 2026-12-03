@@ -85,16 +85,6 @@ fn cases() -> Vec<(&'static str, Vec<f32>, u32, AnalysisConfig)> {
         ..AnalysisConfig::default()
     };
     v.push(("128bpm_4bar_candidates", x, sr, cfg));
-    let (x, sr) = load_wav("128bpm_4bar.wav");
-    v.push((
-        "128bpm_4bar_beat_sync_key",
-        x,
-        sr,
-        AnalysisConfig {
-            enable_key_beat_synchronous: true,
-            ..AnalysisConfig::default()
-        },
-    ));
     v
 }
 

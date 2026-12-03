@@ -302,16 +302,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.key_stft_hop_size = n.max(1);
     }
 
-    // Key beat-synchronous chroma (align chroma windows to beat boundaries)
-    let key_beat_sync = args.contains(&"--key-beat-sync".to_string());
-    let no_key_beat_sync = args.contains(&"--no-key-beat-sync".to_string());
-    if no_key_beat_sync {
-        config.enable_key_beat_synchronous = false;
-    }
-    if key_beat_sync {
-        config.enable_key_beat_synchronous = true;
-    }
-
     // Key multi-scale detection (ensemble voting across multiple time scales)
     let key_multi_scale = args.contains(&"--key-multi-scale".to_string());
     let no_key_multi_scale = args.contains(&"--no-key-multi-scale".to_string());

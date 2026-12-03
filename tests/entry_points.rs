@@ -73,20 +73,6 @@ fn analyze_key_matches_analyze_audio() {
 }
 
 #[test]
-fn analyze_key_matches_analyze_audio_with_beat_synchronous_chroma() {
-    let cfg = || AnalysisConfig {
-        enable_key_beat_synchronous: true,
-        ..AnalysisConfig::default()
-    };
-    let (x, sr) = load_fixture("128bpm_4bar.wav");
-    let full = analyze_audio(&x, sr, cfg()).unwrap();
-    let k = analyze_key(&x, sr, cfg()).unwrap();
-    assert_eq!(k.key, full.key);
-    assert_eq!(k.key_confidence, full.key_confidence);
-    assert_eq!(k.key_clarity, full.key_clarity);
-}
-
-#[test]
 fn invalid_hop_size_is_an_error_for_every_entry_point() {
     let cfg = || AnalysisConfig {
         hop_size: 0,

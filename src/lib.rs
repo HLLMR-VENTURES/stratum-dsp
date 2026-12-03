@@ -9,7 +9,7 @@
 //! |---|---|---|
 //! | [`analyze_audio`] | [`AnalysisResult`] | every stage |
 //! | [`analyze_bpm`] | [`TempoResult`] | tempo and beat grid; skips key detection |
-//! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking unless [`AnalysisConfig::enable_key_beat_synchronous`] is set |
+//! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking |
 //!
 //! [`analyze_bpm`] and [`analyze_key`] return the same values as the matching fields of
 //! [`analyze_audio`] for the same input and config. [`compute_confidence`] turns an
@@ -182,7 +182,6 @@ pub fn analyze_audio(
         &trimmed_samples,
         sample_rate,
         &magnitude_spec_frames,
-        &beat_grid,
         &config,
     )?;
 
@@ -192,8 +191,7 @@ pub fn analyze_audio(
         pipeline::report::confidence_warnings(bpm, grid_stability, key_confidence, key_clarity);
 
     // Phase 1E: Build result and compute comprehensive confidence scores
-    // Shift beat-grid times from trimmed-audio time back to original-audio time. This happens
-    // only here, after key detection, because beat-synchronous chroma uses trimmed-audio time.
+    // Shift beat-grid times from trimmed-audio time back to original-audio time.
     let beat_grid = if trim_offset_seconds > 0.0 {
         pipeline::shift_grid(beat_grid, trim_offset_seconds)
     } else {
@@ -278,10 +276,8 @@ pub fn analyze_bpm(
     })
 }
 
-/// Key only. Skips tempo estimation and beat tracking unless
-/// `config.enable_key_beat_synchronous` is set (that mode aligns chroma to beats, so it needs
-/// them). Results are identical to the key fields of [`analyze_audio`] for the same input and
-/// config.
+/// Key only. Skips tempo estimation and beat tracking. Results are identical to the key fields
+/// of [`analyze_audio`] for the same input and config.
 ///
 /// # Errors
 ///
@@ -294,25 +290,8 @@ pub fn analyze_key(
 ) -> Result<KeyResult, AnalysisError> {
     let prepared = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
     let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, &config)?;
-    let beat_grid = if config.enable_key_beat_synchronous {
-        let energy_onsets = pipeline::onsets::detect_onsets(&prepared.trimmed, &config)?;
-        let tempo = pipeline::tempo::estimate_tempo(
-            &prepared.trimmed,
-            sample_rate,
-            &energy_onsets,
-            &spec,
-            &config,
-        )?;
-        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm, config.max_bpm).grid
-    } else {
-        BeatGrid {
-            downbeats: vec![],
-            beats: vec![],
-            bars: vec![],
-        }
-    };
     let (key, key_confidence, key_clarity) =
-        pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, &beat_grid, &config)?;
+        pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, &config)?;
     Ok(KeyResult {
         key,
         key_confidence,

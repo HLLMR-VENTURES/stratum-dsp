@@ -303,8 +303,7 @@ pub struct TempoResult {
     pub grid_stability: f32,
 }
 
-/// Result of [`crate::analyze_key`]: key detection without tempo or beat tracking
-/// (unless beat-synchronous chroma is enabled, which needs a beat grid).
+/// Result of [`crate::analyze_key`]: key detection without tempo or beat tracking.
 ///
 /// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
 /// still deserializes.

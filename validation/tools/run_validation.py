@@ -208,17 +208,6 @@ def main():
     parser.add_argument("--key-stft-hop-size", type=int, default=None)
 
 
-    # Key beat-synchronous chroma (pass-through to analyze_file)
-    parser.add_argument(
-        "--key-beat-sync",
-        action="store_true",
-        help="Enable beat-synchronous chroma extraction (align chroma windows to beat boundaries).",
-    )
-    parser.add_argument(
-        "--no-key-beat-sync",
-        action="store_true",
-        help="Disable beat-synchronous chroma (use frame-based chroma extraction).",
-    )
 
     # Key multi-scale detection (pass-through to analyze_file)
     parser.add_argument(
@@ -446,11 +435,6 @@ def main():
         extra_args += ["--key-stft-hop-size", str(int(args.key_stft_hop_size))]
 
 
-    # Pass-through key beat-synchronous flags (if provided)
-    if args.key_beat_sync:
-        extra_args.append("--key-beat-sync")
-    if args.no_key_beat_sync:
-        extra_args.append("--no-key-beat-sync")
 
     # Pass-through key multi-scale flags (if provided)
     if args.key_multi_scale:

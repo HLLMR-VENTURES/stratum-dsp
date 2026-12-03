@@ -1,14 +1,12 @@
-use crate::analysis::result::{BeatGrid, Key};
+use crate::analysis::result::Key;
 use crate::config::AnalysisConfig;
 use crate::error::AnalysisError;
 
-/// Key detection. Returns (key, confidence, clarity). `beat_grid` (trimmed-audio time) is read
-/// only when `config.enable_key_beat_synchronous` is set.
+/// Key detection. Returns (key, confidence, clarity).
 pub(crate) fn detect_key(
     trimmed: &[f32],
     sample_rate: u32,
     magnitude_spec_frames: &[Vec<f32>],
-    beat_grid: &BeatGrid,
     config: &AnalysisConfig,
 ) -> Result<(Key, f32, f32), AnalysisError> {
     let trimmed_samples = trimmed;
@@ -29,7 +27,7 @@ pub(crate) fn detect_key(
         // to avoid a second STFT pass (and to enable spectrogram-domain conditioning for key).
         use crate::features::chroma::extractor::compute_stft;
         use crate::features::chroma::extractor::{
-            estimate_tuning_offset_semitones_from_spectrogram, extract_beat_synchronous_chroma,
+            estimate_tuning_offset_semitones_from_spectrogram,
             extract_chroma_from_spectrogram_with_options_and_energy,
             extract_chroma_from_spectrogram_with_options_and_energy_tuned,
             extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned,
@@ -123,19 +121,7 @@ pub(crate) fn detect_key(
             0.0
         };
 
-        let chroma_call = if config.enable_key_beat_synchronous && !beat_grid.beats.is_empty() {
-            // Beat-synchronous chroma: align chroma windows to beat boundaries
-            extract_beat_synchronous_chroma(
-                &spec_for_key,
-                sample_rate,
-                key_fft_size,
-                key_hop_size,
-                &beat_grid.beats,
-                config.soft_chroma_mapping,
-                config.soft_mapping_sigma,
-                tuning_offset,
-            )
-        } else if config.enable_key_hpcp {
+        let chroma_call = if config.enable_key_hpcp {
             if config.enable_key_hpcp_bass_blend {
                 extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
                     &spec_for_key,
