@@ -182,15 +182,15 @@ Later 2.x releases may add fields.
 
 ## Command-line examples
 
-The repository has two example programs. They decode files with Symphonia, which is a
-dev-dependency, so it isn't added to your build when you depend on the crate.
+The repository has two example programs. They decode files with `decode_file`, so they need
+the `decode` feature.
 
 ```sh
 # One file; --json prints a flat JSON summary (BPM, key, confidences)
-cargo run --release --example analyze_file -- --json path/to/track.mp3
+cargo run --release --features decode --example analyze_file -- --json path/to/track.mp3
 
 # Many files in parallel (default: one worker per CPU core, minus one)
-cargo run --release --example analyze_batch -- --jobs 4 track1.mp3 track2.flac
+cargo run --release --features decode --example analyze_batch -- --jobs 4 track1.mp3 track2.flac
 ```
 
 `analyze_file` also accepts flags for most `AnalysisConfig` fields. Run it with no arguments

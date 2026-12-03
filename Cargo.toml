@@ -36,11 +36,8 @@ log = "0.4"
 symphonia = { version = "0.6.1", optional = true, features = ["mp3", "aac", "isomp4", "alac", "aiff"] }
 
 [dev-dependencies]
-# Used only by the examples (file decoding, JSON output, batch parallelism). The library itself
-# takes decoded samples and does not depend on these (v1.1: moved out of [dependencies]).
-# Renamed so it does not clash with the optional 0.6 `symphonia` dependency (`decode` feature)
-# while the examples still have their own 0.5 decode loops.
-symphonia05 = { package = "symphonia", version = "0.5", features = ["all"] }
+# Used only by the examples, tests and benchmarks (JSON output, batch parallelism, logging). The
+# library does not depend on these. The examples decode files with `decode_file` (`decode` feature).
 serde_json = "1"
 rayon = "1.8"
 env_logger = "0.11"
@@ -71,16 +68,31 @@ name = "audio_analysis_bench"
 harness = false
 required-features = ["unstable"]
 
-# Public benchmark runner (GiantSteps Key/Tempo). `test = true` runs its scoring tests in `cargo test`.
+# The examples decode files, so they need the `decode` feature:
+# `cargo run --release --features decode --example giantsteps`.
+# Public benchmark runners (GiantSteps Key/Tempo, beat tracking). `test = true` runs their scoring
+# tests in `cargo test --features decode`.
 [[example]]
 name = "giantsteps"
 path = "examples/giantsteps/main.rs"
 test = true
+required-features = ["decode"]
 
 [[example]]
 name = "beats"
 path = "examples/beats/main.rs"
 test = true
+required-features = ["decode"]
+
+[[example]]
+name = "analyze_file"
+path = "examples/analyze_file.rs"
+required-features = ["decode"]
+
+[[example]]
+name = "analyze_batch"
+path = "examples/analyze_batch.rs"
+required-features = ["decode"]
 
 [profile.release]
 opt-level = 3

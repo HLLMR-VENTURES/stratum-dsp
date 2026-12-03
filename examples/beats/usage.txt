@@ -1,7 +1,7 @@
 Beat-tracking benchmark: scores analyze_bpm's beat grid against human annotations.
 
 USAGE:
-    cargo run --release --example beats -- [OPTIONS]
+    cargo run --release --features decode --example beats -- [OPTIONS]
 
 OPTIONS:
     --dataset NAME   ballroom (default, the development set), gtzan (the test set) or all

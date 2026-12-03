@@ -511,7 +511,7 @@ the analysis.
 **Binary**: `examples/analyze_file.rs`
 
 ```text
-cargo run --release --example analyze_file -- --json <audio_file>
+cargo run --release --features decode --example analyze_file -- --json <audio_file>
 ```
 
 Run it without arguments to list the flags; most `AnalysisConfig` fields have one.
@@ -559,7 +559,7 @@ crate; your program needs a logger (e.g. `env_logger`) to see it.
 With the example binary:
 
 ```text
-cargo run --release --example analyze_file -- <audio_file> --debug --json
+cargo run --release --features decode --example analyze_file -- <audio_file> --debug --json
 ```
 
 In your own program using `env_logger`, set `RUST_LOG=debug` before running it.

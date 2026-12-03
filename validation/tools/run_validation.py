@@ -289,7 +289,7 @@ def main():
     
     if not binary_path.exists():
         print(f"ERROR: stratum-dsp binary not found at {binary_path}")
-        print("Build with: cargo build --release --example analyze_file")
+        print("Build with: cargo build --release --features decode --example analyze_file")
         print("Or pass --binary PATH to override")
         sys.exit(1)
     

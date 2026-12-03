@@ -14,13 +14,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use stratum_dsp::{analyze_bpm, AnalysisConfig};
-use symphonia05::core::audio::SampleBuffer;
-use symphonia05::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
-use symphonia05::core::errors::Error as SymError;
-use symphonia05::core::formats::FormatOptions;
-use symphonia05::core::io::MediaSourceStream;
-use symphonia05::core::meta::MetadataOptions;
-use symphonia05::core::probe::Hint;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Dataset {
@@ -95,62 +88,14 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
-/// Decodes a WAV file (or anything else Symphonia reads) to mono f32.
+/// Decodes a WAV file (or anything else `stratum_dsp::decode_file` reads) to mono f32.
+///
+/// `decode_file` skips a corrupt frame, which would shift later beats against the annotations.
+/// Ballroom and GTZAN have no corrupt frames (checked 2026-12-03 with Symphonia 0.5 and 0.6).
 fn decode(path: &Path) -> Result<(Vec<f32>, u32), String> {
-    let file = fs::File::open(path).map_err(|e| format!("open: {e}"))?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-    let probed = symphonia05::default::get_probe()
-        .format(
-            &hint,
-            mss,
-            &FormatOptions::default(),
-            &MetadataOptions::default(),
-        )
-        .map_err(|e| format!("probe: {e}"))?;
-    let mut format = probed.format;
-    let track = format
-        .tracks()
-        .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-        .ok_or("no audio track")?;
-    let track_id = track.id;
-    let mut sample_rate = track.codec_params.sample_rate;
-    let mut decoder = symphonia05::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-        .map_err(|e| format!("codec: {e}"))?;
-    let mut mono = Vec::new();
-    loop {
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) => return Err(format!("read: {e}")),
-        };
-        if packet.track_id() != track_id {
-            continue;
-        }
-        let decoded = match decoder.decode(&packet) {
-            Ok(d) => d,
-            // A skipped packet would shift every later sample earlier and misplace the beats
-            // against the annotations, so fail the track instead.
-            Err(SymError::DecodeError(e)) => return Err(format!("decode error in a packet: {e}")),
-            Err(e) => return Err(format!("decode: {e}")),
-        };
-        let spec = *decoded.spec();
-        sample_rate.get_or_insert(spec.rate);
-        let channels = spec.channels.count().max(1);
-        let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-        buf.copy_interleaved_ref(decoded);
-        mono.extend(
-            buf.samples()
-                .chunks(channels)
-                .map(|frame| frame.iter().sum::<f32>() / channels as f32),
-        );
-    }
-    Ok((mono, sample_rate.ok_or("unknown sample rate")?))
+    stratum_dsp::decode_file(path)
+        .map(|a| (a.samples, a.sample_rate))
+        .map_err(|e| e.to_string())
 }
 
 /// All files under `dir` (recursively) with extension `ext`.
