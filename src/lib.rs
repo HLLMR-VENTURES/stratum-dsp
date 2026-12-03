@@ -52,12 +52,6 @@
 //! [`features`] and [`preprocessing`] expose the individual algorithms for experimentation;
 //! their signatures follow the implementation and change more often. [`config`] holds
 //! [`AnalysisConfig`], whose many tuning fields may change in a major release.
-//!
-//! ## Cargo features
-//!
-//! - `ml` (off by default): adds the `ml` module, a placeholder for ONNX-based refinement
-//!   that is not implemented. Its functions return [`AnalysisError::NotImplemented`] or an
-//!   empty result, and [`analyze_audio`] does not call it.
 
 #![warn(missing_docs)]
 #![warn(clippy::all)]
@@ -68,9 +62,6 @@ pub mod error;
 pub mod features;
 mod pipeline;
 pub mod preprocessing;
-
-#[cfg(feature = "ml")]
-pub mod ml;
 
 // Re-export main types
 pub use analysis::confidence::{compute_confidence, AnalysisConfidence};

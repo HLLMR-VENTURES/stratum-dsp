@@ -1,12 +1,12 @@
 //! Tempo variation detection
 //!
 //! Detects tempo changes in audio by analyzing beat intervals over time.
-//! Used to identify segments with tempo drift for Bayesian tracking.
+//! Used to identify segments with tempo drift.
 //!
 //! This module implements segment-based tempo variation detection by dividing
 //! the audio into overlapping segments and analyzing the coefficient of variation
 //! (CV) of beat intervals. Segments with high CV (>0.15) are marked as variable
-//! tempo and automatically refined using the Bayesian tracker.
+//! tempo.
 //!
 //! # Algorithm
 //!
@@ -73,8 +73,7 @@ pub struct TempoSegment {
 /// Detect tempo variations by segmenting audio and analyzing beat intervals
 ///
 /// Divides the audio into segments and analyzes beat intervals to detect
-/// tempo changes. Segments with high tempo variation are marked for
-/// Bayesian tracking.
+/// tempo changes. Segments with high tempo variation are marked as variable.
 ///
 /// # Arguments
 ///

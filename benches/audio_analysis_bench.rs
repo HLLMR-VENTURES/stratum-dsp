@@ -1,10 +1,7 @@
 //! Performance benchmarks for audio analysis
-#![allow(deprecated)]
 
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
-use stratum_dsp::features::beat_tracking::bayesian::BayesianBeatTracker;
-use stratum_dsp::features::beat_tracking::hmm::HmmBeatTracker;
-use stratum_dsp::features::beat_tracking::{generate_beat_grid, tempo_variation, time_signature};
+use stratum_dsp::features::beat_tracking::{tempo_variation, time_signature};
 use stratum_dsp::features::chroma::extractor::{extract_chroma, extract_chroma_with_options};
 use stratum_dsp::features::chroma::normalization::sharpen_chroma;
 use stratum_dsp::features::chroma::smoothing::smooth_chroma;
@@ -167,8 +164,7 @@ fn period_estimation_benchmarks(c: &mut Criterion) {
 }
 
 fn beat_tracking_benchmarks(c: &mut Criterion) {
-    // Generate synthetic onsets for 120 BPM at 44.1kHz
-    let sample_rate = 44100;
+    // Generate synthetic onsets for 120 BPM
     let bpm = 120.0;
     let beat_interval = 60.0 / bpm; // 0.5 seconds
 
@@ -179,26 +175,6 @@ fn beat_tracking_benchmarks(c: &mut Criterion) {
     }
 
     let mut group = c.benchmark_group("beat_tracking");
-
-    // HMM Viterbi beat tracking
-    group.bench_function("hmm_viterbi_16beats", |b| {
-        b.iter(|| {
-            let tracker = HmmBeatTracker::new(
-                black_box(bpm),
-                black_box(onsets_seconds.clone()),
-                black_box(sample_rate),
-            );
-            let _ = tracker.track_beats();
-        });
-    });
-
-    // Bayesian tempo tracking (single update)
-    group.bench_function("bayesian_update_16beats", |b| {
-        b.iter(|| {
-            let mut tracker = BayesianBeatTracker::new(black_box(bpm), black_box(0.8));
-            let _ = tracker.update_with_onsets(black_box(&onsets_seconds), black_box(sample_rate));
-        });
-    });
 
     // Tempo variation detection
     group.bench_function("tempo_variation_detection_16beats", |b| {
@@ -215,18 +191,6 @@ fn beat_tracking_benchmarks(c: &mut Criterion) {
         b.iter(|| {
             let _ =
                 time_signature::detect_time_signature(black_box(&onsets_seconds), black_box(bpm));
-        });
-    });
-
-    // Full beat grid generation (includes all steps)
-    group.bench_function("generate_beat_grid_16beats", |b| {
-        b.iter(|| {
-            let _ = generate_beat_grid(
-                black_box(bpm),
-                black_box(0.85),
-                black_box(&onsets_seconds),
-                black_box(sample_rate),
-            );
         });
     });
 
