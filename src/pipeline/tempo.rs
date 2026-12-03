@@ -654,88 +654,12 @@ pub(crate) fn estimate_tempo(
         None
     };
 
-    let (bpm, bpm_confidence) = if config.enable_bpm_fusion {
-        // Fusion (safe validator mode):
-        // - **Never** override the tempogram BPM (so fusion cannot regress BPM accuracy).
-        // - Use legacy only to adjust *confidence* and emit diagnostics.
-        let (t_bpm, t_conf, t_agree) = tempogram_estimate
-            .as_ref()
-            .map(|e| (e.bpm, e.confidence, e.method_agreement))
-            .unwrap_or((0.0, 0.0, 0));
-        let (l_bpm, l_conf_raw) = legacy_estimate
-            .as_ref()
-            .map(|e| (e.bpm, e.confidence))
-            .unwrap_or((0.0, 0.0));
-        let l_conf = l_conf_raw.clamp(0.0, 1.0);
-
-        // If tempogram is unavailable, fall back to legacy (guardrailed).
-        if t_bpm <= 0.0 {
-            legacy_estimate
-                .as_ref()
-                .map(|e| (e.bpm, e.confidence))
-                .unwrap_or((0.0, 0.0))
-        } else {
-            let tol = 2.0f32;
-            let mut conf = t_conf.clamp(0.0, 1.0);
-
-            // Agreement / validation scoring between legacy and tempogram BPMs.
-            let agreement = if l_bpm > 0.0 {
-                // Allow common metrical ambiguity relations without forcing an override.
-                let diffs = [
-                    (l_bpm - t_bpm).abs(),
-                    (l_bpm - (t_bpm * 0.5)).abs(),
-                    (l_bpm - (t_bpm * 2.0)).abs(),
-                    (l_bpm - (t_bpm * (2.0 / 3.0))).abs(),
-                    (l_bpm - (t_bpm * (3.0 / 2.0))).abs(),
-                ];
-                diffs.into_iter().any(|d| d <= tol)
-            } else {
-                false
-            };
-
-            if agreement {
-                // Modest boost when legacy is consistent (even if it’s at a different metrical level).
-                let boost = 0.12 * l_conf;
-                conf = (conf + boost).clamp(0.0, 1.0);
-                log::debug!(
-                    "BPM fusion (validator): tempogram {:.2} kept; legacy {:.2} validates (agree≈true); conf {:.3}->{:.3}; temp_agree={}",
-                    t_bpm,
-                    l_bpm,
-                    t_conf,
-                    conf,
-                    t_agree
-                );
-            } else if l_bpm > 0.0 {
-                // If legacy strongly disagrees, slightly down-weight confidence.
-                // This helps downstream beat-tracking avoid over-trusting borderline tempos,
-                // while preserving the tempogram BPM choice.
-                conf = (conf * 0.90).clamp(0.0, 1.0);
-                log::debug!(
-                    "BPM fusion (validator): tempogram {:.2} kept; legacy {:.2} disagrees; conf {:.3}->{:.3}; temp_agree={}",
-                    t_bpm,
-                    l_bpm,
-                    t_conf,
-                    conf,
-                    t_agree
-                );
-            } else {
-                log::debug!(
-                    "BPM fusion (validator): tempogram {:.2} kept; no legacy estimate available; temp_agree={}",
-                    t_bpm,
-                    t_agree
-                );
-            }
-
-            (t_bpm, conf)
-        }
-    } else {
-        // Default behavior: tempogram first; legacy fallback only if tempogram fails.
-        tempogram_estimate
-            .as_ref()
-            .map(|e| (e.bpm, e.confidence))
-            .or_else(|| legacy_estimate.as_ref().map(|e| (e.bpm, e.confidence)))
-            .unwrap_or((0.0, 0.0))
-    };
+    // Tempogram first; the legacy estimate only if the tempogram fails.
+    let (bpm, bpm_confidence) = tempogram_estimate
+        .as_ref()
+        .map(|e| (e.bpm, e.confidence))
+        .or_else(|| legacy_estimate.as_ref().map(|e| (e.bpm, e.confidence)))
+        .unwrap_or((0.0, 0.0));
 
     // v1.1: fine BPM refinement. The estimators above choose the tempo family but are only
     // precise to about one novelty frame (several BPM near 128–175). Refine within ±3 %

@@ -57,10 +57,6 @@ pub struct AnalysisConfig {
     pub hpss_margin: usize,
 
     // BPM detection
-    /// Enable BPM fusion (compute tempogram + legacy in parallel, then choose using consensus logic).
-    /// Default: false (tempogram-only unless it fails, then legacy fallback).
-    pub enable_bpm_fusion: bool,
-
     /// Enable legacy BPM guardrails (soft confidence caps by tempo range).
     /// Default: true.
     pub enable_legacy_bpm_guardrails: bool,
@@ -584,7 +580,6 @@ impl Default for AnalysisConfig {
             onset_consensus_tolerance_ms: 50,
             onset_consensus_weights: [0.25, 0.25, 0.25, 0.25],
             hpss_margin: 10,
-            enable_bpm_fusion: false,
             enable_legacy_bpm_guardrails: true,
             enable_tempogram_multi_resolution: true,
             tempogram_multi_res_top_k: 25,

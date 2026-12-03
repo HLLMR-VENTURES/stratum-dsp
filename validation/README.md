@@ -103,7 +103,6 @@ Options:
 - `--jobs N`: Parallel workers for batch processing (default: CPU-1, keeping one core free). Use 1 to disable.
 - `--no-preprocess`: Disable preprocessing (normalization + silence trimming) inside `analyze_file`
 - `--no-onset-consensus`: Disable onset consensus (use energy-flux-only onset list)
-- `--bpm-fusion`: Enable BPM fusion mode
 - Legacy BPM guardrail tuning (pass-through to `analyze_file`):
   - `--legacy-preferred-min/--legacy-preferred-max`
   - `--legacy-soft-min/--legacy-soft-max`

@@ -86,15 +86,6 @@ fn cases() -> Vec<(&'static str, Vec<f32>, u32, AnalysisConfig)> {
     };
     v.push(("128bpm_4bar_candidates", x, sr, cfg));
     v.push((
-        "click_128_bpm_fusion",
-        click_track(128.0, 0.0, 30.0),
-        SR,
-        AnalysisConfig {
-            enable_bpm_fusion: true,
-            ..AnalysisConfig::default()
-        },
-    ));
-    v.push((
         "click_70_percussive_fallback",
         click_track(70.0, 2.0, 30.0),
         SR,
