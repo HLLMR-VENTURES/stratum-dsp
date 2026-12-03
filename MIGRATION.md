@@ -89,7 +89,7 @@ The groups:
 | Field of `AnalysisConfig` | Type | Holds |
 |---|---|---|
 | `preprocess` | `PreprocessConfig` | normalization and silence trimming |
-| `frame_size`, `hop_size` | `usize` | the shared STFT (unchanged) |
+| `frame_size`, `hop_size` | `usize` | the STFT shared by onsets and tempo, and by key when `key.stft_override` is off (unchanged) |
 | `onset` | `OnsetConfig` | onset consensus |
 | `tempo` | `TempoConfig` | BPM range and step; `tempo.tempogram` (`TempogramConfig`) and `tempo.legacy` (`LegacyTempoConfig`) |
 | `key` | `KeyConfig` | key detection |
@@ -214,7 +214,7 @@ ran when the switch was off.
 
 `hpss_margin` was used by both HPSS switches. The full tables, with exact-key scores and
 timings, are in the
-[phase 6 plan](docs/superpowers/plans/2026-12-02-v2-phase6-api-2.0.md#task-1-results).
+[phase 6 plan](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/superpowers/plans/2026-12-02-v2-phase6-api-2.0.md#task-1-results).
 
 **Fields the pipeline never read.** These had no effect in 1.x and are removed:
 `center_frequency`, `enable_key_median`, `key_median_segment_length_frames`,
@@ -227,7 +227,8 @@ not run: the input was shorter than the key FFT (8192 samples at the defaults), 
 extraction or detection failed. `key_confidence` and `key_clarity` are then 0.0. In 1.x these
 cases returned `Key::Major(0)` (C major) with confidence 0.0.
 
-`Key` itself is unchanged and stays exhaustive: matching `Major` and `Minor` needs no `_` arm.
+`Key`'s variants are unchanged, and it stays exhaustive: matching `Major` and `Minor` needs no
+`_` arm. (`numerical` and `from_numerical` were removed; see section 4.)
 
 1.x:
 
@@ -424,8 +425,9 @@ stratum-dsp = { version = "2", features = ["unstable"] }
 | The `ml` feature, the `ml` module and the `ort` dependency | A placeholder: nothing in it worked, and `analyze_audio` did not use it. |
 | `AnalysisError::NotImplemented` | Only the `ml` module returned it. |
 | `Key::numerical`, `Key::from_numerical` | See [section 4](#4-keynumerical-is-removed). |
-| `features::beat_tracking::generate_beat_grid`, `BeatPosition` | The 1.x onset-list beat grid. Deprecated since 1.4.0; the pipeline has used the state-space tracker since 1.4.0. |
+| `features::beat_tracking::generate_beat_grid` | The 1.x onset-list beat grid. Deprecated since 1.4.0; the pipeline has used the state-space tracker since 1.4.0. |
 | `features::beat_tracking::hmm` (`HmmBeatTracker`), `features::beat_tracking::bayesian` (`BayesianBeatTracker`) | Deprecated since 1.4.0. |
+| `features::beat_tracking::BeatPosition` | The type `HmmBeatTracker::track_beats` returned. It was not itself deprecated. |
 | `analysis::metadata::AnalysisMetadata` | An unused duplicate. The metadata in results is `stratum_dsp::AnalysisMetadata`. |
 
 These internal items went with the switches in section 2. They were in `features`, which now
@@ -441,11 +443,14 @@ needs `unstable`:
   `extract_chroma_from_spectrogram_with_options`,
   `extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned`,
   `harmonic_spectrogram_hpss_median_mask`.
-- `extract_chroma_from_spectrogram_with_options_and_energy_tuned` and
-  `extract_hpcp_from_spectrogram_with_options_and_energy_tuned` lost their `_tuned` suffix and
-  their `tuning_offset_semitones` parameter (always 0.0 once tuning compensation went).
-  `extract_hpcp_from_spectrogram_with_options_and_energy` also lost `enable_whitening` and
-  `whitening_smooth_bins`.
+- `extract_chroma_from_spectrogram_with_options_and_energy_tuned` is removed. Use
+  `extract_chroma_from_spectrogram_with_options_and_energy`, which has the same signature as in
+  1.x.
+- `extract_hpcp_from_spectrogram_with_options_and_energy_tuned` is replaced by
+  `extract_hpcp_from_spectrogram_with_options_and_energy`, which has no
+  `tuning_offset_semitones`, `enable_whitening` or `whitening_smooth_bins` parameter.
+- `features::period::multi_resolution::multi_resolution_tempogram_from_samples` lost its
+  `use_human_prior: bool` parameter (the removed `tempogram_multi_res_use_human_prior`).
 - `KeyTemplates::get_template` returns `Option<&[f32]>`, `None` for an index above 23. In 1.x
   it panicked.
 
@@ -493,8 +498,8 @@ can read their fields but can't build them with a struct literal. For an empty g
   looks at the samples. A call with both a bad config and bad samples now returns the config
   error. `hop_size` 0 is caught there too; 1.x found it only after silence trimming.
 - **`validate()` rejects more values**, as `AnalysisError::InvalidInput` naming the field:
-  `key.stft_frame_size` below 2 and `key.stft_hop_size` 0 (1.x raised them silently to 256
-  and 1); `onset.threshold_percentile` outside 0.0–1.0; a negative or non-finite weight
+  `key.stft_frame_size` 0 or 1 and `key.stft_hop_size` 0 (1.x raised them silently to 256
+  and 1; a `key.stft_frame_size` of 2–255 is still raised to 256); `onset.threshold_percentile` outside 0.0–1.0; a negative or non-finite weight
   (`onset.consensus_weights` and the `tempo.tempogram` weights); a non-finite
   `preprocess.silence_threshold_db`. The 1.4.1 checks (`frame_size`, the BPM range,
   `bpm_resolution`) are unchanged.
@@ -505,5 +510,6 @@ can read their fields but can't build them with a struct literal. For an empty g
 - **`analyze_key` runs only the key stages.** In 1.x it also ran tempo and beat tracking when
   `enable_key_beat_synchronous` was on. With the default config nothing changes.
 - **Example programs.** In `analyze_batch --json`, `key` is `null` when there is no key and on
-  failed rows (1.x wrote `""`), and the `tempogram_percussive_*` keys are gone. `analyze_file
+  failed rows (1.x wrote `"C"` when there was no key and `""` on failed rows), and the
+  `tempogram_percussive_*` keys are gone. `analyze_file
   --json` prints the 2.0 result shape described in section 5.

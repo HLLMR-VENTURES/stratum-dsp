@@ -51,7 +51,7 @@ analyze_audio(samples, sample_rate, &config)
   │   ├─ Normalization (Peak/RMS/LUFS)
   │   └─ Silence detection + trim
   ├─ Energy-flux onsets (on samples)
-  ├─ STFT magnitudes (shared by onset consensus, tempo and key)
+  ├─ STFT magnitudes (shared by onset consensus and tempo; key too if key.stft_override is off)
   ├─ Tempo
   │   ├─ Onset consensus (energy flux + spectral flux + HFC) -> onsets for legacy BPM
   │   ├─ Tempogram BPM (primary)
@@ -173,8 +173,9 @@ own onset strength.)
 **Function**: `compute_stft(samples, frame_size, hop_size)` in
 `src/features/chroma/extractor.rs`, called from `src/pipeline/spectrogram.rs`.
 
-The STFT (default 2048-point frames, hop 512) is computed once and shared by onset consensus,
-the tempogram and key detection.
+The STFT (default 2048-point frames, hop 512) is computed once and shared by onset consensus
+and the tempogram. Key detection uses it only when `key.stft_override` is off; by default it
+computes its own 8192-point STFT (section 5).
 
 ### Decision point
 
@@ -281,7 +282,7 @@ legacy estimate. (Before 2.0 such an error failed the whole analysis.)
 
 ### 3.4 BPM refinement
 
-**File**: `src/features/period/refine.rs` (`refine_bpm`), called at the end of `estimate_tempo`.
+**File**: `src/features/period/refine.rs` (`refine_bpm_within`), called at the end of `estimate_tempo`.
 
 The tempogram works in whole novelty frames, which costs precision at high tempos. Refinement
 searches ±3% around the chosen BPM using harmonic phase coherence over the whole track, and
@@ -348,7 +349,7 @@ Accuracy1 on MTG Tempo; the figures are in [`MIGRATION.md`](MIGRATION.md#fields-
    - Viterbi decoding in the log domain.
 3. **Tempo octave** (`octave::choose`, `src/features/period/octave.rs`; since phase 5, chosen
    on the MTG Tempo development set, see the
-   [phase 5 plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)). Only when
+   [phase 5 plan](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)). Only when
    step 2 found a rhythm (onset evidence at least 1.1, see step 6). If the BPM from
    section 3 is below 90, its double is within `max_bpm`, and the 500–2500 Hz curve (snare
    and hi-hats) repeats every half beat, the BPM is doubled and step 2 runs again at the
@@ -534,7 +535,7 @@ The `features` and `preprocessing` modules are private unless the crate is built
 | STFT | `src/pipeline/spectrogram.rs` | `compute_stft` | `src/features/chroma/extractor.rs` |
 | BPM (primary) | `src/pipeline/tempo.rs` | `estimate_bpm_tempogram*`, `multi_resolution_tempogram_from_samples` | `src/features/period/{novelty,tempogram*,multi_resolution}.rs` |
 | BPM (legacy) | `src/pipeline/tempo.rs` | `estimate_bpm` | `src/features/period/{autocorrelation,comb_filter,candidate_filter}.rs` |
-| BPM refinement | `src/pipeline/tempo.rs` | `refine_bpm` | `src/features/period/refine.rs` |
+| BPM refinement | `src/pipeline/tempo.rs` | `refine_bpm_within` | `src/features/period/refine.rs` |
 | Tempo octave | `src/pipeline/beats.rs` | `choose` | `src/features/period/octave.rs` |
 | Beat grid | `src/pipeline/beats.rs` | `onset_strength`, `track`, `bar_phase` | `src/features/beat_tracking/state_space.rs` |
 | Key | `src/pipeline/key.rs` | `harmonic_spectrogram_time_mask`, `extract_hpcp_from_spectrogram_with_options_and_energy`, `detect_key` | `src/features/chroma/*`, `src/features/key/*` |

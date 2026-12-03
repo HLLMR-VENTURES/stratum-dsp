@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 The 2.0 API (v2 phase 6). Breaking: [`MIGRATION.md`](MIGRATION.md) gives the 1.x and 2.0 code
 for each change. Default BPM, key and beat results are unchanged from 1.5.0: on the
-development sets, 0 of 1,159 key estimates and 0 of 1,159 tempo estimates changed. The only
+GiantSteps MTG Key and MTG Tempo development sets (1,159 tracks each), comparing every track's
+estimate and confidence with a run at the last 1.5.0-equivalent commit, 0 of 1,159 key
+estimates and 0 of 1,159 tempo estimates changed. The only
 change to these values is that "no key" is reported as `None` instead of C major with
 confidence 0.0.
 
@@ -49,7 +51,9 @@ confidence 0.0.
 - 18 experiment switches that were off by default, with their 28 parameters and their code.
   Each was measured on its own on the development sets (GiantSteps MTG Key, 1,159 tracks,
   default 64.3 % weighted MIREX score; MTG Tempo, 1,157 tracks, default 83.1 % Accuracy1). A
-  switch had to gain at least 0.5 points to stay; none did.
+  switch had to gain at least 0.5 points to stay, and a key switch also had to stay within
+  1.0 point of the default on major-key tracks; none passed
+  ([details](MIGRATION.md#fields-removed-in-20)).
   - Tempo: `enable_hpss_onsets` (83.1 %, about 62 times slower per track),
     `force_legacy_bpm` (53.2 %), `enable_bpm_fusion` (83.1 %),
     `tempogram_multi_res_use_human_prior` (83.2 %), `enable_tempogram_percussive_fallback`
@@ -66,8 +70,8 @@ confidence 0.0.
   `key_median_min_segments`, `enable_ml_refinement`.
 - The `ml` feature, the `ml` module and the `ort` dependency (a placeholder that did nothing),
   and `AnalysisError::NotImplemented`, which only it returned.
-- The 1.x beat trackers, deprecated in 1.4.0: `generate_beat_grid`, `BeatPosition`,
-  `HmmBeatTracker`, `BayesianBeatTracker`.
+- The 1.x beat trackers, deprecated in 1.4.0: `generate_beat_grid`, `HmmBeatTracker`,
+  `BayesianBeatTracker`; and `BeatPosition`, the type `HmmBeatTracker` returned.
 - The unused `analysis::metadata::AnalysisMetadata`.
 - Internal functions left without a caller by the switch removals (listed in
   [section 7](MIGRATION.md#7-removed-items) of MIGRATION.md).
@@ -82,12 +86,13 @@ confidence 0.0.
 - An error in the legacy tempo estimator no longer fails the analysis. It is logged, and the
   tempogram estimate is used.
 - Every entry point validates the config before it looks at the samples, so a bad config is
-  reported first. `key.stft_frame_size` below 2 and `key.stft_hop_size` 0 are rejected; 1.x
-  raised them to 256 and 1.
+  reported first. `key.stft_frame_size` 0 or 1 and `key.stft_hop_size` 0 are now rejected by
+  `validate()` (1.x raised them to 256 and 1); a `key.stft_frame_size` of 2–255 is still
+  raised to 256.
 - `analyze_key` never runs tempo or beat tracking (1.x did with
   `enable_key_beat_synchronous`).
 - `analyze_batch --json` writes `null` as the key when there is no key and on failed rows
-  (1.x wrote `""` on failed rows).
+  (1.x wrote `"C"` and `""`), and no longer writes the `tempogram_percussive_*` keys.
 
 ### Added
 - `AnalysisConfig::validate()`, which every entry point calls first. Besides the 1.4.1
@@ -97,7 +102,8 @@ confidence 0.0.
 - The `unstable` feature: makes the `features` and `preprocessing` modules public. They are
   outside semver.
 - `rust-version = "1.87"` in `Cargo.toml`, the lowest version that builds, checked by a CI job.
-- New root types: the config groups, `TempoDiagnostics`, `TempoEstimator`.
+- New at the crate root: the config groups, `TempoDiagnostics`, `TempoEstimator`,
+  `AnalysisFlag`, `TempoCandidateDebug`, `TemplateSet` and `NormalizationMethod`.
 - `MIGRATION.md`.
 
 ## [1.5.0] - 2026-12-02
@@ -113,7 +119,7 @@ Tempo octave choice (v2 phase 5). No breaking API changes.
   double-tempo errors rise from 18 to 35. Estimates are never halved, and never doubled
   above `max_bpm` or when the track has no detectable rhythm. The rule was chosen on a
   development set, MTG Tempo (see the
-  [phase 5 plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)).
+  [phase 5 plan](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)).
 - Beat grids follow the new tempo: Ballroom beat F-measure 78.1 % → 78.8 %, GTZAN 76.9 % →
   77.0 %.
 

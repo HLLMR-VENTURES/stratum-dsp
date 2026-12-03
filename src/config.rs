@@ -538,7 +538,8 @@ pub struct KeyConfig {
     /// Default: true (key detection uses its own 8192-point STFT).
     pub stft_override: bool,
 
-    /// FFT frame size used for key-only STFT when `stft_override` is true.
+    /// FFT frame size used for key-only STFT when `stft_override` is true. Must be at least 2
+    /// ([`AnalysisConfig::validate`]); values below 256 are raised to 256.
     /// Default: 8192.
     pub stft_frame_size: usize,
 

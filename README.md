@@ -150,7 +150,7 @@ The settings are grouped:
 | Field of `AnalysisConfig` | Type | Holds |
 |---|---|---|
 | `preprocess` | `PreprocessConfig` | normalization and silence trimming |
-| `frame_size`, `hop_size` | `usize` | the STFT shared by onsets, tempo and key (2048 and 512) |
+| `frame_size`, `hop_size` | `usize` | the STFT shared by onsets and tempo (2048 and 512); key uses its own 8192-point STFT unless `key.stft_override` is off |
 | `onset` | `OnsetConfig` | onset consensus, used by the legacy tempo estimator |
 | `tempo` | `TempoConfig` | BPM range and step |
 | `tempo.tempogram` | `TempogramConfig` | tuning of the tempogram estimator |
@@ -222,13 +222,13 @@ twice the speed, so drum & bass at 174 BPM is no longer reported as 87. On Giant
 it fixes 94 tracks and breaks 17. The rule was chosen on a separate development set, MTG
 Tempo (1,157 tracks), where Accuracy1 rose from 79.1 % to 83.1 %; GiantSteps Tempo was run
 once, after the rule was fixed. Details are in the
-[phase 5 plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md). Key scores are
+[phase 5 plan](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md). Key scores are
 the same as in 1.3.0.
 
 The key settings were chosen on a separate development set, GiantSteps MTG Key, where the
 same configuration scores 64.3 % (1,159 tracks). Published systems reach about 69 % (KeyFinder)
 to 75 % (Mixed In Key, and a CNN) MIREX on GiantSteps Key. Sources are in the
-[phase 3 plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md). Those sources do
+[phase 3 plan](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md). Those sources do
 not all say which fifth rule they use. The mir_eval default gives a fifth below the true key
 0 points; the MIREX rule since 2017 gives it 0.5, and stratum's score under that rule is
 65.3 %.
@@ -262,7 +262,7 @@ The [roadmap](ROADMAP.md) lists the work still planned.
 
 Earlier releases quoted higher figures (for example 87.7 % within ±2 BPM and 72.1 % exact key).
 Those came from 155 tracks of a private library and can't be checked. They are retired; the
-records remain in [`docs/progress-reports/`](docs/progress-reports/README.md).
+records remain in [`docs/progress-reports/`](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/progress-reports/README.md).
 
 ## Known limitations
 
@@ -309,7 +309,7 @@ main references are:
   Vibrato Suppression for Onset Detection*. DAFx (SuperFlux onset strength).
 - Loudness: ITU-R BS.1770-4.
 
-Summaries of these and other papers are in [`docs/literature/`](docs/literature/README.md).
+Summaries of these and other papers are in [`docs/literature/`](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/literature/README.md).
 
 ## Documentation
 
@@ -321,7 +321,7 @@ Summaries of these and other papers are in [`docs/literature/`](docs/literature/
 - [`ROADMAP.md`](ROADMAP.md): what is planned
 - [`CHANGELOG.md`](CHANGELOG.md): release history
 - [`MIGRATION.md`](MIGRATION.md): upgrading from 1.x to 2.0
-- [`docs/`](docs/README.md): literature notes and historical development reports
+- [`docs/`](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/README.md): literature notes and historical development reports
 
 ## License
 
