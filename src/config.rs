@@ -255,24 +255,6 @@ pub struct AnalysisConfig {
     /// Default: 12 (≈ 12 * hop_size samples ≈ 140 ms at 44.1kHz with hop=512).
     pub key_spectrogram_smooth_margin: usize,
 
-    /// Enable weighted key aggregation (frame weights based on tonality + energy).
-    /// Default: false since 1.3.0 (an unweighted sum scored better on the GiantSteps MTG Key
-    /// development set).
-    pub enable_key_frame_weighting: bool,
-
-    /// Minimum per-frame "tonalness" required to include the frame in key aggregation.
-    /// Tonalness is computed from chroma entropy and mapped to [0, 1].
-    /// Default: 0.0 (no hard gate; frames are weighted by tonalness instead).
-    pub key_min_tonalness: f32,
-
-    /// Exponent applied to tonalness when building frame weights (>= 0).
-    /// Default: 2.0.
-    pub key_tonalness_power: f32,
-
-    /// Exponent applied to normalized frame energy when building frame weights (>= 0).
-    /// Default: 0.50 (square-root weighting).
-    pub key_energy_power: f32,
-
     /// Enable a harmonic-emphasized spectrogram for key detection via a time-smoothing-derived
     /// soft mask (cheap HPSS-inspired).
     ///
@@ -624,11 +606,6 @@ impl Default for AnalysisConfig {
             chroma_sharpening_power: 1.0, // No sharpening by default (can be enabled with 1.5-2.0)
             enable_key_spectrogram_time_smoothing: true,
             key_spectrogram_smooth_margin: 12,
-            enable_key_frame_weighting: false,
-            // Default: do not hard-gate frames by tonalness; use soft weighting instead.
-            key_min_tonalness: 0.0,
-            key_tonalness_power: 2.0,
-            key_energy_power: 0.50,
             enable_key_harmonic_mask: true,
             key_harmonic_mask_power: 2.0,
             // Default: off. HPSS median filtering is more expensive than the cheap harmonic mask.

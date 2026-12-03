@@ -194,7 +194,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
 
     if args.len() < 2 {
-        eprintln!("Usage: {} <audio_file> [--json] [--debug] [--debug-track-id ID] [--debug-gt-bpm X] [--no-preprocess] [--no-normalize] [--no-trim] [--no-onset-consensus] [--no-tempogram-multi-res] [--no-tempogram-band-fusion] [--band-score-fusion] [--no-tempogram-mel-novelty] [--mel-n-mels N] [--mel-fmin-hz X] [--mel-fmax-hz X] [--mel-max-filter-bins N] [--mel-weight X] [--novelty-w-spectral X] [--novelty-w-energy X] [--novelty-w-hfc X] [--novelty-local-mean-window N] [--novelty-smooth-window N] [--band-low-max-hz X] [--band-mid-max-hz X] [--band-high-max-hz X] [--band-w-full X] [--band-w-low X] [--band-w-mid X] [--band-w-high X] [--band-support-threshold X] [--band-consensus-bonus X] [--superflux-max-filter-bins N] [--multi-res-top-k N] [--multi-res-w512 X] [--multi-res-w256 X] [--multi-res-w1024 X] [--multi-res-structural-discount X] [--multi-res-double-time-512-factor X] [--multi-res-margin-threshold X] [--bpm-candidates] [--bpm-candidates-top N] [--legacy-preferred-min X] [--legacy-preferred-max X] [--legacy-soft-min X] [--legacy-soft-max X] [--legacy-mul-preferred X] [--legacy-mul-soft X] [--legacy-mul-extreme X] [--no-key-harmonic-mask] [--key-harmonic-mask-power X] [--key-hpss] [--no-key-hpss] [--key-hpss-frame-step N] [--key-hpss-time-margin N] [--key-hpss-freq-margin N] [--key-hpss-mask-power X] [--no-key-tuning] [--key-tuning-max-semitones X] [--key-tuning-frame-step N] [--key-tuning-peak-rel-threshold X] [--no-key-edge-trim] [--key-edge-trim-fraction X] [--no-key-segment-voting] [--key-segment-len-frames N] [--key-segment-hop-frames N] [--key-segment-min-clarity X] [--key-mode-heuristic] [--no-key-mode-heuristic] [--key-mode-third-margin X] [--key-mode-flip-min-score-ratio X] [--key-minor-harmonic-bonus] [--no-key-minor-harmonic-bonus] [--key-minor-leading-tone-bonus-weight X] [--key-hpcp] [--key-hpcp-peaks N] [--key-hpcp-harmonics N] [--key-hpcp-harmonic-decay X] [--key-hpcp-mag-power X] [--no-key-hpcp-bass] [--key-hpcp-bass-fmin-hz X] [--key-hpcp-bass-fmax-hz X] [--key-hpcp-bass-weight X] [--no-key-spec-smooth] [--key-spec-smooth-margin N] [--no-key-frame-weighting] [--key-min-tonalness X] [--key-tonalness-power X] [--key-energy-power X]", args[0]);
+        eprintln!("Usage: {} <audio_file> [--json] [--debug] [--debug-track-id ID] [--debug-gt-bpm X] [--no-preprocess] [--no-normalize] [--no-trim] [--no-onset-consensus] [--no-tempogram-multi-res] [--no-tempogram-band-fusion] [--band-score-fusion] [--no-tempogram-mel-novelty] [--mel-n-mels N] [--mel-fmin-hz X] [--mel-fmax-hz X] [--mel-max-filter-bins N] [--mel-weight X] [--novelty-w-spectral X] [--novelty-w-energy X] [--novelty-w-hfc X] [--novelty-local-mean-window N] [--novelty-smooth-window N] [--band-low-max-hz X] [--band-mid-max-hz X] [--band-high-max-hz X] [--band-w-full X] [--band-w-low X] [--band-w-mid X] [--band-w-high X] [--band-support-threshold X] [--band-consensus-bonus X] [--superflux-max-filter-bins N] [--multi-res-top-k N] [--multi-res-w512 X] [--multi-res-w256 X] [--multi-res-w1024 X] [--multi-res-structural-discount X] [--multi-res-double-time-512-factor X] [--multi-res-margin-threshold X] [--bpm-candidates] [--bpm-candidates-top N] [--legacy-preferred-min X] [--legacy-preferred-max X] [--legacy-soft-min X] [--legacy-soft-max X] [--legacy-mul-preferred X] [--legacy-mul-soft X] [--legacy-mul-extreme X] [--no-key-harmonic-mask] [--key-harmonic-mask-power X] [--key-hpss] [--no-key-hpss] [--key-hpss-frame-step N] [--key-hpss-time-margin N] [--key-hpss-freq-margin N] [--key-hpss-mask-power X] [--no-key-tuning] [--key-tuning-max-semitones X] [--key-tuning-frame-step N] [--key-tuning-peak-rel-threshold X] [--no-key-edge-trim] [--key-edge-trim-fraction X] [--no-key-segment-voting] [--key-segment-len-frames N] [--key-segment-hop-frames N] [--key-segment-min-clarity X] [--key-mode-heuristic] [--no-key-mode-heuristic] [--key-mode-third-margin X] [--key-mode-flip-min-score-ratio X] [--key-minor-harmonic-bonus] [--no-key-minor-harmonic-bonus] [--key-minor-leading-tone-bonus-weight X] [--key-hpcp] [--key-hpcp-peaks N] [--key-hpcp-harmonics N] [--key-hpcp-harmonic-decay X] [--key-hpcp-mag-power X] [--no-key-hpcp-bass] [--key-hpcp-bass-fmin-hz X] [--key-hpcp-bass-fmax-hz X] [--key-hpcp-bass-weight X] [--no-key-spec-smooth] [--key-spec-smooth-margin N]", args[0]);
         std::process::exit(1);
     }
 
@@ -211,7 +211,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let band_score_fusion = args.contains(&"--band-score-fusion".to_string());
     let no_tempogram_mel_novelty = args.contains(&"--no-tempogram-mel-novelty".to_string());
     let no_key_spec_smooth = args.contains(&"--no-key-spec-smooth".to_string());
-    let no_key_frame_weighting = args.contains(&"--no-key-frame-weighting".to_string());
     let no_key_harmonic_mask = args.contains(&"--no-key-harmonic-mask".to_string());
     let key_hpss = args.contains(&"--key-hpss".to_string());
     let no_key_hpss = args.contains(&"--no-key-hpss".to_string());
@@ -518,18 +517,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if let Some(n) = parse_usize(&args, "--key-spec-smooth-margin") {
         config.key_spectrogram_smooth_margin = n;
-    }
-    if no_key_frame_weighting {
-        config.enable_key_frame_weighting = false;
-    }
-    if let Some(x) = parse_f32(&args, "--key-min-tonalness") {
-        config.key_min_tonalness = x;
-    }
-    if let Some(x) = parse_f32(&args, "--key-tonalness-power") {
-        config.key_tonalness_power = x;
-    }
-    if let Some(x) = parse_f32(&args, "--key-energy-power") {
-        config.key_energy_power = x;
     }
 
     // Multi-resolution tempogram tuning (Phase 1F)

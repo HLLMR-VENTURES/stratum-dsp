@@ -273,7 +273,7 @@ pub(crate) fn detect_key(
 
                 // Optional edge trimming: remove intro/outro frames (often beat-only / percussive),
                 // focusing key detection on the more harmonically informative middle section.
-                let (chroma_slice, energy_slice): (&[Vec<f32>], &[f32]) = if config
+                let (chroma_slice, _energy_slice): (&[Vec<f32>], &[f32]) = if config
                     .enable_key_edge_trim
                     && chroma_vectors.len() == frame_energies.len()
                     && chroma_vectors.len() >= 200
@@ -291,67 +291,13 @@ pub(crate) fn detect_key(
                     (&chroma_vectors[..], &frame_energies[..])
                 };
 
-                // Build per-frame weights (optional): normalize energy by median, combine with tonalness.
-                fn chroma_tonalness(chroma: &[f32]) -> f32 {
-                    let sum: f32 = chroma.iter().sum();
-                    if sum <= 1e-12 {
-                        return 0.0;
-                    }
-                    let mut entropy = 0.0f32;
-                    for &x in chroma {
-                        let p = x / sum;
-                        if p > 1e-12 {
-                            entropy -= p * p.ln();
-                        }
-                    }
-                    let max_entropy = (12.0f32).ln();
-                    let t = 1.0 - (entropy / max_entropy);
-                    t.clamp(0.0, 1.0)
-                }
-
-                let mut frame_weights: Option<Vec<f32>> = if config.enable_key_frame_weighting
-                    && !energy_slice.is_empty()
-                    && energy_slice.len() == chroma_slice.len()
-                {
-                    // Median energy for scale normalization.
-                    let mut sorted = energy_slice.to_vec();
-                    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                    let median = sorted[sorted.len() / 2].max(1e-12);
-
-                    let mut weights = Vec::with_capacity(chroma_slice.len());
-                    for (ch, &e) in chroma_slice.iter().zip(energy_slice.iter()) {
-                        let tonal = chroma_tonalness(ch);
-                        let tonal = if tonal < config.key_min_tonalness {
-                            0.0
-                        } else {
-                            tonal
-                        };
-                        let e_norm = (e / median).max(0.0);
-                        let w_t = tonal.powf(config.key_tonalness_power.max(0.0));
-                        let w_e = e_norm.powf(config.key_energy_power.max(0.0));
-                        weights.push((w_t * w_e).max(0.0));
-                    }
-                    Some(weights)
-                } else {
-                    None
-                };
-
-                // Safety: if weighting zeroes out essentially everything, fall back to unweighted.
-                if let Some(w) = frame_weights.as_ref() {
-                    let sum_w: f32 = w.iter().sum();
-                    let used = w.iter().filter(|&&x| x > 0.0).count();
-                    if sum_w <= 1e-12 || used < 10 {
-                        frame_weights = None;
-                    }
-                }
-
                 // Optional: ensemble key detection (combine K-K and Temperley template scores).
                 let key_call: Result<KeyDetectionResult, AnalysisError> = if config
                     .enable_key_ensemble
                 {
                     detect_key_ensemble(
                         chroma_slice,
-                        frame_weights.as_deref(),
+                        None,
                         config.key_ensemble_kk_weight,
                         config.key_ensemble_temperley_weight,
                     )
@@ -368,7 +314,7 @@ pub(crate) fn detect_key(
                         detect_key_multi_scale(
                             chroma_slice,
                             &templates,
-                            frame_weights.as_deref(),
+                            None,
                             &config.key_multi_scale_lengths,
                             config.key_multi_scale_hop.max(1),
                             config.key_multi_scale_min_clarity.clamp(0.0, 1.0),
@@ -410,7 +356,7 @@ pub(crate) fn detect_key(
                         let mut start = 0usize;
                         while start + seg_len <= chroma_slice.len() {
                             let seg = &chroma_slice[start..start + seg_len];
-                            let wseg = frame_weights.as_ref().map(|w| &w[start..start + seg_len]);
+                            let wseg: Option<&[f32]> = None;
                             let seg_res = if config.enable_key_mode_heuristic
                                 || config.enable_key_minor_harmonic_bonus
                             {
@@ -452,7 +398,7 @@ pub(crate) fn detect_key(
                                 detect_key_weighted_mode_heuristic(
                                     chroma_slice,
                                     &templates,
-                                    frame_weights.as_deref(),
+                                    None,
                                     config.key_mode_third_ratio_margin,
                                     if config.enable_key_mode_heuristic {
                                         config.key_mode_flip_min_score_ratio
@@ -463,11 +409,7 @@ pub(crate) fn detect_key(
                                     config.key_minor_leading_tone_bonus_weight,
                                 )
                             } else {
-                                detect_key_weighted(
-                                    chroma_slice,
-                                    &templates,
-                                    frame_weights.as_deref(),
-                                )
+                                detect_key_weighted(chroma_slice, &templates, None)
                             }
                         } else {
                             // Sort accumulated scores and build a KeyDetectionResult.
@@ -499,7 +441,7 @@ pub(crate) fn detect_key(
                         detect_key_weighted_mode_heuristic(
                             chroma_slice,
                             &templates,
-                            frame_weights.as_deref(),
+                            None,
                             config.key_mode_third_ratio_margin,
                             if config.enable_key_mode_heuristic {
                                 config.key_mode_flip_min_score_ratio
@@ -510,7 +452,7 @@ pub(crate) fn detect_key(
                             config.key_minor_leading_tone_bonus_weight,
                         )
                     } else {
-                        detect_key_weighted(chroma_slice, &templates, frame_weights.as_deref())
+                        detect_key_weighted(chroma_slice, &templates, None)
                     }
                 };
 
@@ -528,20 +470,12 @@ pub(crate) fn detect_key(
 
                         // Optional debug dump to stderr (captured by validation harness)
                         if let Some(track_id) = config.debug_track_id {
-                            // Weighted pitch-class summary (for diagnosing collapses)
+                            // Pitch-class summary (for diagnosing collapses)
                             let mut agg = [0.0f32; 12];
-                            let mut used = 0usize;
-                            for (idx, ch) in chroma_slice.iter().enumerate() {
-                                let w = frame_weights
-                                    .as_ref()
-                                    .and_then(|v| v.get(idx).copied())
-                                    .unwrap_or(1.0);
-                                if w <= 0.0 {
-                                    continue;
-                                }
-                                used += 1;
+                            let used = chroma_slice.len();
+                            for ch in chroma_slice {
                                 for i in 0..12 {
-                                    agg[i] += w * ch[i];
+                                    agg[i] += ch[i];
                                 }
                             }
                             let sum_agg: f32 = agg.iter().sum();
@@ -587,7 +521,7 @@ pub(crate) fn detect_key(
                                 "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
                             ];
                             eprintln!(
-                                "top_pitch_classes(weighted): {}",
+                                "top_pitch_classes: {}",
                                 pcs.iter()
                                     .take(6)
                                     .map(|(i, v)| format!("{}:{:.3}", note_names[*i], v))
@@ -601,11 +535,7 @@ pub(crate) fn detect_key(
                             Key::Major(pc) => template.get_major_template(pc),
                             Key::Minor(pc) => template.get_minor_template(pc),
                         };
-                        let confidence = calibrated_key_confidence(
-                            chroma_slice,
-                            frame_weights.as_deref(),
-                            key_template,
-                        );
+                        let confidence = calibrated_key_confidence(chroma_slice, key_template);
                         (key_result.key, confidence, clarity)
                     }
                     Err(e) => {
@@ -639,18 +569,13 @@ pub(crate) fn detect_key(
 const KEY_CONFIDENCE_A: f32 = -3.6629;
 const KEY_CONFIDENCE_B: f32 = 5.1939;
 
-/// Calibrated probability that the key whose template is `template` is right, from the
-/// (optionally weighted) sum of the chroma frames the decision used.
-fn calibrated_key_confidence(
-    chroma: &[Vec<f32>],
-    weights: Option<&[f32]>,
-    template: &[f32],
-) -> f32 {
+/// Calibrated probability that the key whose template is `template` is right, from the sum of
+/// the chroma frames the decision used.
+fn calibrated_key_confidence(chroma: &[Vec<f32>], template: &[f32]) -> f32 {
     let mut sum = [0.0f32; 12];
-    for (i, frame) in chroma.iter().enumerate() {
-        let w = weights.and_then(|w| w.get(i).copied()).unwrap_or(1.0);
+    for frame in chroma {
         for (acc, &x) in sum.iter_mut().zip(frame.iter()) {
-            *acc += w * x;
+            *acc += x;
         }
     }
     let r = pearson(&sum, template);
@@ -693,25 +618,12 @@ mod tests {
         let frames: Vec<Vec<f32>> = (0..4)
             .map(|_| a_minor.iter().map(|x| 2.0 * x + 1.0).collect())
             .collect();
-        let c = calibrated_key_confidence(&frames, None, &a_minor);
+        let c = calibrated_key_confidence(&frames, &a_minor);
         assert!((c - logistic(1.0)).abs() < 1e-5, "{c}");
         // Flat chroma carries no key information: r = 0.
         let flat = vec![vec![0.5f32; 12]; 4];
-        let c0 = calibrated_key_confidence(&flat, None, &a_minor);
+        let c0 = calibrated_key_confidence(&flat, &a_minor);
         assert!((c0 - logistic(0.0)).abs() < 1e-6);
         assert!(c0 < 0.05 && c > 0.8);
-    }
-
-    #[test]
-    fn key_confidence_uses_the_frame_weights() {
-        let t = KeyTemplates::new_with_template_set(TemplateSet::FaraldoBraw);
-        let c_major = t.get_major_template(0).to_vec();
-        let noise = vec![
-            0.3f32, 0.9, 0.1, 0.8, 0.2, 0.7, 0.4, 0.1, 0.9, 0.2, 0.6, 0.5,
-        ];
-        let frames = vec![c_major.clone(), noise];
-        let only_key = calibrated_key_confidence(&frames, Some(&[1.0, 0.0]), &c_major);
-        let both = calibrated_key_confidence(&frames, None, &c_major);
-        assert!(only_key > both);
     }
 }
