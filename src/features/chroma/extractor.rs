@@ -190,25 +190,30 @@ pub fn compute_stft(
     frame_size: usize,
     hop_size: usize,
 ) -> Result<Vec<Vec<f32>>, AnalysisError> {
-    let n_samples = samples.len();
+    compute_stft_bins(samples, frame_size, hop_size, frame_size / 2 + 1)
+}
 
+/// [`compute_stft`], keeping only the first `n_bins` magnitudes of each frame (at most
+/// `frame_size / 2 + 1`). The kept values are identical to `compute_stft`'s.
+pub fn compute_stft_bins(
+    samples: &[f32],
+    frame_size: usize,
+    hop_size: usize,
+    n_bins: usize,
+) -> Result<Vec<Vec<f32>>, AnalysisError> {
+    let n_samples = samples.len();
     // 1.3.0 review finding 8: hop 0 divided by zero, and frame size 1 gave a 0/0 Hann window.
     if frame_size < 2 || hop_size == 0 {
         return Err(AnalysisError::InvalidInput(format!(
             "STFT needs frame_size >= 2 and hop_size >= 1, got {frame_size} and {hop_size}"
         )));
     }
-
     if n_samples < frame_size {
-        // Not enough samples for even one frame
         return Ok(vec![]);
     }
-
-    // Compute number of frames
     let n_frames = (n_samples - frame_size) / hop_size + 1;
-    let mut magnitudes = Vec::with_capacity(n_frames);
+    let n_bins = n_bins.min(frame_size / 2 + 1);
 
-    // Create Hann window
     let window: Vec<f32> = (0..frame_size)
         .map(|i| {
             let x = 2.0 * std::f32::consts::PI * i as f32 / (frame_size - 1) as f32;
@@ -216,39 +221,26 @@ pub fn compute_stft(
         })
         .collect();
 
-    // FFT planner
     let mut planner = FftPlanner::new();
     let fft = planner.plan_fft_forward(frame_size);
+    let mut buf = vec![Complex::new(0.0f32, 0.0); frame_size];
+    let mut scratch = vec![Complex::new(0.0f32, 0.0); fft.get_inplace_scratch_len()];
 
-    // Process each frame
+    let mut magnitudes = Vec::with_capacity(n_frames);
     for frame_idx in 0..n_frames {
         let start = frame_idx * hop_size;
-        let end = start + frame_size;
-
-        if end > n_samples {
-            break;
+        let frame = &samples[start..start + frame_size];
+        for ((b, &s), &w) in buf.iter_mut().zip(frame).zip(&window) {
+            *b = Complex::new(s * w, 0.0);
         }
-
-        // Window the frame
-        let mut fft_input: Vec<Complex<f32>> = samples[start..end]
-            .iter()
-            .zip(window.iter())
-            .map(|(&s, &w)| Complex::new(s * w, 0.0))
-            .collect();
-
-        // Forward FFT
-        fft.process(&mut fft_input);
-
-        // Compute magnitude spectrum (only need first frame_size/2 + 1 bins for real FFT)
-        let n_bins = frame_size / 2 + 1;
-        let magnitude: Vec<f32> = fft_input[..n_bins]
-            .iter()
-            .map(|x| (x.re * x.re + x.im * x.im).sqrt())
-            .collect();
-
-        magnitudes.push(magnitude);
+        fft.process_with_scratch(&mut buf, &mut scratch);
+        magnitudes.push(
+            buf[..n_bins]
+                .iter()
+                .map(|x| (x.re * x.re + x.im * x.im).sqrt())
+                .collect(),
+        );
     }
-
     Ok(magnitudes)
 }
 
@@ -685,9 +677,131 @@ pub fn harmonic_spectrogram_time_mask(
     Ok(out)
 }
 
+/// The pre-2.2 implementations, kept only to prove the new code gives identical floats.
+#[cfg(test)]
+pub(crate) mod reference {
+    use crate::error::AnalysisError;
+    use rustfft::num_complex::Complex;
+    use rustfft::FftPlanner;
+
+    pub fn compute_stft(
+        samples: &[f32],
+        frame_size: usize,
+        hop_size: usize,
+    ) -> Result<Vec<Vec<f32>>, AnalysisError> {
+        let n_samples = samples.len();
+
+        // 1.3.0 review finding 8: hop 0 divided by zero, and frame size 1 gave a 0/0 Hann window.
+        if frame_size < 2 || hop_size == 0 {
+            return Err(AnalysisError::InvalidInput(format!(
+                "STFT needs frame_size >= 2 and hop_size >= 1, got {frame_size} and {hop_size}"
+            )));
+        }
+
+        if n_samples < frame_size {
+            // Not enough samples for even one frame
+            return Ok(vec![]);
+        }
+
+        // Compute number of frames
+        let n_frames = (n_samples - frame_size) / hop_size + 1;
+        let mut magnitudes = Vec::with_capacity(n_frames);
+
+        // Create Hann window
+        let window: Vec<f32> = (0..frame_size)
+            .map(|i| {
+                let x = 2.0 * std::f32::consts::PI * i as f32 / (frame_size - 1) as f32;
+                0.5 * (1.0 - x.cos())
+            })
+            .collect();
+
+        // FFT planner
+        let mut planner = FftPlanner::new();
+        let fft = planner.plan_fft_forward(frame_size);
+
+        // Process each frame
+        for frame_idx in 0..n_frames {
+            let start = frame_idx * hop_size;
+            let end = start + frame_size;
+
+            if end > n_samples {
+                break;
+            }
+
+            // Window the frame
+            let mut fft_input: Vec<Complex<f32>> = samples[start..end]
+                .iter()
+                .zip(window.iter())
+                .map(|(&s, &w)| Complex::new(s * w, 0.0))
+                .collect();
+
+            // Forward FFT
+            fft.process(&mut fft_input);
+
+            // Compute magnitude spectrum (only need first frame_size/2 + 1 bins for real FFT)
+            let n_bins = frame_size / 2 + 1;
+            let magnitude: Vec<f32> = fft_input[..n_bins]
+                .iter()
+                .map(|x| (x.re * x.re + x.im * x.im).sqrt())
+                .collect();
+
+            magnitudes.push(magnitude);
+        }
+
+        Ok(magnitudes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn noise(n: usize, seed: u32) -> Vec<f32> {
+        // xorshift, deterministic, values in [-1, 1)
+        let mut s = seed.max(1);
+        (0..n)
+            .map(|_| {
+                s ^= s << 13;
+                s ^= s >> 17;
+                s ^= s << 5;
+                (s as f32 / u32::MAX as f32) * 2.0 - 1.0
+            })
+            .collect()
+    }
+
+    fn assert_frames_bit_equal(a: &[Vec<f32>], b: &[Vec<f32>]) {
+        assert_eq!(a.len(), b.len(), "frame count");
+        for (i, (fa, fb)) in a.iter().zip(b).enumerate() {
+            assert_eq!(fa.len(), fb.len(), "frame {i} length");
+            for (j, (x, y)) in fa.iter().zip(fb).enumerate() {
+                assert_eq!(x.to_bits(), y.to_bits(), "frame {i} bin {j}: {x} vs {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn stft_matches_the_reference_bit_for_bit() {
+        let x = noise(44_100, 7);
+        for (fs, hop) in [(2048, 512), (8192, 512), (2048, 256), (1024, 1000)] {
+            let new = compute_stft(&x, fs, hop).unwrap();
+            let old = reference::compute_stft(&x, fs, hop).unwrap();
+            assert_frames_bit_equal(&new, &old);
+        }
+    }
+
+    #[test]
+    fn bin_limited_stft_is_the_full_stft_cut_short() {
+        let x = noise(30_000, 11);
+        let full = compute_stft(&x, 8192, 512).unwrap();
+        for n_bins in [1, 650, 4097, 5000] {
+            let cut = compute_stft_bins(&x, 8192, 512, n_bins).unwrap();
+            let expect: Vec<Vec<f32>> = full
+                .iter()
+                .map(|f| f[..n_bins.min(f.len())].to_vec())
+                .collect();
+            assert_frames_bit_equal(&cut, &expect);
+        }
+    }
 
     // 1.3.0 review finding 8: these returned NaN or panicked instead of an error.
     #[test]
