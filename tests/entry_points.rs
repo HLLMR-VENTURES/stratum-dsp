@@ -263,9 +263,7 @@ fn result_carries_its_confidence_unchanged_from_1_x() {
         vec![AnalysisFlag::MultimodalBpm, AnalysisFlag::WeakTonality]
     );
     // And it is what compute_confidence returns.
-    let c = stratum_dsp::compute_confidence(&r);
-    assert_eq!(r.confidence.overall_confidence, c.overall_confidence);
-    assert_eq!(r.confidence.flags, c.flags);
+    assert_eq!(r.confidence, stratum_dsp::compute_confidence(&r));
 }
 
 #[test]
@@ -281,8 +279,8 @@ fn methods_used_names_the_stages_that_ran() {
     // Both tempo estimators run on this input; the tempogram's estimate is the one used.
     assert!(has("legacy_tempo") && has("tempogram"));
     assert_eq!(
-        r.metadata.tempo_diagnostics.selected.as_deref(),
-        Some("tempogram")
+        r.metadata.tempo_diagnostics.selected,
+        Some(stratum_dsp::TempoEstimator::Tempogram)
     );
     assert!(has("state_space_beats") && has("key_templates"));
     assert!(!has("energy_flux") && !has("chroma_extraction"));
@@ -299,4 +297,30 @@ fn consensus_is_none_when_switched_off() {
     cfg.onset.consensus = false;
     let r = stratum_dsp::analyze_audio(&click(120.0, 20), 44_100, &cfg).unwrap();
     assert_eq!(r.metadata.onset_method_consensus, None);
+}
+
+#[test]
+fn methods_used_names_chroma_when_hpcp_is_off() {
+    let mut cfg = stratum_dsp::AnalysisConfig::default();
+    cfg.key.hpcp = false;
+    let r = stratum_dsp::analyze_audio(&click(120.0, 20), 44_100, &cfg).unwrap();
+    let m = &r.metadata.methods_used;
+    assert!(m.iter().any(|s| s == "chroma"), "{m:?}");
+    assert!(!m.iter().any(|s| s == "hpcp"), "{m:?}");
+}
+
+#[test]
+fn no_tempo_and_no_key_report_no_estimator_beats_or_key() {
+    // 4,000 samples of a 440 Hz tone: no rhythm, and shorter than the 8,192-sample key FFT.
+    let samples: Vec<f32> = (0..4_000)
+        .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 44_100.0).sin() * 0.5)
+        .collect();
+    let r = stratum_dsp::analyze_audio(&samples, 44_100, &stratum_dsp::AnalysisConfig::default())
+        .unwrap();
+    assert_eq!(r.bpm, 0.0);
+    assert_eq!(r.key, None);
+    assert_eq!(r.metadata.tempo_diagnostics.selected, None);
+    let m = &r.metadata.methods_used;
+    assert!(!m.iter().any(|s| s == "state_space_beats"), "{m:?}");
+    assert!(!m.iter().any(|s| s == "key_templates"), "{m:?}");
 }

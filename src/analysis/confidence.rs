@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 /// Confidence scores computed by [`compute_confidence`], held in
 /// [`AnalysisResult::confidence`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnalysisConfidence {
     /// BPM confidence (0.0-1.0): the result's `bpm_confidence`, reduced by 30% when a
     /// metadata warning mentions BPM; 0.0 when `bpm` is 0.

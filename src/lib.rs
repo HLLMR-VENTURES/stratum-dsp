@@ -70,7 +70,7 @@ pub mod preprocessing;
 pub use analysis::confidence::{compute_confidence, AnalysisConfidence};
 pub use analysis::result::{
     AnalysisFlag, AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyResult, KeyType,
-    TempoDiagnostics, TempoResult,
+    TempoDiagnostics, TempoEstimator, TempoResult,
 };
 pub use config::AnalysisConfig;
 pub use error::AnalysisError;
@@ -188,21 +188,26 @@ pub fn analyze_audio(
     )?;
 
     // The stages that ran, in pipeline order (names documented on `methods_used`).
+    use analysis::result::method;
     let methods_used: Vec<String> = [
-        ("onset_consensus", onset_consensus.is_some()),
-        ("legacy_tempo", ran_legacy),
-        ("tempogram", ran_tempogram),
+        (method::ONSET_CONSENSUS, onset_consensus.is_some()),
+        (method::LEGACY_TEMPO, ran_legacy),
+        (method::TEMPOGRAM, ran_tempogram),
         (
-            "multi_resolution",
+            method::MULTI_RESOLUTION,
             tempo_diagnostics.multi_res_used == Some(true),
         ),
-        ("octave_doubling", doubled),
-        ("state_space_beats", !beat_grid.beats.is_empty()),
+        (method::OCTAVE_DOUBLING, doubled),
+        (method::STATE_SPACE_BEATS, !beat_grid.beats.is_empty()),
         (
-            if config.key.hpcp { "hpcp" } else { "chroma" },
+            if config.key.hpcp {
+                method::HPCP
+            } else {
+                method::CHROMA
+            },
             chroma_extracted,
         ),
-        ("key_templates", key.is_some()),
+        (method::KEY_TEMPLATES, key.is_some()),
     ]
     .into_iter()
     .filter(|&(_, ran)| ran)
@@ -214,7 +219,6 @@ pub fn analyze_audio(
     let (confidence_warnings, flags) =
         pipeline::report::confidence_warnings(bpm, grid_stability, key_confidence, key_clarity);
 
-    // Phase 1E: Build result and compute comprehensive confidence scores
     // Shift beat-grid times from trimmed-audio time back to original-audio time.
     let beat_grid = if trim_offset_seconds > 0.0 {
         pipeline::shift_grid(beat_grid, trim_offset_seconds)
@@ -244,7 +248,7 @@ pub fn analyze_audio(
         },
     };
 
-    // Phase 1E: confidence scores, computed from the result's own fields.
+    // Overall confidence and score-based flags, computed from the result's own fields.
     result.confidence = compute_confidence(&result);
     log::debug!(
         "Analysis complete: BPM={:.2} (conf={:.3}), Key={:?} (conf={:.3}), Overall confidence={:.3}",

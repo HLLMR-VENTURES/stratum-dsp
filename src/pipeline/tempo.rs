@@ -1,7 +1,7 @@
 use crate::config::AnalysisConfig;
 use crate::error::AnalysisError;
 
-use crate::analysis::result::TempoDiagnostics;
+use crate::analysis::result::{TempoDiagnostics, TempoEstimator};
 
 pub(crate) struct TempoStage {
     /// BPM after v1.1 refinement; 0.0 when no estimate.
@@ -562,13 +562,13 @@ pub(crate) fn estimate_tempo(
 
     // Tempogram first; the legacy estimate only if the tempogram fails.
     let (bpm, bpm_confidence, selected) = if let Some(e) = tempogram_estimate.as_ref() {
-        (e.bpm, e.confidence, Some("tempogram"))
+        (e.bpm, e.confidence, Some(TempoEstimator::Tempogram))
     } else if let Some(e) = legacy_estimate.as_ref() {
-        (e.bpm, e.confidence, Some("legacy_tempo"))
+        (e.bpm, e.confidence, Some(TempoEstimator::LegacyTempo))
     } else {
         (0.0, 0.0, None)
     };
-    let selected = selected.filter(|_| bpm > 0.0).map(str::to_string);
+    let selected = selected.filter(|_| bpm > 0.0);
 
     // v1.1: fine BPM refinement. The estimators above choose the tempo family but are only
     // precise to about one novelty frame (several BPM near 128–175). Refine within ±3 %

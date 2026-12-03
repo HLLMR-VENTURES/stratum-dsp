@@ -350,9 +350,8 @@ pub struct AnalysisMetadata {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TempoDiagnostics {
-    /// Which estimate set the BPM: `"tempogram"` or `"legacy_tempo"`; `None` when there is
-    /// no tempo.
-    pub selected: Option<String>,
+    /// Which estimate set the BPM; `None` when there is no tempo.
+    pub selected: Option<TempoEstimator>,
     /// Top tempogram candidates, best first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates: Option<Vec<TempoCandidateDebug>>,
@@ -362,6 +361,50 @@ pub struct TempoDiagnostics {
     /// Whether the multi-resolution result was used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multi_res_used: Option<bool>,
+}
+
+/// A tempo estimator, as recorded in [`TempoDiagnostics::selected`].
+///
+/// Serialized as `"tempogram"` / `"legacy_tempo"`, the same names [`TempoEstimator::as_str`]
+/// returns and [`AnalysisMetadata::methods_used`] lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+#[serde(rename_all = "snake_case")]
+pub enum TempoEstimator {
+    /// The tempogram estimator (the default path).
+    Tempogram,
+    /// The legacy onset-interval estimator, used when the tempogram gives no estimate.
+    LegacyTempo,
+}
+
+impl TempoEstimator {
+    /// The estimator's name: `"tempogram"` or `"legacy_tempo"`, as in
+    /// [`AnalysisMetadata::methods_used`].
+    ///
+    /// ```
+    /// use stratum_dsp::TempoEstimator;
+    ///
+    /// assert_eq!(TempoEstimator::LegacyTempo.as_str(), "legacy_tempo");
+    /// ```
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TempoEstimator::Tempogram => method::TEMPOGRAM,
+            TempoEstimator::LegacyTempo => method::LEGACY_TEMPO,
+        }
+    }
+}
+
+/// The names used in [`AnalysisMetadata::methods_used`] (documented on that field).
+pub(crate) mod method {
+    pub(crate) const ONSET_CONSENSUS: &str = "onset_consensus";
+    pub(crate) const LEGACY_TEMPO: &str = "legacy_tempo";
+    pub(crate) const TEMPOGRAM: &str = "tempogram";
+    pub(crate) const MULTI_RESOLUTION: &str = "multi_resolution";
+    pub(crate) const OCTAVE_DOUBLING: &str = "octave_doubling";
+    pub(crate) const STATE_SPACE_BEATS: &str = "state_space_beats";
+    pub(crate) const HPCP: &str = "hpcp";
+    pub(crate) const CHROMA: &str = "chroma";
+    pub(crate) const KEY_TEMPLATES: &str = "key_templates";
 }
 
 /// Alias of [`Key`].
