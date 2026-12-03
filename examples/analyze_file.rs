@@ -194,7 +194,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
 
     if args.len() < 2 {
-        eprintln!("Usage: {} <audio_file> [--json] [--debug] [--debug-track-id ID] [--debug-gt-bpm X] [--no-preprocess] [--no-normalize] [--no-trim] [--no-onset-consensus] [--no-tempogram-multi-res] [--no-tempogram-band-fusion] [--band-score-fusion] [--no-tempogram-mel-novelty] [--mel-n-mels N] [--mel-fmin-hz X] [--mel-fmax-hz X] [--mel-max-filter-bins N] [--mel-weight X] [--novelty-w-spectral X] [--novelty-w-energy X] [--novelty-w-hfc X] [--novelty-local-mean-window N] [--novelty-smooth-window N] [--band-low-max-hz X] [--band-mid-max-hz X] [--band-high-max-hz X] [--band-w-full X] [--band-w-low X] [--band-w-mid X] [--band-w-high X] [--band-support-threshold X] [--band-consensus-bonus X] [--superflux-max-filter-bins N] [--multi-res-top-k N] [--multi-res-w512 X] [--multi-res-w256 X] [--multi-res-w1024 X] [--multi-res-structural-discount X] [--multi-res-double-time-512-factor X] [--multi-res-margin-threshold X] [--bpm-candidates] [--bpm-candidates-top N] [--legacy-preferred-min X] [--legacy-preferred-max X] [--legacy-soft-min X] [--legacy-soft-max X] [--legacy-mul-preferred X] [--legacy-mul-soft X] [--legacy-mul-extreme X] [--no-key-harmonic-mask] [--key-harmonic-mask-power X] [--no-key-edge-trim] [--key-edge-trim-fraction X] [--no-key-segment-voting] [--key-segment-len-frames N] [--key-segment-hop-frames N] [--key-segment-min-clarity X] [--key-mode-heuristic] [--no-key-mode-heuristic] [--key-mode-third-margin X] [--key-mode-flip-min-score-ratio X] [--key-minor-harmonic-bonus] [--no-key-minor-harmonic-bonus] [--key-minor-leading-tone-bonus-weight X] [--key-hpcp] [--key-hpcp-peaks N] [--key-hpcp-harmonics N] [--key-hpcp-harmonic-decay X] [--key-hpcp-mag-power X] [--no-key-hpcp-bass] [--key-hpcp-bass-fmin-hz X] [--key-hpcp-bass-fmax-hz X] [--key-hpcp-bass-weight X] [--no-key-spec-smooth] [--key-spec-smooth-margin N]", args[0]);
+        eprintln!("Usage: {} <audio_file> [--json] [--debug] [--debug-track-id ID] [--debug-gt-bpm X] [--no-preprocess] [--no-normalize] [--no-trim] [--no-onset-consensus] [--no-tempogram-multi-res] [--no-tempogram-band-fusion] [--band-score-fusion] [--no-tempogram-mel-novelty] [--mel-n-mels N] [--mel-fmin-hz X] [--mel-fmax-hz X] [--mel-max-filter-bins N] [--mel-weight X] [--novelty-w-spectral X] [--novelty-w-energy X] [--novelty-w-hfc X] [--novelty-local-mean-window N] [--novelty-smooth-window N] [--band-low-max-hz X] [--band-mid-max-hz X] [--band-high-max-hz X] [--band-w-full X] [--band-w-low X] [--band-w-mid X] [--band-w-high X] [--band-support-threshold X] [--band-consensus-bonus X] [--superflux-max-filter-bins N] [--multi-res-top-k N] [--multi-res-w512 X] [--multi-res-w256 X] [--multi-res-w1024 X] [--multi-res-structural-discount X] [--multi-res-double-time-512-factor X] [--multi-res-margin-threshold X] [--bpm-candidates] [--bpm-candidates-top N] [--legacy-preferred-min X] [--legacy-preferred-max X] [--legacy-soft-min X] [--legacy-soft-max X] [--legacy-mul-preferred X] [--legacy-mul-soft X] [--legacy-mul-extreme X] [--no-key-harmonic-mask] [--key-harmonic-mask-power X] [--no-key-segment-voting] [--key-segment-len-frames N] [--key-segment-hop-frames N] [--key-segment-min-clarity X] [--key-mode-heuristic] [--no-key-mode-heuristic] [--key-mode-third-margin X] [--key-mode-flip-min-score-ratio X] [--key-minor-harmonic-bonus] [--no-key-minor-harmonic-bonus] [--key-minor-leading-tone-bonus-weight X] [--key-hpcp] [--key-hpcp-peaks N] [--key-hpcp-harmonics N] [--key-hpcp-harmonic-decay X] [--key-hpcp-mag-power X] [--no-key-hpcp-bass] [--key-hpcp-bass-fmin-hz X] [--key-hpcp-bass-fmax-hz X] [--key-hpcp-bass-weight X] [--no-key-spec-smooth] [--key-spec-smooth-margin N]", args[0]);
         std::process::exit(1);
     }
 
@@ -213,7 +213,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let no_key_spec_smooth = args.contains(&"--no-key-spec-smooth".to_string());
     let no_key_harmonic_mask = args.contains(&"--no-key-harmonic-mask".to_string());
     let no_key_stft_override = args.contains(&"--no-key-stft-override".to_string());
-    let no_key_edge_trim = args.contains(&"--no-key-edge-trim".to_string());
     let no_key_segment_voting = args.contains(&"--no-key-segment-voting".to_string());
     let key_mode_heuristic = args.contains(&"--key-mode-heuristic".to_string());
     let no_key_mode_heuristic = args.contains(&"--no-key-mode-heuristic".to_string());
@@ -307,12 +306,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             stratum_dsp::features::key::templates::TemplateSet::KrumhanslKessler;
     }
 
-    if no_key_edge_trim {
-        config.enable_key_edge_trim = false;
-    }
-    if let Some(x) = parse_f32(&args, "--key-edge-trim-fraction") {
-        config.key_edge_trim_fraction = x;
-    }
     if no_key_segment_voting {
         config.enable_key_segment_voting = false;
     }

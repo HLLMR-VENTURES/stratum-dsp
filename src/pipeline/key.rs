@@ -139,7 +139,7 @@ pub(crate) fn detect_key(
         };
 
         match chroma_call {
-            Ok((mut chroma_vectors, frame_energies)) => {
+            Ok((mut chroma_vectors, _frame_energies)) => {
                 // Apply chroma sharpening if enabled (power > 1.0)
                 if config.chroma_sharpening_power > 1.0 {
                     for chroma in &mut chroma_vectors {
@@ -156,25 +156,7 @@ pub(crate) fn detect_key(
                     chroma_vectors = smooth_chroma(&chroma_vectors, 5);
                 }
 
-                // Optional edge trimming: remove intro/outro frames (often beat-only / percussive),
-                // focusing key detection on the more harmonically informative middle section.
-                let (chroma_slice, _energy_slice): (&[Vec<f32>], &[f32]) = if config
-                    .enable_key_edge_trim
-                    && chroma_vectors.len() == frame_energies.len()
-                    && chroma_vectors.len() >= 200
-                {
-                    let frac = config.key_edge_trim_fraction.clamp(0.0, 0.49);
-                    let n = chroma_vectors.len();
-                    let start = ((n as f32) * frac).round() as usize;
-                    let end = ((n as f32) * (1.0 - frac)).round() as usize;
-                    if end > start + 50 && end <= n {
-                        (&chroma_vectors[start..end], &frame_energies[start..end])
-                    } else {
-                        (&chroma_vectors[..], &frame_energies[..])
-                    }
-                } else {
-                    (&chroma_vectors[..], &frame_energies[..])
-                };
+                let chroma_slice: &[Vec<f32>] = &chroma_vectors;
 
                 let key_call: Result<KeyDetectionResult, AnalysisError> = {
                     // Detect key using templates (selected template set)
@@ -339,7 +321,7 @@ pub(crate) fn detect_key(
 
                             eprintln!("\n=== DEBUG key (track_id={}) ===", track_id);
                             eprintln!(
-                                "key={} conf={:.4} clarity={:.4} frames={} used_frames={} soft_mapping={} sigma={:.3} harmonic_mask={} mask_p={:.2} time_smooth={} margin={} edge_trim={} trim_frac={:.2}",
+                                "key={} conf={:.4} clarity={:.4} frames={} used_frames={} soft_mapping={} sigma={:.3} harmonic_mask={} mask_p={:.2} time_smooth={} margin={}",
                                 key_result.key.name(),
                                 key_result.confidence,
                                 clarity,
@@ -350,9 +332,7 @@ pub(crate) fn detect_key(
                                 config.enable_key_harmonic_mask,
                                 config.key_harmonic_mask_power,
                                 config.enable_key_spectrogram_time_smoothing,
-                                config.key_spectrogram_smooth_margin,
-                                config.enable_key_edge_trim,
-                                config.key_edge_trim_fraction
+                                config.key_spectrogram_smooth_margin
                             );
                             eprintln!(
                                 "top_keys: {}",

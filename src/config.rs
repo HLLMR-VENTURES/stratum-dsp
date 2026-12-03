@@ -294,18 +294,6 @@ pub struct AnalysisConfig {
     /// Default: `FaraldoBraw` since 1.3.0 (`KrumhanslKessler` before).
     pub key_template_set: crate::features::key::templates::TemplateSet,
 
-    /// Enable trimming the first/last fraction of frames for key detection.
-    ///
-    /// DJ tracks often have long beat-only intros/outros; trimming edges reduces percussive bias
-    /// without affecting tempo (tempo uses its own pipeline).
-    ///
-    /// Default: false (hard trimming removed useful harmonic content on some tracks).
-    pub enable_key_edge_trim: bool,
-
-    /// Fraction (0..0.49) to trim from the start and end (symmetric) when `enable_key_edge_trim` is true.
-    /// Default: 0.15 (use middle 70%).
-    pub key_edge_trim_fraction: f32,
-
     /// Enable segment voting for key detection (windowed key detection + score accumulation).
     ///
     /// Rationale: long-form DJ tracks can modulate, have breakdowns, or contain beat-only sections.
@@ -495,10 +483,6 @@ impl Default for AnalysisConfig {
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
             key_template_set: TemplateSet::FaraldoBraw,
-            // Default: off. Hard edge trimming can remove useful harmonic content on some tracks.
-            // Prefer harmonic masking + frame weighting; keep edge-trim available for experimentation.
-            enable_key_edge_trim: false,
-            key_edge_trim_fraction: 0.15,
             enable_key_segment_voting: false,
             key_segment_len_frames: 1024,
             key_segment_hop_frames: 512,
