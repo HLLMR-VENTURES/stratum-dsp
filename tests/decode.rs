@@ -2,6 +2,7 @@
 #![cfg(feature = "decode")]
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, Once};
 use stratum_dsp::{analyze_audio, analyze_file, decode_file, AnalysisConfig, AnalysisError};
 
 fn fixture(name: &str) -> PathBuf {
@@ -34,6 +35,69 @@ fn hound_mono(path: &Path) -> (Vec<f32>, u32) {
 /// A file path in the system temp directory, unique to this test.
 fn temp_path(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("stratum-dsp-{}-{name}", std::process::id()))
+}
+
+/// Keeps the log messages of `decode_file`, to count skipped packets.
+struct DecodeLog;
+
+static DECODE_LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+impl log::Log for DecodeLog {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.target().starts_with("stratum_dsp::decode")
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            DECODE_LOG.lock().unwrap().push(record.args().to_string());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+/// Installs [`DecodeLog`] once. Call it before decoding a file whose skips are counted.
+fn keep_decode_log() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        log::set_logger(&DecodeLog).unwrap();
+        log::set_max_level(log::LevelFilter::Debug);
+    });
+}
+
+/// The number of packets `decode_file` skipped in `path`, from its log messages.
+fn skipped_packets(path: &Path) -> usize {
+    let prefix = format!("{}: skipping", path.display());
+    DECODE_LOG
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|m| m.starts_with(&prefix))
+        .count()
+}
+
+/// The byte offsets of the frames of an MPEG-1 Layer III file at 44.1 kHz with no CRCs and no
+/// tags, found by walking the frame headers.
+fn mp3_frame_offsets(bytes: &[u8]) -> Vec<usize> {
+    const KBPS: [usize; 15] = [
+        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+    ];
+    let mut offsets = Vec::new();
+    let mut pos = 0;
+    while pos + 4 <= bytes.len() {
+        let header = &bytes[pos..pos + 4];
+        assert_eq!(
+            header[..2],
+            [0xFF, 0xFB],
+            "MPEG-1 Layer III header at {pos}"
+        );
+        assert_eq!((header[2] >> 2) & 3, 0, "44.1 kHz at {pos}");
+        let kbps = KBPS[usize::from(header[2] >> 4)];
+        let padding = usize::from((header[2] >> 1) & 1);
+        offsets.push(pos);
+        pos += 144_000 * kbps / 44_100 + padding;
+    }
+    offsets
 }
 
 #[test]
@@ -86,7 +150,99 @@ fn unreadable_files_are_decoding_errors() {
     std::fs::write(&text, "this is not audio").unwrap();
     let result = decode_file(&text);
     std::fs::remove_file(&text).ok();
-    assert!(matches!(result, Err(AnalysisError::DecodingError(_))));
+    match result {
+        Err(AnalysisError::DecodingError(msg)) => {
+            assert!(msg.starts_with(&format!("{}: ", text.display())), "{msg}");
+        }
+        other => panic!("expected a decoding error, got {other:?}"),
+    }
+}
+
+#[test]
+fn flac_decodes_exactly_like_the_wav_it_was_made_from() {
+    // The FLAC fixture is the first 0.5 s of the WAV fixture.
+    let flac = decode_file(fixture("120bpm_4bar_first_0.5s.flac")).unwrap();
+    let wav = decode_file(fixture("120bpm_4bar.wav")).unwrap();
+    assert_eq!(flac.sample_rate, wav.sample_rate);
+    assert_eq!(flac.samples.len(), 22_050);
+    let bits = |s: &[f32]| s.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&flac.samples), bits(&wav.samples[..22_050]));
+}
+
+#[test]
+fn mp3_is_clamped_and_keeps_the_encoder_delay_and_padding() {
+    keep_decode_log();
+    let path = fixture("loud_440hz_0.5s.mp3");
+    let audio = decode_file(&path).unwrap();
+    assert_eq!(skipped_packets(&path), 0, "the fixture decodes cleanly");
+    assert_eq!(audio.sample_rate, 44_100);
+    // The source is 0.5 s (22,050 samples). The decoded stream also holds the encoder delay and
+    // padding, in whole frames of 1,152 samples.
+    assert!(audio.samples.len() > 22_050, "{}", audio.samples.len());
+    assert_eq!(audio.samples.len() % 1_152, 0);
+    // The tone is driven past full scale, so the decoder overshoots and the clamp is reached.
+    assert!(audio.samples.iter().all(|s| (-1.0..=1.0).contains(s)));
+    assert!(audio.samples.iter().any(|s| s.abs() == 1.0));
+}
+
+#[test]
+fn a_corrupt_mp3_frame_becomes_silence_of_the_same_length() {
+    keep_decode_log();
+    let clean_path = fixture("loud_440hz_0.5s.mp3");
+    let clean = decode_file(&clean_path).unwrap();
+    let mut bytes = std::fs::read(&clean_path).unwrap();
+    let frames = mp3_frame_offsets(&bytes);
+    // A LAME Info frame, then 21 audio frames.
+    assert_eq!(frames.len(), 22);
+    // Fill the side information of the 10th audio frame (17 bytes after its 4-byte header) with
+    // ones. Its `big_values` field then exceeds 288, and the decoder rejects the frame.
+    let side_info = frames[10] + 4;
+    bytes[side_info..side_info + 17].fill(0xFF);
+    let path = temp_path("corrupt.mp3");
+    std::fs::write(&path, &bytes).unwrap();
+    let result = decode_file(&path);
+    std::fs::remove_file(&path).ok();
+    let audio = result.unwrap();
+
+    assert_eq!(skipped_packets(&path), 1);
+    assert_eq!(audio.samples.len(), clean.samples.len());
+    let skipped = 9 * 1_152..10 * 1_152;
+    let bits = |s: &[f32]| s.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(
+        bits(&audio.samples[..skipped.start]),
+        bits(&clean.samples[..skipped.start])
+    );
+    assert!(audio.samples[skipped].iter().all(|&s| s == 0.0));
+}
+
+#[test]
+fn a_truncated_wav_decodes_to_the_part_that_is_there() {
+    let path = temp_path("truncated.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 44_100,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for i in 0..44_100 {
+        let s = (i as f32 * 440.0 * std::f32::consts::TAU / 44_100.0).sin();
+        w.write_sample((s * 16_000.0) as i16).unwrap();
+    }
+    w.finalize().unwrap();
+    // Cut the file in half. The header still says 44,100 samples.
+    let len = std::fs::metadata(&path).unwrap().len();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(len / 2)
+        .unwrap();
+    let result = decode_file(&path);
+    std::fs::remove_file(&path).ok();
+    let audio = result.unwrap();
+    let n = audio.samples.len();
+    assert!((20_000..=22_050).contains(&n), "{n} samples");
 }
 
 #[test]
