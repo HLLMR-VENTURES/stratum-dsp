@@ -150,21 +150,6 @@ def main():
     parser.add_argument("--novelty-local-mean-window", type=int, default=None)
     parser.add_argument("--novelty-smooth-window", type=int, default=None)
 
-    # Key HPSS tuning (pass-through to analyze_file)
-    parser.add_argument(
-        "--key-hpss",
-        action="store_true",
-        help="Enable median-filter HPSS harmonic mask for key detection (key-only).",
-    )
-    parser.add_argument(
-        "--no-key-hpss",
-        action="store_true",
-        help="Disable key HPSS harmonic mask for key detection (key-only).",
-    )
-    parser.add_argument("--key-hpss-frame-step", type=int, default=None)
-    parser.add_argument("--key-hpss-time-margin", type=int, default=None)
-    parser.add_argument("--key-hpss-freq-margin", type=int, default=None)
-    parser.add_argument("--key-hpss-mask-power", type=float, default=None)
 
     # Key mode heuristic + minor harmonic bonus (pass-through to analyze_file)
     parser.add_argument(
@@ -422,19 +407,6 @@ def main():
     if args.no_tempogram_mel_novelty:
         extra_args.append("--no-tempogram-mel-novelty")
 
-    # Pass-through key HPSS flags (if provided)
-    if args.no_key_hpss:
-        extra_args.append("--no-key-hpss")
-    if args.key_hpss:
-        extra_args.append("--key-hpss")
-    if args.key_hpss_frame_step is not None:
-        extra_args += ["--key-hpss-frame-step", str(int(args.key_hpss_frame_step))]
-    if args.key_hpss_time_margin is not None:
-        extra_args += ["--key-hpss-time-margin", str(int(args.key_hpss_time_margin))]
-    if args.key_hpss_freq_margin is not None:
-        extra_args += ["--key-hpss-freq-margin", str(int(args.key_hpss_freq_margin))]
-    if args.key_hpss_mask_power is not None:
-        extra_args += ["--key-hpss-mask-power", str(float(args.key_hpss_mask_power))]
 
     # Pass-through key heuristic flags (if provided)
     if args.key_mode_heuristic:

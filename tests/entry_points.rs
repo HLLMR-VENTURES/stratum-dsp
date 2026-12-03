@@ -229,14 +229,9 @@ fn low_nyquist_does_not_panic() {
         ..AnalysisConfig::default()
     };
     let _ = analyze_bpm(&click_track(128.0, 0.0, 10.0), SR, cfg);
-    // Key HPSS (101 Hz floor) and tuning estimation (81 Hz floor) at low sample rates.
+    // Tuning estimation (81 Hz floor) at low sample rates.
     for sr in [100u32, 150] {
         let x = sine(20.0, 0.5, 120.0, sr);
-        let hpss = AnalysisConfig {
-            enable_key_hpss_harmonic: true,
-            ..AnalysisConfig::default()
-        };
-        let _ = analyze_key(&x, sr, hpss);
         let tuning = AnalysisConfig {
             enable_key_tuning_compensation: true,
             ..AnalysisConfig::default()

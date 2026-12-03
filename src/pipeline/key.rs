@@ -36,8 +36,7 @@ pub(crate) fn detect_key(
             extract_chroma_from_spectrogram_with_options_and_energy_tuned,
             extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned,
             extract_hpcp_from_spectrogram_with_options_and_energy_tuned,
-            harmonic_spectrogram_hpss_median_mask, harmonic_spectrogram_time_mask,
-            smooth_spectrogram_time,
+            harmonic_spectrogram_time_mask, smooth_spectrogram_time,
         };
         use crate::features::chroma::normalization::sharpen_chroma;
         use crate::features::chroma::smoothing::smooth_chroma;
@@ -69,25 +68,7 @@ pub(crate) fn detect_key(
 
         // Key-only spectrogram conditioning: suppress percussive broadband transients.
         let spec_for_key = if !key_spec_frames.is_empty() {
-            if config.enable_key_hpss_harmonic {
-                match harmonic_spectrogram_hpss_median_mask(
-                    &key_spec_frames,
-                    sample_rate,
-                    key_fft_size,
-                    100.0,
-                    5000.0,
-                    config.key_hpss_frame_step,
-                    config.key_hpss_time_margin,
-                    config.key_hpss_freq_margin,
-                    config.key_hpss_mask_power,
-                ) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        log::warn!("Key HPSS harmonic mask failed: {}, falling back", e);
-                        key_spec_frames.clone()
-                    }
-                }
-            } else if config.enable_key_harmonic_mask {
+            if config.enable_key_harmonic_mask {
                 match harmonic_spectrogram_time_mask(
                     &key_spec_frames,
                     config.key_spectrogram_smooth_margin,

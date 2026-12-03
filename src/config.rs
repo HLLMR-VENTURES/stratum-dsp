@@ -268,33 +268,6 @@ pub struct AnalysisConfig {
     /// Default: 2.0.
     pub key_harmonic_mask_power: f32,
 
-    /// Enable median-filter HPSS harmonic extraction for key detection (key-only).
-    ///
-    /// This is a more literature-standard HPSS step than `harmonic_spectrogram_time_mask()`.
-    /// We compute time- and frequency-median estimates on a **time-downsampled**, **band-limited**
-    /// spectrogram, build a soft mask, then apply it to the full-resolution spectrogram.
-    ///
-    /// Default: false (opt-in; more expensive).
-    pub enable_key_hpss_harmonic: bool,
-
-    /// Time-downsampling step for key HPSS (>= 1). Values like 2–6 greatly reduce cost.
-    /// Default: 4.
-    pub key_hpss_frame_step: usize,
-
-    /// Half-window size (in downsampled frames) for the HPSS harmonic (time) median filter.
-    /// Effective window length is `2*margin + 1` (in downsampled frames).
-    /// Default: 8.
-    pub key_hpss_time_margin: usize,
-
-    /// Half-window size (in frequency bins) for the HPSS percussive (frequency) median filter.
-    /// Effective window length is `2*margin + 1` bins.
-    /// Default: 8.
-    pub key_hpss_freq_margin: usize,
-
-    /// Soft-mask exponent \(p\) for HPSS masking (>= 1.0). Higher values produce harder masks.
-    /// Default: 2.0.
-    pub key_hpss_mask_power: f32,
-
     /// Enable a key-only STFT override (compute a separate STFT for key detection).
     ///
     /// Rationale: key detection benefits from higher frequency resolution than BPM/onset work.
@@ -608,13 +581,6 @@ impl Default for AnalysisConfig {
             key_spectrogram_smooth_margin: 12,
             enable_key_harmonic_mask: true,
             key_harmonic_mask_power: 2.0,
-            // Default: off. HPSS median filtering is more expensive than the cheap harmonic mask.
-            // Enable via CLI/validation when experimenting.
-            enable_key_hpss_harmonic: false,
-            key_hpss_frame_step: 4,
-            key_hpss_time_margin: 8,
-            key_hpss_freq_margin: 8,
-            key_hpss_mask_power: 2.0,
             enable_key_stft_override: true,
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
