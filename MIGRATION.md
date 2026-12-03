@@ -517,5 +517,14 @@ can read their fields but can't build them with a struct literal. For an empty g
   `enable_key_beat_synchronous` was on. With the default config nothing changes.
 - **Example programs.** In `analyze_batch --json`, `key` is `null` when there is no key and on
   failed rows (1.x wrote `"C"` when there was no key and `""` on failed rows), and the
-  `tempogram_percussive_*` keys are gone. `analyze_file
-  --json` prints the 2.0 result shape described in section 5.
+  `tempogram_percussive_*` keys are gone.
+
+  `analyze_file --json` still prints its own flat summary, not the serialized
+  `AnalysisResult`: `bpm`, `bpm_confidence`, `key` (a name such as `"Am"`), `key_confidence`,
+  `key_clarity`, `grid_stability`, `tempogram_multi_res_triggered` and
+  `tempogram_multi_res_used` when set, `bpm_candidates` with `--bpm-candidates`, and
+  `processing_time_ms`. What changed: `key` is `null` when there is no key (1.x wrote
+  `"C"`); the `tempogram_percussive_triggered` and `tempogram_percussive_used` keys are gone;
+  `bpm_candidates` holds at most `--bpm-candidates-top N` entries (default 10; 1.x gave 25 at
+  the defaults). The flags of the removed switches, such as `--force-legacy-bpm` and
+  `--key-hpss`, are gone; like any unknown flag, they are ignored.

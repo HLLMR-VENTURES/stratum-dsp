@@ -186,7 +186,7 @@ The repository has two example programs. They decode files with Symphonia, which
 dev-dependency, so it isn't added to your build when you depend on the crate.
 
 ```sh
-# One file; --json prints the full result as JSON
+# One file; --json prints a flat JSON summary (BPM, key, confidences)
 cargo run --release --example analyze_file -- --json path/to/track.mp3
 
 # Many files in parallel (default: one worker per CPU core, minus one)

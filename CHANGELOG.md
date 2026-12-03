@@ -95,6 +95,10 @@ confidence 0.0.
   `enable_key_beat_synchronous`).
 - `analyze_batch --json` writes `null` as the key when there is no key and on failed rows
   (1.x wrote `"C"` and `""`), and no longer writes the `tempogram_percussive_*` keys.
+- `analyze_file --json` writes `null` as the key when there is no key (1.x wrote `"C"`), no
+  longer writes the `tempogram_percussive_*` keys, and limits `bpm_candidates` to
+  `--bpm-candidates-top` (default 10). It is still a flat summary, not the serialized
+  `AnalysisResult`.
 
 ### Added
 - `AnalysisConfig::validate()`, which every entry point calls first. Besides the 1.4.1
