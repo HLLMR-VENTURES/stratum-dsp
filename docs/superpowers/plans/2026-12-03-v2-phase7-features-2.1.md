@@ -1261,3 +1261,77 @@ git commit -m "CI: check the default features build for WebAssembly"
 ## Task 9: Release 2.1.0 (on the owner's word)
 
 The release checklist: release commit (version 2.1.0, dated CHANGELOG with compare links, README/ROADMAP) → CI green → merge → `cargo publish --dry-run`, `cargo publish` → lightweight tag `v2.1.0` on the merge commit → GitHub Release, Latest → docs.rs check (with `all-features`, the `decode` docs build too).
+
+---
+
+## Task 7 results
+
+**Commits.** New: `6607d0e` on `v2/features` (examples decode with `decode_file`, built with
+`--features decode`). Baseline: `ea04325` on `main` (2.0.0, examples with their own Symphonia
+0.5 loop, built without features). Both built in release mode in WSL worktrees
+(`/root/work/t7-new`, `/root/work/t7-old`), WSL Ubuntu 24.04, rustc 1.100.1, 2026-12-03.
+
+**Official run** (`--jobs 1`; 6607d0e first, then ea04325, one after the other on the same
+machine; load average 1.00 during every run, that is the one worker):
+- GiantSteps Key (604) and GiantSteps Tempo (664), per track against 2.0.0's committed
+  `benchmarks/giantsteps/results.json` (`git show ea04325:...`; its meta names commit `889dc99`):
+  0 rows differ (estimate, confidence, relation, class, every field), no track missing on either
+  side, and both summaries are identical. `RESULTS.md` is identical apart from the "Generated
+  by" line and the Speed section. The ea04325 rerun on this machine also matches 6607d0e on
+  every track and summary value. Key: weighted score (mir_eval default) 63.642, MIREX since
+  2017 65.298, exact 56.291. Tempo: v2 Accuracy1 71.861, Accuracy2 85.930; v1 Accuracy1 63.404,
+  Accuracy2 78.765.
+- Beats, Ballroom (698) and GTZAN (999 run, 998 scored): the ea04325 build and the 6607d0e
+  build give identical per-track rows, every field: 39,572 beat and 10,147 downbeat times on
+  Ballroom, 57,582 and 14,410 on GTZAN. Summaries and per-genre figures are identical and match
+  `benchmarks/beats/README.md`: Ballroom beat F 78.846 (CMLt 61.087, AMLt 84.717, downbeat F
+  41.611), GTZAN beat F 77.006 (CMLt 61.808, AMLt 81.878, downbeat F 35.02). The one difference
+  is the error text for `jazz.00054`, the known corrupt file that neither build decodes: "probe:
+  end of stream" at ea04325, "unsupported or unreadable format ... no suitable format reader
+  found" at 6607d0e.
+- Speed (GiantSteps runner, 1,268 tracks): median analysis 1,149 ms per track at 6607d0e
+  against 1,163 ms at ea04325 (-1.2 %, inside the ±3 % bar). Median MP3 decode 84 ms against
+  91 ms (-7.8 %). 2.0.0's committed run (phase 6, WSL, at `889dc99`) recorded
+  1,206 ms and 106 ms. Wall time was 1,514 s against 1,454 s (+4.1 %). Wall time includes
+  decoding and reading files, not only the analysis. The runner records no per-track times, so
+  this run can't show where the 60 s went.
+- Beats runner medians (`analyze_bpm` only): Ballroom 349 against 343 ms (+1.7 %); GTZAN 65
+  against 60 ms (+8.3 %, at 1 ms resolution). A GTZAN rerun, ea04325 first this time, gave
+  61 ms for both, with identical per-track results again, so the first gap was the machine.
+
+**Development sets** (`--jobs 8`, one run at a time, compared with `task4/compare.py`): MTG Key
+0 of 1,159 rows differ, MTG Tempo 0 of 1,159 rows differ (estimates, confidences and every other
+non-timing field). MTG Key MIREX 64.349, exact 57.118; MTG Tempo Accuracy1 83.146,
+Accuracy2 92.567, on both builds.
+
+**Goldens.** In the 6607d0e worktree, `STRATUM_UPDATE_GOLDEN=1 cargo test --test golden`
+passed (1 test), and `git status` afterwards was empty, so `tests/golden/linux` is unchanged.
+
+**Note.** `results.json` at 6607d0e still reports `crate_version` 2.0.0; the version bump
+isn't in that commit.
+
+The wall-time difference is not explained. The 6607d0e run went first, so it may have read
+the benchmark files from a cold cache (they are read from the Windows drive through WSL); this
+was not checked.
+
+**After the review fixes.** The code changes after 6607d0e (`b05f157`, below) are in
+`src/decode.rs` only. `decode_file` at `b05f157` decodes all 4,451 decodable benchmark files to
+the same samples and sample rate as at `2f68da8` (`jazz.00054.wav` fails on both), and no
+benchmark file skips a packet or has a header/decoder sample-rate mismatch. So the figures above
+hold for `b05f157`.
+
+## Review
+
+**Codex (codex-cli 0.161.0, 2026-12-03)**, branch against `main` at `2f68da8`. It found three
+problems, all in `src/decode.rs`. All three were confirmed against the code (the first also
+against Symphonia's MKV reader, `symphonia-format-mkv-0.6.1/src/lacing.rs`) and fixed in
+`b05f157`, each with a test that failed first:
+
+| # | Problem | Fix |
+|---|---|---|
+| 1 | An MKV track with no DefaultDuration gives SimpleBlock packets a duration of 0, so a corrupt one got no silence and later times shifted. | A skipped packet with no length gets the length of the last packet that decoded (or, before any has, of the first one that does). Fixture: `loud_440hz_0.5s_mp3_no_default_duration.mkv`. |
+| 2 | The sample rate came from the header even when the decoder's differed. | The first decoded buffer's rate wins; a rate change partway through is a `DecodingError`. Fixture: `vorbis_22050hz_header_44100hz.mkv`. |
+| 3 | `analyze_file` decoded before validating the config, against `AnalysisConfig::validate`'s doc. | `config.validate()?` first. |
+
+It found no change to default analysis and no problem in `waveform_overview` or
+`analyze_with_beats`.
