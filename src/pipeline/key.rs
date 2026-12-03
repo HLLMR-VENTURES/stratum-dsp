@@ -162,17 +162,11 @@ pub(crate) fn detect_key(
                     // Detect key using templates (selected template set)
                     let templates = KeyTemplates::new_with_template_set(config.key_template_set);
 
-                    if config.enable_key_mode_heuristic || config.enable_key_minor_harmonic_bonus {
+                    if config.enable_key_minor_harmonic_bonus {
                         detect_key_weighted_mode_heuristic(
                             chroma_slice,
                             &templates,
                             None,
-                            config.key_mode_third_ratio_margin,
-                            if config.enable_key_mode_heuristic {
-                                config.key_mode_flip_min_score_ratio
-                            } else {
-                                0.0
-                            },
                             config.enable_key_minor_harmonic_bonus,
                             config.key_minor_leading_tone_bonus_weight,
                         )

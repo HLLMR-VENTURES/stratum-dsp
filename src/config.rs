@@ -294,24 +294,6 @@ pub struct AnalysisConfig {
     /// Default: `FaraldoBraw` since 1.3.0 (`KrumhanslKessler` before).
     pub key_template_set: crate::features::key::templates::TemplateSet,
 
-    /// Enable a conservative mode heuristic to reduce minor→major mistakes.
-    ///
-    /// Uses the 3rd degree (minor third vs major third) from the aggregated chroma to potentially
-    /// flip parallel mode, gated by a score-ratio threshold.
-    ///
-    /// Default: false.
-    pub enable_key_mode_heuristic: bool,
-
-    /// Required ratio margin for the 3rd-degree test (>=0). If `p(min3) > p(maj3) * (1+margin)`
-    /// we prefer minor (and vice versa for major).
-    /// Default: 0.00.
-    pub key_mode_third_ratio_margin: f32,
-
-    /// Only flip parallel mode if the alternate mode's template score is at least this ratio of
-    /// the best mode's score (0..1).
-    /// Default: 0.60.
-    pub key_mode_flip_min_score_ratio: f32,
-
     /// Enable HPCP-style pitch-class profile extraction for key detection.
     ///
     /// This uses spectral peak picking + harmonic summation to form a more robust tonal profile
@@ -462,11 +444,6 @@ impl Default for AnalysisConfig {
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
             key_template_set: TemplateSet::FaraldoBraw,
-            enable_key_mode_heuristic: false,
-            // NOTE: Aggressive defaults for Phase 1F DJ validation: minor keys were frequently
-            // predicted as major. Keep these tunable via CLI/validation.
-            key_mode_third_ratio_margin: 0.00,
-            key_mode_flip_min_score_ratio: 0.60,
             enable_key_hpcp: true,
             key_hpcp_peaks_per_frame: 24,
             key_hpcp_num_harmonics: 4,

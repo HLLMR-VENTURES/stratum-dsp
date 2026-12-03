@@ -151,14 +151,7 @@ def main():
     parser.add_argument("--novelty-smooth-window", type=int, default=None)
 
 
-    # Key mode heuristic + minor harmonic bonus (pass-through to analyze_file)
-    parser.add_argument(
-        "--key-mode-heuristic",
-        action="store_true",
-        help="Enable conservative key mode heuristic (parallel major/minor flip gate).",
-    )
-    parser.add_argument("--key-mode-third-margin", type=float, default=None)
-    parser.add_argument("--key-mode-flip-min-score-ratio", type=float, default=None)
+    # Key minor harmonic bonus (pass-through to analyze_file)
     parser.add_argument(
         "--key-minor-harmonic-bonus",
         action="store_true",
@@ -350,12 +343,6 @@ def main():
 
 
     # Pass-through key heuristic flags (if provided)
-    if args.key_mode_heuristic:
-        extra_args.append("--key-mode-heuristic")
-    if args.key_mode_third_margin is not None:
-        extra_args += ["--key-mode-third-margin", str(float(args.key_mode_third_margin))]
-    if args.key_mode_flip_min_score_ratio is not None:
-        extra_args += ["--key-mode-flip-min-score-ratio", str(float(args.key_mode_flip_min_score_ratio))]
     if args.key_minor_harmonic_bonus:
         extra_args.append("--key-minor-harmonic-bonus")
     if args.key_minor_leading_tone_bonus_weight is not None:

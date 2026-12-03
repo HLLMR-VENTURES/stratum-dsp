@@ -259,36 +259,26 @@ pub fn detect_key_weighted(
     })
 }
 
-/// Detect musical key with an additional (optional) mode heuristic to reduce minor→major mistakes.
+/// Detect musical key, optionally adding a minor-key harmonic bonus to the template scores.
 ///
-/// Motivation:
-/// - On real-world DJ mixes, template scores often identify the tonic correctly but choose the wrong mode
-///   (especially minor keys predicted as major). A lightweight heuristic using the 3rd scale degree can help.
-///
-/// Heuristic:
-/// - If the best-scoring key is Major(tonic) but the chroma energy at (tonic+3) (minor 3rd) clearly exceeds
-///   (tonic+4) (major 3rd), we may flip to Minor(tonic), but only if the Minor(tonic) score is close enough.
-///
-/// This is intentionally conservative and gated by a score ratio threshold to avoid harming major tracks.
+/// The bonus rewards minor keys whose leading tone (major 7th) is stronger in the average chroma
+/// than the flat 7th. When `enable_minor_harmonic_bonus` is false this equals
+/// [`detect_key_weighted`].
 pub fn detect_key_weighted_mode_heuristic(
     chroma_vectors: &[Vec<f32>],
     templates: &KeyTemplates,
     frame_weights: Option<&[f32]>,
-    third_ratio_margin: f32,
-    flip_min_score_ratio: f32,
     enable_minor_harmonic_bonus: bool,
     minor_leading_tone_bonus_weight: f32,
 ) -> Result<KeyDetectionResult, AnalysisError> {
     // First, compute the standard template scores.
     let base = detect_key_weighted(chroma_vectors, templates, frame_weights)?;
 
-    let flip_ratio = flip_min_score_ratio.clamp(0.0, 1.0);
-    let enable_mode_flip = flip_ratio > 0.0;
-    if !enable_minor_harmonic_bonus && !enable_mode_flip {
+    if !enable_minor_harmonic_bonus {
         return Ok(base);
     }
 
-    // Compute a simple weighted average chroma distribution for the 3rd-degree test.
+    // Weighted average chroma distribution, used by the bonus.
     let mut avg = [0.0f32; 12];
     let mut wsum = 0.0f32;
     match frame_weights {
@@ -323,141 +313,40 @@ pub fn detect_key_weighted_mode_heuristic(
         }
     }
 
-    // Optional: apply a minor-key harmonic bonus (leading-tone vs flat-7) to the score table.
+    // Apply a minor-key harmonic bonus (leading-tone vs flat-7) to the score table.
     // We do this *after* base scoring so we can keep the existing template code unchanged.
     let mut scores = base.all_scores.clone();
-    if enable_minor_harmonic_bonus {
-        let w = minor_leading_tone_bonus_weight.max(0.0);
-        if w > 0.0 {
-            for (k, s) in scores.iter_mut() {
-                if let Key::Minor(tonic_u32) = *k {
-                    let tonic = tonic_u32 as usize;
-                    let lt = (tonic + 11) % 12; // leading tone
-                    let b7 = (tonic + 10) % 12; // flat-7
-                    *s += wsum * w * (avg[lt] - avg[b7]);
-                }
+    let w = minor_leading_tone_bonus_weight.max(0.0);
+    if w > 0.0 {
+        for (k, s) in scores.iter_mut() {
+            if let Key::Minor(tonic_u32) = *k {
+                let tonic = tonic_u32 as usize;
+                let lt = (tonic + 11) % 12; // leading tone
+                let b7 = (tonic + 10) % 12; // flat-7
+                *s += wsum * w * (avg[lt] - avg[b7]);
             }
         }
     }
 
-    // Re-sort with the bonus applied and compute the new best key.
+    // Re-sort with the bonus applied and take the new best key.
     scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    let (best_key, _best_score) = scores[0];
+    let (best_key, best_score) = scores[0];
 
-    // Build quick score lookup tables for parallel/tonic mode flipping (post-bonus).
-    let mut major_scores = [0.0f32; 12];
-    let mut minor_scores = [0.0f32; 12];
-    for (k, s) in scores.iter() {
-        match *k {
-            Key::Major(i) => major_scores[i as usize] = *s,
-            Key::Minor(i) => minor_scores[i as usize] = *s,
-        }
-    }
-    let (tonic, best_is_major) = match best_key {
-        Key::Major(i) => (i as usize, true),
-        Key::Minor(i) => (i as usize, false),
-    };
-
-    // Enhanced mode discrimination: use weighted combination of all distinguishing scale degrees
-    // Major and minor scales differ in: 3rd (3 vs 4 semitones), 6th (8 vs 9), 7th (10 vs 11)
-    // We compute a weighted score favoring the mode that matches the chroma distribution better
-    let p_min3 = avg[(tonic + 3) % 12];
-    let p_maj3 = avg[(tonic + 4) % 12];
-    let p_min6 = avg[(tonic + 8) % 12]; // minor 6th (8 semitones)
-    let p_maj6 = avg[(tonic + 9) % 12]; // major 6th (9 semitones)
-    let p_min7 = avg[(tonic + 10) % 12]; // minor 7th (flat-7, 10 semitones)
-    let p_maj7 = avg[(tonic + 11) % 12]; // major 7th (leading tone, 11 semitones)
-
-    let margin = third_ratio_margin.max(0.0);
-
-    // Compute weighted mode scores: each distinguishing degree contributes to the mode score
-    // Weight by the strength of the difference (how much one exceeds the other)
-    let mut minor_score = 0.0f32;
-    let mut major_score = 0.0f32;
-
-    // 3rd degree (most important for mode discrimination)
-    let third_diff = (p_min3 - p_maj3).abs();
-    if p_min3 > (p_maj3 * (1.0 + margin)) {
-        minor_score += third_diff * 2.0; // Weight 3rd degree heavily
-    } else if p_maj3 > (p_min3 * (1.0 + margin)) {
-        major_score += third_diff * 2.0;
-    }
-
-    // 6th degree
-    let sixth_diff = (p_min6 - p_maj6).abs();
-    if p_min6 > (p_maj6 * (1.0 + margin)) {
-        minor_score += sixth_diff * 1.0;
-    } else if p_maj6 > (p_min6 * (1.0 + margin)) {
-        major_score += sixth_diff * 1.0;
-    }
-
-    // 7th degree
-    let seventh_diff = (p_min7 - p_maj7).abs();
-    if p_min7 > (p_maj7 * (1.0 + margin)) {
-        minor_score += seventh_diff * 1.0;
-    } else if p_maj7 > (p_min7 * (1.0 + margin)) {
-        major_score += seventh_diff * 1.0;
-    }
-
-    // Mode preference: use weighted scores instead of simple votes
-    let total_mode_score = minor_score + major_score;
-    let minor_pref = if total_mode_score > 1e-9 {
-        minor_score > major_score * (1.0 + margin * 0.5)
-    } else {
-        false
-    };
-    let major_pref = if total_mode_score > 1e-9 {
-        major_score > minor_score * (1.0 + margin * 0.5)
-    } else {
-        false
-    };
-
-    let mut chosen_key = best_key;
-    if enable_mode_flip {
-        if best_is_major && minor_pref {
-            let s_best = major_scores[tonic];
-            let s_alt = minor_scores[tonic];
-            if s_best > 0.0 && s_alt >= s_best * flip_ratio {
-                chosen_key = Key::Minor(tonic as u32);
-            }
-        } else if !best_is_major && major_pref {
-            let s_best = minor_scores[tonic];
-            let s_alt = major_scores[tonic];
-            if s_best > 0.0 && s_alt >= s_best * flip_ratio {
-                chosen_key = Key::Major(tonic as u32);
-            }
-        }
-    }
-
-    // Recompute confidence for the chosen key (may be lower than the best score if we flip mode).
-    let chosen_score = match chosen_key {
-        Key::Major(i) => major_scores[i as usize],
-        Key::Minor(i) => minor_scores[i as usize],
-    };
-
-    let mut best_other = 0.0f32;
-    for (k, s) in scores.iter() {
-        if *k == chosen_key {
-            continue;
-        }
-        best_other = best_other.max(*s);
-    }
-
-    let confidence = if chosen_score > 0.0 {
-        ((chosen_score - best_other) / chosen_score).clamp(0.0, 1.0)
+    let best_other = scores
+        .iter()
+        .skip(1)
+        .map(|(_, s)| *s)
+        .fold(0.0f32, f32::max);
+    let confidence = if best_score > 0.0 {
+        ((best_score - best_other) / best_score).clamp(0.0, 1.0)
     } else {
         0.0
     };
 
-    // Top-N from the post-bonus score table.
-    let mut top_keys = scores.iter().take(3).cloned().collect::<Vec<_>>();
-    if !top_keys.iter().any(|(k, _)| *k == chosen_key) {
-        top_keys.pop();
-        top_keys.push((chosen_key, chosen_score));
-    }
+    let top_keys = scores.iter().take(3).cloned().collect::<Vec<_>>();
 
     Ok(KeyDetectionResult {
-        key: chosen_key,
+        key: best_key,
         confidence,
         all_scores: scores,
         top_keys,
