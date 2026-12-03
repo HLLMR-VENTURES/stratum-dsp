@@ -22,7 +22,7 @@ jobs:
           components: rustfmt, clippy
       
       - name: Cache cargo registry
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
@@ -44,6 +44,11 @@ jobs:
 
       - name: Run tests (all features)
         run: cargo test --all-features
+
+      - name: Build docs (all features, warnings are errors)
+        run: cargo doc --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
 
       - name: Build
         run: cargo build --release

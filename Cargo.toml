@@ -48,8 +48,8 @@ default = []
 unstable = []
 
 [package.metadata.docs.rs]
-features = ["default"]
-rustdoc-args = ["--cfg", "docsrs"]
+# Document the `unstable` modules too.
+all-features = true
 
 [lib]
 name = "stratum_dsp"
