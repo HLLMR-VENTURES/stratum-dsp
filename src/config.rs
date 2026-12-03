@@ -317,20 +317,6 @@ pub struct AnalysisConfig {
     /// Magnitude compression exponent for peak weights (0..1].
     /// Default: 0.50 (sqrt).
     pub key_hpcp_mag_power: f32,
-
-    /// Enable a minor-key harmonic bonus (leading-tone vs flat-7) when scoring templates.
-    ///
-    /// Many dance tracks in minor heavily use harmonic minor gestures (raised 7th). This bonus
-    /// nudges minor candidates whose pitch-class distribution supports a leading-tone.
-    ///
-    /// Default: false (experimental).
-    pub enable_key_minor_harmonic_bonus: bool,
-
-    /// Weight for the minor harmonic bonus. Internally scaled by the sum of frame weights so it
-    /// is comparable to the template-score scale.
-    ///
-    /// Default: 0.2.
-    pub key_minor_leading_tone_bonus_weight: f32,
 }
 
 impl Default for AnalysisConfig {
@@ -415,9 +401,6 @@ impl Default for AnalysisConfig {
             key_hpcp_num_harmonics: 4,
             key_hpcp_harmonic_decay: 0.60,
             key_hpcp_mag_power: 0.50,
-            // Experimental: can easily over-bias the result on real-world mixes.
-            enable_key_minor_harmonic_bonus: false,
-            key_minor_leading_tone_bonus_weight: 0.2,
         }
     }
 }

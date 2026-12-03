@@ -151,13 +151,6 @@ def main():
     parser.add_argument("--novelty-smooth-window", type=int, default=None)
 
 
-    # Key minor harmonic bonus (pass-through to analyze_file)
-    parser.add_argument(
-        "--key-minor-harmonic-bonus",
-        action="store_true",
-        help="Enable minor harmonic (leading-tone) bonus when scoring templates.",
-    )
-    parser.add_argument("--key-minor-leading-tone-bonus-weight", type=float, default=None)
 
 
     # Key HPCP (pass-through to analyze_file)
@@ -336,11 +329,6 @@ def main():
         extra_args.append("--no-tempogram-mel-novelty")
 
 
-    # Pass-through key heuristic flags (if provided)
-    if args.key_minor_harmonic_bonus:
-        extra_args.append("--key-minor-harmonic-bonus")
-    if args.key_minor_leading_tone_bonus_weight is not None:
-        extra_args += ["--key-minor-leading-tone-bonus-weight", str(float(args.key_minor_leading_tone_bonus_weight))]
 
 
     # Pass-through key HPCP flags (if provided)

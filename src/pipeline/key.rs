@@ -34,8 +34,7 @@ pub(crate) fn detect_key(
         use crate::features::chroma::normalization::sharpen_chroma;
         use crate::features::chroma::smoothing::smooth_chroma;
         use crate::features::key::{
-            compute_key_clarity, detect_key_weighted, detect_key_weighted_mode_heuristic,
-            KeyDetectionResult, KeyTemplates,
+            compute_key_clarity, detect_key_weighted, KeyDetectionResult, KeyTemplates,
         };
 
         let key_hop_size = if config.enable_key_stft_override {
@@ -136,22 +135,10 @@ pub(crate) fn detect_key(
 
                 let chroma_slice: &[Vec<f32>] = &chroma_vectors;
 
-                let key_call: Result<KeyDetectionResult, AnalysisError> = {
-                    // Detect key using templates (selected template set)
-                    let templates = KeyTemplates::new_with_template_set(config.key_template_set);
-
-                    if config.enable_key_minor_harmonic_bonus {
-                        detect_key_weighted_mode_heuristic(
-                            chroma_slice,
-                            &templates,
-                            None,
-                            config.enable_key_minor_harmonic_bonus,
-                            config.key_minor_leading_tone_bonus_weight,
-                        )
-                    } else {
-                        detect_key_weighted(chroma_slice, &templates, None)
-                    }
-                };
+                // Detect key using templates (selected template set)
+                let templates = KeyTemplates::new_with_template_set(config.key_template_set);
+                let key_call: Result<KeyDetectionResult, AnalysisError> =
+                    detect_key_weighted(chroma_slice, &templates, None);
 
                 match key_call {
                     Ok(key_result) => {
