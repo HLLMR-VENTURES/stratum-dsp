@@ -294,27 +294,6 @@ pub struct AnalysisConfig {
     /// Default: `FaraldoBraw` since 1.3.0 (`KrumhanslKessler` before).
     pub key_template_set: crate::features::key::templates::TemplateSet,
 
-    /// Enable segment voting for key detection (windowed key detection + score accumulation).
-    ///
-    /// Rationale: long-form DJ tracks can modulate, have breakdowns, or contain beat-only sections.
-    /// Segment voting helps focus on harmonically stable portions without requiring full key-change tracking.
-    ///
-    /// Default: false since 1.3.0 (one global decision scored better on the GiantSteps MTG Key
-    /// development set).
-    pub enable_key_segment_voting: bool,
-
-    /// Segment length in chroma frames for key voting.
-    /// Default: 1024 (~11.9s at 44.1kHz, hop=512).
-    pub key_segment_len_frames: usize,
-
-    /// Segment hop/stride in frames for key voting.
-    /// Default: 512 (~50% overlap).
-    pub key_segment_hop_frames: usize,
-
-    /// Minimum clarity required to include a segment in voting (0..1).
-    /// Default: 0.20.
-    pub key_segment_min_clarity: f32,
-
     /// Enable a conservative mode heuristic to reduce minor→major mistakes.
     ///
     /// Uses the 3rd degree (minor third vs major third) from the aggregated chroma to potentially
@@ -483,10 +462,6 @@ impl Default for AnalysisConfig {
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
             key_template_set: TemplateSet::FaraldoBraw,
-            enable_key_segment_voting: false,
-            key_segment_len_frames: 1024,
-            key_segment_hop_frames: 512,
-            key_segment_min_clarity: 0.20,
             enable_key_mode_heuristic: false,
             // NOTE: Aggressive defaults for Phase 1F DJ validation: minor keys were frequently
             // predicted as major. Keep these tunable via CLI/validation.

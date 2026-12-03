@@ -166,15 +166,6 @@ def main():
     )
     parser.add_argument("--key-minor-leading-tone-bonus-weight", type=float, default=None)
 
-    # Key segment voting (pass-through to analyze_file)
-    parser.add_argument(
-        "--no-key-segment-voting",
-        action="store_true",
-        help="Disable key segment voting (windowed key detection + score accumulation).",
-    )
-    parser.add_argument("--key-segment-len-frames", type=int, default=None)
-    parser.add_argument("--key-segment-hop-frames", type=int, default=None)
-    parser.add_argument("--key-segment-min-clarity", type=float, default=None)
 
     # Key HPCP (pass-through to analyze_file)
     parser.add_argument(
@@ -370,15 +361,6 @@ def main():
     if args.key_minor_leading_tone_bonus_weight is not None:
         extra_args += ["--key-minor-leading-tone-bonus-weight", str(float(args.key_minor_leading_tone_bonus_weight))]
 
-    # Pass-through key segment voting flags (if provided)
-    if args.no_key_segment_voting:
-        extra_args.append("--no-key-segment-voting")
-    if args.key_segment_len_frames is not None:
-        extra_args += ["--key-segment-len-frames", str(int(args.key_segment_len_frames))]
-    if args.key_segment_hop_frames is not None:
-        extra_args += ["--key-segment-hop-frames", str(int(args.key_segment_hop_frames))]
-    if args.key_segment_min_clarity is not None:
-        extra_args += ["--key-segment-min-clarity", str(float(args.key_segment_min_clarity))]
 
     # Pass-through key HPCP flags (if provided)
     if args.key_hpcp:
