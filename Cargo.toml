@@ -17,7 +17,6 @@ exclude = [
     ".reference/",
     "archive/",
     "docs/",
-    "models/",
     "scripts/",
     "validation/",
     "RELEASE_NOTES_*.md",

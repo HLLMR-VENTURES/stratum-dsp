@@ -8,13 +8,14 @@ fn legacy_numerical(key: Key) -> String {
         Key::Major(t) => (t, 0, 'A'),
         Key::Minor(t) => (t, 9, 'B'),
     };
-    // Seven semitones is one fifth; 7 is its own inverse mod 12, so this counts fifths.
+    // 7 × 7 = 49 ≡ 1 (mod 12), so multiplying by 7 turns a semitone offset into a count
+    // of fifths.
     let fifths = (tonic % 12 + 12 - start) % 12 * 7 % 12;
     format!("{}{}", fifths + 1, letter)
 }
 
-/// `Key::numerical()` in 1.5.0 for tonics 0–11 (C to B), majors then minors. Printed from
-/// 1.5.0 on 2026-12-02 (step 2 repeats that check).
+/// `Key::numerical()` in 1.5.0 for tonics 0–11 (C to B), majors then minors, as printed by
+/// 1.5.0 itself.
 const NUMERICAL_1_X: [&str; 24] = [
     "1A", "8A", "3A", "10A", "5A", "12A", "7A", "2A", "9A", "4A", "11A", "6A", "10B", "5B", "12B",
     "7B", "2B", "9B", "4B", "11B", "6B", "1B", "8B", "3B",
