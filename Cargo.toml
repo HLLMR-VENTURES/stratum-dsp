@@ -1,10 +1,10 @@
 [package]
 name = "stratum-dsp"
-version = "1.5.0"
+version = "2.0.0"
 edition = "2021"
 rust-version = "1.87"
 authors = ["HLLMR"]
-description = "Professional-grade audio analysis engine for DJ applications: BPM detection, key detection, and beat tracking"
+description = "Audio analysis for DJ software: BPM, key and beat grid"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/HLLMR-VENTURES/stratum-dsp"
 documentation = "https://docs.rs/stratum-dsp"

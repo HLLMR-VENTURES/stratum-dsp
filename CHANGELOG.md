@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-03
+
 The 2.0 API (v2 phase 6). Breaking: [`MIGRATION.md`](MIGRATION.md) gives the 1.x and 2.0 code
 for each change. Default BPM, key and beat results are unchanged from 1.5.0: on the
 GiantSteps MTG Key and MTG Tempo development sets (1,159 tracks each), comparing every track's
@@ -430,7 +432,8 @@ println!("BPM: {:.1} | Key: {} ({})",
 - Unused dependencies: `ndarray`, `ndarray-linalg`
 - Unimplemented public IO stubs moved out of the crate (archived under `archive/`)
 
-[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.5.0...v2.0.0
 [1.5.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.3.0...v1.4.0
