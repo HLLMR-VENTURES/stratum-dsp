@@ -597,24 +597,42 @@ pub fn smooth_spectrogram_time(
         }
     }
 
-    let mut out = vec![vec![0.0f32; n_bins]; n_frames];
-
-    // For each bin, do a sliding window average over time.
-    for bin in 0..n_bins {
-        // Prefix sums for O(1) range sum queries.
-        let mut prefix = vec![0.0f32; n_frames + 1];
-        for t in 0..n_frames {
-            prefix[t + 1] = prefix[t] + magnitude_spec_frames[t][bin];
+    // Row by row, with the same prefix sums as a per-bin walk: `prefix[k + 1] = prefix[k] + x[k]`
+    // and `out[t] = (prefix[end] - prefix[start]) / denom`. Prefix rows `start..=end` span at most
+    // `2 * margin + 2` rows, so a ring of that size holds everything a frame needs.
+    let ring_len = 2 * margin + 2;
+    // ring[k % ring_len] = prefix row k (row 0 is all zeros)
+    let mut ring: Vec<Vec<f32>> = vec![vec![0.0f32; n_bins]; ring_len];
+    let mut built = 0usize; // prefix rows 0..=built are in the ring
+    let mut out = Vec::with_capacity(n_frames);
+    for t in 0..n_frames {
+        let start = t.saturating_sub(margin);
+        let end = (t + margin + 1).min(n_frames);
+        while built < end {
+            let (prev, next) = (built % ring_len, (built + 1) % ring_len);
+            // Split borrow of two distinct ring rows.
+            let (a, b) = if prev < next {
+                let (lo, hi) = ring.split_at_mut(next);
+                (&lo[prev], &mut hi[0])
+            } else {
+                let (lo, hi) = ring.split_at_mut(prev);
+                (&hi[0], &mut lo[next])
+            };
+            let x = &magnitude_spec_frames[built];
+            for ((dst, &p), &v) in b.iter_mut().zip(a.iter()).zip(x.iter()) {
+                *dst = p + v;
+            }
+            built += 1;
         }
-        for (t, out_frame) in out.iter_mut().enumerate().take(n_frames) {
-            let start = t.saturating_sub(margin);
-            let end = (t + margin + 1).min(n_frames);
-            let sum = prefix[end] - prefix[start];
-            let denom = (end - start).max(1) as f32;
-            out_frame[bin] = sum / denom;
-        }
+        let denom = (end - start).max(1) as f32;
+        let (pe, ps) = (&ring[end % ring_len], &ring[start % ring_len]);
+        out.push(
+            pe.iter()
+                .zip(ps)
+                .map(|(&e, &s)| (e - s) / denom)
+                .collect::<Vec<f32>>(),
+        );
     }
-
     Ok(out)
 }
 
@@ -640,7 +658,6 @@ pub fn harmonic_spectrogram_time_mask(
     if magnitude_spec_frames.is_empty() {
         return Ok(Vec::new());
     }
-    let n_frames = magnitude_spec_frames.len();
     let n_bins = magnitude_spec_frames[0].len();
     if n_bins == 0 {
         return Err(AnalysisError::InvalidInput(
@@ -658,20 +675,20 @@ pub fn harmonic_spectrogram_time_mask(
         }
     }
 
-    let h_est = smooth_spectrogram_time(magnitude_spec_frames, smooth_margin)?;
+    // The smoothed rows are overwritten in place with the masked output.
+    let mut out = smooth_spectrogram_time(magnitude_spec_frames, smooth_margin)?;
     let p = mask_power.max(1.0);
     let eps = 1e-12f32;
 
-    let mut out = vec![vec![0.0f32; n_bins]; n_frames];
-    for t in 0..n_frames {
-        for b in 0..n_bins {
-            let x = magnitude_spec_frames[t][b].max(0.0);
-            let h = h_est[t][b].max(0.0);
+    for (row_h, row_x) in out.iter_mut().zip(magnitude_spec_frames) {
+        for (h_val, &x_val) in row_h.iter_mut().zip(row_x) {
+            let x = x_val.max(0.0);
+            let h = h_val.max(0.0);
             let r = (x - h).max(0.0);
             let hp = h.powf(p);
             let rp = r.powf(p);
             let m = hp / (hp + rp + eps);
-            out[t][b] = x * m;
+            *h_val = x * m;
         }
     }
     Ok(out)
@@ -750,6 +767,97 @@ pub(crate) mod reference {
 
         Ok(magnitudes)
     }
+
+    pub fn smooth_spectrogram_time(
+        magnitude_spec_frames: &[Vec<f32>],
+        margin: usize,
+    ) -> Result<Vec<Vec<f32>>, AnalysisError> {
+        if magnitude_spec_frames.is_empty() || margin == 0 {
+            return Ok(magnitude_spec_frames.to_vec());
+        }
+        let n_frames = magnitude_spec_frames.len();
+        let n_bins = magnitude_spec_frames[0].len();
+        if n_bins == 0 {
+            return Err(AnalysisError::InvalidInput(
+                "Empty spectrogram frames".to_string(),
+            ));
+        }
+        for (i, f) in magnitude_spec_frames.iter().enumerate() {
+            if f.len() != n_bins {
+                return Err(AnalysisError::InvalidInput(format!(
+                    "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
+                    n_bins,
+                    i,
+                    f.len()
+                )));
+            }
+        }
+
+        let mut out = vec![vec![0.0f32; n_bins]; n_frames];
+
+        // For each bin, do a sliding window average over time.
+        for bin in 0..n_bins {
+            // Prefix sums for O(1) range sum queries.
+            let mut prefix = vec![0.0f32; n_frames + 1];
+            for t in 0..n_frames {
+                prefix[t + 1] = prefix[t] + magnitude_spec_frames[t][bin];
+            }
+            for (t, out_frame) in out.iter_mut().enumerate().take(n_frames) {
+                let start = t.saturating_sub(margin);
+                let end = (t + margin + 1).min(n_frames);
+                let sum = prefix[end] - prefix[start];
+                let denom = (end - start).max(1) as f32;
+                out_frame[bin] = sum / denom;
+            }
+        }
+
+        Ok(out)
+    }
+
+    pub fn harmonic_spectrogram_time_mask(
+        magnitude_spec_frames: &[Vec<f32>],
+        smooth_margin: usize,
+        mask_power: f32,
+    ) -> Result<Vec<Vec<f32>>, AnalysisError> {
+        if magnitude_spec_frames.is_empty() {
+            return Ok(Vec::new());
+        }
+        let n_frames = magnitude_spec_frames.len();
+        let n_bins = magnitude_spec_frames[0].len();
+        if n_bins == 0 {
+            return Err(AnalysisError::InvalidInput(
+                "Empty spectrogram frames".to_string(),
+            ));
+        }
+        for (i, f) in magnitude_spec_frames.iter().enumerate() {
+            if f.len() != n_bins {
+                return Err(AnalysisError::InvalidInput(format!(
+                    "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
+                    n_bins,
+                    i,
+                    f.len()
+                )));
+            }
+        }
+
+        let h_est = smooth_spectrogram_time(magnitude_spec_frames, smooth_margin)?;
+        let p = mask_power.max(1.0);
+        let eps = 1e-12f32;
+
+        let mut out = vec![vec![0.0f32; n_bins]; n_frames];
+        for t in 0..n_frames {
+            for b in 0..n_bins {
+                let x = magnitude_spec_frames[t][b].max(0.0);
+                let h = h_est[t][b].max(0.0);
+                let r = (x - h).max(0.0);
+                let hp = h.powf(p);
+                let rp = r.powf(p);
+                let m = hp / (hp + rp + eps);
+                out[t][b] = x * m;
+            }
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
@@ -776,6 +884,41 @@ mod tests {
             for (j, (x, y)) in fa.iter().zip(fb).enumerate() {
                 assert_eq!(x.to_bits(), y.to_bits(), "frame {i} bin {j}: {x} vs {y}");
             }
+        }
+    }
+
+    fn random_spec(n_frames: usize, n_bins: usize, seed: u32) -> Vec<Vec<f32>> {
+        let flat = noise(n_frames * n_bins, seed);
+        flat.chunks(n_bins)
+            .map(|c| c.iter().map(|x| x.abs() * 3.0).collect())
+            .collect()
+    }
+
+    #[test]
+    fn time_smoothing_matches_the_reference_bit_for_bit() {
+        for (frames, bins, margin) in [
+            (1, 5, 12),
+            (7, 3, 12),
+            (200, 65, 12),
+            (50, 9, 1),
+            (30, 4, 0),
+        ] {
+            let s = random_spec(frames, bins, 3);
+            assert_frames_bit_equal(
+                &smooth_spectrogram_time(&s, margin).unwrap(),
+                &reference::smooth_spectrogram_time(&s, margin).unwrap(),
+            );
+        }
+    }
+
+    #[test]
+    fn harmonic_mask_matches_the_reference_bit_for_bit() {
+        for (frames, bins, margin, p) in [(200, 65, 12, 2.0), (40, 17, 3, 1.5), (5, 4, 12, 1.0)] {
+            let s = random_spec(frames, bins, 5);
+            assert_frames_bit_equal(
+                &harmonic_spectrogram_time_mask(&s, margin, p).unwrap(),
+                &reference::harmonic_spectrogram_time_mask(&s, margin, p).unwrap(),
+            );
         }
     }
 
