@@ -420,28 +420,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.enable_key_ensemble = true;
     }
 
-    // Key median detection (detect from multiple short segments, select median)
-    let key_median = args.contains(&"--key-median".to_string());
-    let no_key_median = args.contains(&"--no-key-median".to_string());
-    if no_key_median {
-        config.enable_key_median = false;
-    }
-    if key_median {
-        config.enable_key_median = true;
-    }
-    if let Some(n) = parse_usize(&args, "--key-median-segment-length-frames") {
-        config.key_median_segment_length_frames = n.max(120);
-        config.enable_key_median = true;
-    }
-    if let Some(n) = parse_usize(&args, "--key-median-segment-hop-frames") {
-        config.key_median_segment_hop_frames = n.max(1);
-        config.enable_key_median = true;
-    }
-    if let Some(n) = parse_usize(&args, "--key-median-min-segments") {
-        config.key_median_min_segments = n.max(1);
-        config.enable_key_median = true;
-    }
-
     if no_key_tuning {
         config.enable_key_tuning_compensation = false;
     }

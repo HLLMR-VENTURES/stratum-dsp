@@ -256,11 +256,6 @@ pub struct AnalysisConfig {
     pub hop_size: usize,
 
     // Key detection
-    /// Center frequency for chroma extraction (default: 440.0 Hz, A4)
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub center_frequency: f32,
-
     /// Enable soft chroma mapping (default: true)
     /// Soft mapping spreads frequency bins to neighboring semitones for robustness
     pub soft_chroma_mapping: bool,
@@ -425,40 +420,6 @@ pub struct AnalysisConfig {
     /// Default: 0.5 (equal weight with K-K).
     pub key_ensemble_temperley_weight: f32,
 
-    /// Enable median key detection (detect key from multiple short segments and select median).
-    ///
-    /// This divides the track into multiple short overlapping segments, detects key for each
-    /// segment, and selects the median key (most common key across segments). This helps
-    /// handle brief modulations, breakdowns, or ambiguous sections.
-    ///
-    /// Default: false (use global key detection).
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub enable_key_median: bool,
-
-    /// Segment length (in frames) for median key detection.
-    ///
-    /// Default: 480 (~4 seconds at typical frame rates).
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub key_median_segment_length_frames: usize,
-
-    /// Segment hop size (in frames) for median key detection.
-    ///
-    /// Default: 120 (~1 second).
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub key_median_segment_hop_frames: usize,
-
-    /// Minimum number of segments required for median key detection.
-    ///
-    /// If fewer segments are available, falls back to global detection.
-    ///
-    /// Default: 3.
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub key_median_min_segments: usize,
-
     /// Segment lengths (in frames) for multi-scale key detection.
     /// Multiple scales are processed and aggregated with clarity-weighted voting.
     /// Default: [120, 360, 720] (approximately 2s, 6s, 12s at typical frame rates).
@@ -618,12 +579,6 @@ pub struct AnalysisConfig {
     ///
     /// Default: 0.2.
     pub key_minor_leading_tone_bonus_weight: f32,
-
-    // ML refinement
-    /// Enable ML refinement (requires the `ml` feature). Currently has no effect: ML refinement
-    /// is not implemented and the pipeline never reads this field.
-    #[cfg(feature = "ml")]
-    pub enable_ml_refinement: bool,
 }
 
 impl Default for AnalysisConfig {
@@ -700,7 +655,6 @@ impl Default for AnalysisConfig {
             bpm_resolution: 1.0,
             frame_size: 2048,
             hop_size: 512,
-            center_frequency: 440.0,
             soft_chroma_mapping: true,
             soft_mapping_sigma: 0.5,
             chroma_sharpening_power: 1.0, // No sharpening by default (can be enabled with 1.5-2.0)
@@ -734,10 +688,6 @@ impl Default for AnalysisConfig {
             enable_key_ensemble: false,
             key_ensemble_kk_weight: 0.5,
             key_ensemble_temperley_weight: 0.5,
-            enable_key_median: false,
-            key_median_segment_length_frames: 480, // ~4 seconds at typical frame rates
-            key_median_segment_hop_frames: 120,    // ~1 second
-            key_median_min_segments: 3,
             // Default: off. Tuning estimation can be unstable on real-world mixes without a more
             // peak/partial-aware frontend (HPCP/CQT). Keep available for experimentation.
             enable_key_tuning_compensation: false,
@@ -772,8 +722,6 @@ impl Default for AnalysisConfig {
             // Experimental: can easily over-bias the result on real-world mixes.
             enable_key_minor_harmonic_bonus: false,
             key_minor_leading_tone_bonus_weight: 0.2,
-            #[cfg(feature = "ml")]
-            enable_ml_refinement: false,
         }
     }
 }

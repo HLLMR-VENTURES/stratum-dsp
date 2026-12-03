@@ -303,21 +303,6 @@ def main():
     parser.add_argument("--key-ensemble-kk-weight", type=float, default=None)
     parser.add_argument("--key-ensemble-temperley-weight", type=float, default=None)
 
-    # Key median detection (pass-through to analyze_file)
-    parser.add_argument(
-        "--key-median",
-        action="store_true",
-        help="Enable median key detection (detect from multiple short segments, select median).",
-    )
-    parser.add_argument(
-        "--no-key-median",
-        action="store_true",
-        help="Disable median key detection (use global key detection).",
-    )
-    parser.add_argument("--key-median-segment-length-frames", type=int, default=None)
-    parser.add_argument("--key-median-segment-hop-frames", type=int, default=None)
-    parser.add_argument("--key-median-min-segments", type=int, default=None)
-
     parser.add_argument(
         "--max-tracks",
         type=int,
