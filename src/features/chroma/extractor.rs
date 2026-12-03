@@ -54,6 +54,42 @@ const DEFAULT_CHROMA_FMAX_HZ: f32 = 5000.0;
 const HPCP_FMIN_HZ: f32 = 25.0;
 const HPCP_FMAX_HZ: f32 = 3500.0;
 
+/// How many leading bins of a magnitude frame `frame_to_hpcp` reads: every bin up to the last
+/// one at or below the HPCP band's top, plus the next one (the peak test reads `bin + 1`).
+pub(crate) fn hpcp_bins_read(sample_rate: u32, fft_size: usize) -> usize {
+    let all = fft_size / 2 + 1;
+    let res = sample_rate as f32 / fft_size as f32;
+    if !(res > 0.0 && res.is_finite()) {
+        return all;
+    }
+    let fmax = HPCP_FMAX_HZ.min(sample_rate as f32 / 2.0);
+    let mut last = 0usize; // last bin with freq <= fmax (same test as frame_to_hpcp)
+    while ((last + 1) as f32 * res) <= fmax {
+        last += 1;
+    }
+    last + 2
+}
+
+/// How many leading bins `frame_to_chroma` reads: up to the bin it breaks on, inclusive.
+pub(crate) fn chroma_bins_read(sample_rate: u32, fft_size: usize) -> usize {
+    let all = fft_size / 2 + 1;
+    let res = sample_rate as f32 / fft_size as f32;
+    if !(res > 0.0 && res.is_finite()) {
+        return all;
+    }
+    let nyq = sample_rate as f32 / 2.0;
+    let top = DEFAULT_CHROMA_FMAX_HZ.min(nyq);
+    let mut n = 0usize; // bins 0..n are read before the break
+    loop {
+        let f = n as f32 * res;
+        if f > top || f >= nyq {
+            break;
+        }
+        n += 1;
+    }
+    n + 1
+}
+
 /// Extract chroma vectors from audio samples
 ///
 /// Computes STFT, maps frequencies to semitone classes, and sums across octaves
@@ -920,6 +956,52 @@ mod tests {
                 &reference::harmonic_spectrogram_time_mask(&s, margin, p).unwrap(),
             );
         }
+    }
+
+    #[test]
+    fn extractors_read_only_the_bins_they_claim() {
+        for fft_size in [2048usize, 8192] {
+            for sr in [22_050u32, 44_100, 48_000] {
+                let len = fft_size / 2 + 1;
+                let n_h = hpcp_bins_read(sr, fft_size).min(len);
+                let n_c = chroma_bins_read(sr, fft_size).min(len);
+                let mut frames: Vec<Vec<f32>> = (1..4u32)
+                    .map(|seed| noise(len, seed).iter().map(|x| x.abs()).collect())
+                    .collect();
+                // Largest peaks exactly at, and just below, the last bin each extractor reads.
+                for n in [n_h, n_c] {
+                    for at in [n - 1, n - 2] {
+                        let mut f: Vec<f32> = noise(len, 9).iter().map(|x| x.abs() * 0.1).collect();
+                        f[at] = 100.0;
+                        if at + 1 < len {
+                            f[at + 1] = 50.0;
+                        }
+                        frames.push(f);
+                    }
+                }
+                for full in &frames {
+                    let a = frame_to_hpcp(full, sr, fft_size, 0.5, 8, 4, 0.8, 0.5).unwrap();
+                    let b = frame_to_hpcp(&full[..n_h], sr, fft_size, 0.5, 8, 4, 0.8, 0.5).unwrap();
+                    for (x, y) in a.iter().zip(&b) {
+                        assert_eq!(x.to_bits(), y.to_bits(), "hpcp sr {sr} fft {fft_size}");
+                    }
+                    for soft in [true, false] {
+                        let a = frame_to_chroma(full, sr, fft_size, soft, 0.5).unwrap();
+                        let b = frame_to_chroma(&full[..n_c], sr, fft_size, soft, 0.5).unwrap();
+                        for (x, y) in a.iter().zip(&b) {
+                            assert_eq!(x.to_bits(), y.to_bits(), "chroma sr {sr} fft {fft_size}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bins_read_are_the_expected_size_at_44100_8192() {
+        // 3500 Hz / 5.383 Hz per bin = bin 650; HPCP also reads the next bin.
+        assert_eq!(hpcp_bins_read(44_100, 8192), 652);
+        assert!(chroma_bins_read(44_100, 8192) <= 4097);
     }
 
     #[test]

@@ -36,11 +36,11 @@ pub(crate) fn detect_key(
         //
         // IMPORTANT: The shared STFT comes from `pipeline::spectrogram`; reuse it here
         // to avoid a second STFT pass (and to enable spectrogram-domain conditioning for key).
-        use crate::features::chroma::extractor::compute_stft;
+        use crate::features::chroma::extractor::compute_stft_bins;
         use crate::features::chroma::extractor::{
-            extract_chroma_from_spectrogram_with_options_and_energy,
+            chroma_bins_read, extract_chroma_from_spectrogram_with_options_and_energy,
             extract_hpcp_from_spectrogram_with_options_and_energy, harmonic_spectrogram_time_mask,
-            smooth_spectrogram_time,
+            hpcp_bins_read, smooth_spectrogram_time,
         };
         use crate::features::chroma::normalization::sharpen_chroma;
         use crate::features::chroma::smoothing::smooth_chroma;
@@ -54,54 +54,61 @@ pub(crate) fn detect_key(
             config.hop_size
         };
 
+        // The extractor reads only the leading bins; compute and condition just those. The harmonic
+        // mask and time smoothing treat each bin on its own, so the result is unchanged.
+        let n_read = if config.key.hpcp {
+            hpcp_bins_read(sample_rate, key_fft_size)
+        } else {
+            chroma_bins_read(sample_rate, key_fft_size)
+        };
+        let shared_frames_cut = || -> Vec<Vec<f32>> {
+            magnitude_spec_frames
+                .iter()
+                .map(|f| f[..n_read.min(f.len())].to_vec())
+                .collect()
+        };
+
         let key_spec_frames = if config.key.stft_override {
-            match compute_stft(trimmed_samples, key_fft_size, key_hop_size) {
+            match compute_stft_bins(trimmed_samples, key_fft_size, key_hop_size, n_read) {
                 Ok(s) => s,
                 Err(e) => {
                     log::warn!(
                         "Key-only STFT override failed: {}, falling back to shared STFT",
                         e
                     );
-                    magnitude_spec_frames.to_vec()
+                    shared_frames_cut()
                 }
             }
         } else {
-            magnitude_spec_frames.to_vec()
+            shared_frames_cut()
         };
 
         // Key-only spectrogram conditioning: suppress percussive broadband transients.
-        let spec_for_key = if !key_spec_frames.is_empty() {
-            if config.key.harmonic_mask {
-                match harmonic_spectrogram_time_mask(
-                    &key_spec_frames,
-                    config.key.spectrogram_smooth_margin,
-                    config.key.harmonic_mask_power,
-                ) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        log::warn!("Key harmonic mask failed: {}, falling back", e);
-                        key_spec_frames.clone()
-                    }
+        let spec_for_key = if !key_spec_frames.is_empty() && config.key.harmonic_mask {
+            match harmonic_spectrogram_time_mask(
+                &key_spec_frames,
+                config.key.spectrogram_smooth_margin,
+                config.key.harmonic_mask_power,
+            ) {
+                Ok(s) => s,
+                Err(e) => {
+                    log::warn!("Key harmonic mask failed: {}, falling back", e);
+                    key_spec_frames
                 }
-            } else if config.key.spectrogram_time_smoothing {
-                match smooth_spectrogram_time(
-                    &key_spec_frames,
-                    config.key.spectrogram_smooth_margin,
-                ) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        log::warn!(
-                            "Key spectrogram time smoothing failed: {}, using raw spectrogram",
-                            e
-                        );
-                        key_spec_frames.clone()
-                    }
+            }
+        } else if !key_spec_frames.is_empty() && config.key.spectrogram_time_smoothing {
+            match smooth_spectrogram_time(&key_spec_frames, config.key.spectrogram_smooth_margin) {
+                Ok(s) => s,
+                Err(e) => {
+                    log::warn!(
+                        "Key spectrogram time smoothing failed: {}, using raw spectrogram",
+                        e
+                    );
+                    key_spec_frames
                 }
-            } else {
-                key_spec_frames.clone()
             }
         } else {
-            key_spec_frames.clone()
+            key_spec_frames
         };
 
         let chroma_call = if config.key.hpcp {
