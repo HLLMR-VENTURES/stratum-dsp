@@ -409,9 +409,9 @@ The 1.3.0 defaults were chosen on GiantSteps MTG Key and are reported on GiantSt
 
 ### Decision points
 
-- Fewer samples than `frame_size` → skip key detection; key `Key::Major(0)` with 0 confidence
+- Fewer samples than `frame_size` → skip key detection; key is `None` with 0 confidence
   and clarity
-- Chroma extraction or key detection fails → same default key with 0 confidence (not fatal)
+- Chroma extraction or key detection fails → key is `None` with 0 confidence (not fatal)
 
 ---
 

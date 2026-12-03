@@ -197,9 +197,9 @@ pub struct TempoResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct KeyResult {
-    /// Detected key. `Key::Major(0)` (C major) with `key_confidence` 0.0 when key detection
-    /// could not run (for example, input shorter than one STFT frame).
-    pub key: Key,
+    /// Detected key. `None` when key detection could not run (input shorter than the key FFT,
+    /// or a chroma or detection failure); `key_confidence` and `key_clarity` are then 0.0.
+    pub key: Option<Key>,
     /// Estimated probability (0.0–1.0) that `key` is exactly right. Since 1.3.0 it is
     /// calibrated on electronic dance music (GiantSteps MTG Key); for other genres treat it as
     /// a relative score. 0.0 when key detection could not run.
@@ -258,9 +258,9 @@ pub struct AnalysisResult {
     /// BPM confidence (0.0-1.0)
     pub bpm_confidence: f32,
 
-    /// Detected key. `Key::Major(0)` (C major) with `key_confidence` 0.0 when key detection
-    /// could not run (for example, input shorter than one STFT frame).
-    pub key: Key,
+    /// Detected key. `None` when key detection could not run (input shorter than the key FFT,
+    /// or a chroma or detection failure); `key_confidence` and `key_clarity` are then 0.0.
+    pub key: Option<Key>,
 
     /// Estimated probability (0.0–1.0) that `key` is exactly right. Since 1.3.0 it is
     /// calibrated on electronic dance music (GiantSteps MTG Key); for other genres treat it as

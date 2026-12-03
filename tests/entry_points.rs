@@ -204,3 +204,34 @@ fn key_detection_is_gated_on_the_key_fft_size() {
         k.key_confidence
     );
 }
+
+#[test]
+fn no_key_is_none_not_c_major() {
+    // 4,000 samples of a 440 Hz tone: not silent, but shorter than the 8,192-sample key FFT.
+    // In 1.5.0 this returned Key::Major(0) with confidence 0.0 (checked 2026-12-02).
+    let samples: Vec<f32> = (0..4_000)
+        .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 44_100.0).sin() * 0.5)
+        .collect();
+    let r = stratum_dsp::analyze_key(&samples, 44_100, &stratum_dsp::AnalysisConfig::default())
+        .unwrap();
+    assert_eq!(r.key, None);
+    assert_eq!(r.key_confidence, 0.0);
+}
+
+#[test]
+fn a_tonal_signal_has_a_key() {
+    // A minor triad (A, C, E) for 10 s.
+    let sr = 44_100;
+    let samples: Vec<f32> = (0..sr * 10)
+        .map(|i| {
+            let t = i as f32 / sr as f32;
+            [220.0f32, 261.63, 329.63]
+                .iter()
+                .map(|f| (2.0 * std::f32::consts::PI * f * t).sin() / 3.0)
+                .sum()
+        })
+        .collect();
+    let r = stratum_dsp::analyze_key(&samples, sr as u32, &stratum_dsp::AnalysisConfig::default())
+        .unwrap();
+    assert!(r.key.is_some());
+}

@@ -493,7 +493,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{{");
         println!("  \"bpm\": {:.2},", result.bpm);
         println!("  \"bpm_confidence\": {:.2},", confidence.bpm_confidence);
-        println!("  \"key\": \"{}\",", result.key.name());
+        match result.key {
+            Some(k) => println!("  \"key\": \"{}\",", k.name()),
+            None => println!("  \"key\": null,"),
+        }
         println!("  \"key_confidence\": {:.2},", confidence.key_confidence);
         println!("  \"key_clarity\": {:.2},", result.key_clarity);
         println!("  \"grid_stability\": {:.2},", result.grid_stability);
@@ -551,7 +554,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         println!(
             "  Key: {} (confidence: {:.2}, clarity: {:.2})",
-            result.key.name(),
+            result.key.map_or("none".to_string(), |k| k.name()),
             confidence.key_confidence,
             result.key_clarity
         );

@@ -30,7 +30,11 @@
 //! let confidence = compute_confidence(&result);
 //!
 //! println!("BPM: {:.2} (confidence {:.2})", result.bpm, confidence.bpm_confidence);
-//! println!("Key: {} / {}", result.key.name(), result.key.alphanumeric());
+//! println!(
+//!     "Key: {} / {}",
+//!     result.key.map_or("none".to_string(), |k| k.name()),
+//!     result.key.map_or("none".to_string(), |k| k.alphanumeric())
+//! );
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 //!
@@ -87,10 +91,9 @@ struct ReadmeDoctests;
 /// # Returns
 ///
 /// An [`AnalysisResult`] with BPM, key, beat grid, their confidences and metadata.
-/// `bpm` is 0.0 (with an empty beat grid) when no tempo could be estimated, and the key is
-/// `Key::Major(0)` with zero confidence when key detection could not run. Neither case is an
-/// error. The overall [`AnalysisConfidence`] is not part of the result: call
-/// [`compute_confidence`] for it.
+/// `bpm` is 0.0 (with an empty beat grid) when no tempo could be estimated, and `key` is
+/// `None` when key detection could not run. Neither case is an error. The overall
+/// [`AnalysisConfidence`] is not part of the result: call [`compute_confidence`] for it.
 ///
 /// # Errors
 ///
@@ -107,7 +110,7 @@ struct ReadmeDoctests;
 /// # let samples: Vec<f32> = vec![];
 /// // `samples`: decoded mono f32 audio at 44.1 kHz
 /// let result = analyze_audio(&samples, 44100, &AnalysisConfig::default())?;
-/// println!("{:.2} BPM, key {}", result.bpm, result.key.alphanumeric());
+/// println!("{:.2} BPM, key {}", result.bpm, result.key.map_or("none".to_string(), |k| k.alphanumeric()));
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn analyze_audio(

@@ -59,8 +59,8 @@ fn main() -> Result<(), AnalysisError> {
     println!("BPM: {:.2} (confidence {:.2})", result.bpm, confidence.bpm_confidence);
     println!(
         "Key: {} / {} (confidence {:.2})",
-        result.key.name(),
-        result.key.alphanumeric(),
+        result.key.map_or("none".to_string(), |k| k.name()),
+        result.key.map_or("none".to_string(), |k| k.alphanumeric()),
         confidence.key_confidence
     );
     println!(
@@ -87,7 +87,7 @@ fn main() -> Result<(), AnalysisError> {
 
     let tempo = analyze_bpm(&samples, sample_rate, &AnalysisConfig::default())?; // TempoResult
     let key = analyze_key(&samples, sample_rate, &AnalysisConfig::default())?; // KeyResult
-    println!("{:.2} BPM, {} beats, key {}", tempo.bpm, tempo.beat_grid.beats.len(), key.key.name());
+    println!("{:.2} BPM, {} beats, key {}", tempo.bpm, tempo.beat_grid.beats.len(), key.key.map_or("none".to_string(), |k| k.name()));
     Ok(())
 }
 ```
@@ -95,8 +95,8 @@ fn main() -> Result<(), AnalysisError> {
 Things to know about the results:
 
 - `bpm` is `0.0` when no tempo could be estimated. The beat grid is then empty.
-- When key detection can't run (for example on very short input), the key is `Key::Major(0)`
-  (C major) with `key_confidence` `0.0`. Check the confidence before using the key.
+- When key detection can't run (for example on very short input), `key` is `None` and
+  `key_confidence` is `0.0`.
 - Beat-grid times are seconds from the start of the samples you passed in, including any
   leading silence. `metadata.duration_seconds` is the length *after* silence trimming.
 - `analyze_audio` does not include `compute_confidence`'s output in its result. Call

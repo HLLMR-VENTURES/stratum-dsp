@@ -2,13 +2,13 @@ use crate::analysis::result::Key;
 use crate::config::AnalysisConfig;
 use crate::error::AnalysisError;
 
-/// Key detection. Returns (key, confidence, clarity).
+/// Key detection. Returns (key, confidence, clarity); the key is `None` when detection could not run.
 pub(crate) fn detect_key(
     trimmed: &[f32],
     sample_rate: u32,
     magnitude_spec_frames: &[Vec<f32>],
     config: &AnalysisConfig,
-) -> Result<(Key, f32, f32), AnalysisError> {
+) -> Result<(Option<Key>, f32, f32), AnalysisError> {
     let trimmed_samples = trimmed;
 
     // Key-only STFT override (optional): allow higher frequency resolution for key detection.
@@ -217,17 +217,17 @@ pub(crate) fn detect_key(
                             Key::Minor(pc) => template.get_minor_template(pc),
                         };
                         let confidence = calibrated_key_confidence(chroma_slice, key_template);
-                        (key_result.key, confidence, clarity)
+                        (Some(key_result.key), confidence, clarity)
                     }
                     Err(e) => {
                         log::warn!("Key detection failed: {}, using default", e);
-                        (Key::Major(0), 0.0, 0.0)
+                        (None, 0.0, 0.0)
                     }
                 }
             }
             Err(e) => {
                 log::warn!("Chroma extraction failed: {}, using default key", e);
-                (Key::Major(0), 0.0, 0.0)
+                (None, 0.0, 0.0)
             }
         }
     } else {
@@ -235,7 +235,7 @@ pub(crate) fn detect_key(
             "Skipping key detection: insufficient samples (need at least {} samples)",
             config.frame_size
         );
-        (Key::Major(0), 0.0, 0.0)
+        (None, 0.0, 0.0)
     };
 
     Ok((key, key_confidence, key_clarity))

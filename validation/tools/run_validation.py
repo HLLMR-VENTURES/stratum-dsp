@@ -467,8 +467,9 @@ def main():
 
         # Extract results
         pred_bpm = analysis_result.get("bpm")
-        pred_key = analysis_result.get("key")
-        if pred_bpm is None or pred_key is None:
+        # "key" is null when key detection could not run: no prediction (counts as a miss).
+        pred_key = analysis_result.get("key") or ""
+        if pred_bpm is None or "key" not in analysis_result:
             return i, track_id, None, "ERROR: Missing BPM or key in results"
 
         # Read TAG-based BPM/key (written externally into ID3 tags)

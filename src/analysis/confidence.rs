@@ -263,7 +263,7 @@ mod tests {
         AnalysisResult {
             bpm,
             bpm_confidence,
-            key,
+            key: Some(key),
             key_confidence,
             key_clarity,
             beat_grid: BeatGrid {

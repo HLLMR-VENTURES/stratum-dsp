@@ -13,7 +13,7 @@
 mod scoring;
 
 use rayon::prelude::*;
-use scoring::{key_relation, parse_key, tempo_accuracy, tempo_class, KeyRelation, TempoClass};
+use scoring::{key_relation_opt, parse_key, tempo_accuracy, tempo_class, KeyRelation, TempoClass};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -271,6 +271,7 @@ fn relation_name(r: KeyRelation) -> &'static str {
         KeyRelation::Relative => "relative",
         KeyRelation::Parallel => "parallel",
         KeyRelation::Other => "other",
+        KeyRelation::NoKey => "none",
     }
 }
 
@@ -351,16 +352,21 @@ fn run_key(
             });
             match t.value {
                 Ok(k) => {
-                    let rel = key_relation(reference, k.key);
+                    let rel = key_relation_opt(reference, k.key);
                     let row = json!({
                         "id": id,
                         "reference": label,
-                        "estimate": k.key.name(),
+                        "estimate": k.key.map(|e| e.name()),
                         "confidence": round3(k.key_confidence as f64),
                         "relation": relation_name(rel),
                     });
                     let minor = |k: Key| matches!(k, Key::Minor(_));
-                    let outcome = (rel, minor(reference), minor(k.key), k.key_confidence as f64);
+                    let outcome = (
+                        rel,
+                        minor(reference),
+                        k.key.map(minor).unwrap_or(false),
+                        k.key_confidence as f64,
+                    );
                     (row, Some(outcome), t.timing)
                 }
                 Err(e) => (
@@ -382,6 +388,7 @@ fn run_key(
         "relative",
         "parallel",
         "other",
+        "none",
     ] {
         counts.insert(r, 0);
     }
@@ -433,7 +440,7 @@ fn run_key(
             "relations": relations,
             "reference_major": mode_summary(by_mode[0]),
             "reference_minor": mode_summary(by_mode[1]),
-            "estimated_minor_percent": pct(estimated_minor, n - errors),
+            "estimated_minor_percent": pct(estimated_minor, n - errors - counts["none"]),
             "confidence_reliability": CONFIDENCE_BINS
                 .iter()
                 .zip(bins.iter())
@@ -686,6 +693,7 @@ fn render_key(s: &mut String, key: &Value, title: &str) {
         ("relative", "Relative major/minor (0.3)"),
         ("parallel", "Parallel major/minor (0.2)"),
         ("other", "Other (0)"),
+        ("none", "No key detected (0)"),
     ] {
         let r = &key["relations"][name];
         let _ = writeln!(
