@@ -2,14 +2,25 @@ use crate::analysis::result::Key;
 use crate::config::AnalysisConfig;
 use crate::error::AnalysisError;
 
-/// Key detection. Returns (key, confidence, clarity); the key is `None` when detection could not run.
+/// Output of the key stage.
+pub(crate) struct KeyStage {
+    /// `None` when detection could not run.
+    pub key: Option<Key>,
+    pub confidence: f32,
+    pub clarity: f32,
+    /// Chroma (or HPCP, by `config.key.hpcp`) was extracted.
+    pub chroma_extracted: bool,
+}
+
+/// Key detection; the key is `None` when detection could not run.
 pub(crate) fn detect_key(
     trimmed: &[f32],
     sample_rate: u32,
     magnitude_spec_frames: &[Vec<f32>],
     config: &AnalysisConfig,
-) -> Result<(Option<Key>, f32, f32), AnalysisError> {
+) -> Result<KeyStage, AnalysisError> {
     let trimmed_samples = trimmed;
+    let mut chroma_extracted = false;
 
     // Key-only STFT override (optional): allow higher frequency resolution for key detection.
     // Gate on the FFT size the key stage actually uses, not the shared `frame_size`
@@ -117,6 +128,7 @@ pub(crate) fn detect_key(
 
         match chroma_call {
             Ok((mut chroma_vectors, _frame_energies)) => {
+                chroma_extracted = true;
                 // Apply chroma sharpening if enabled (power > 1.0)
                 if config.key.chroma_sharpening_power > 1.0 {
                     for chroma in &mut chroma_vectors {
@@ -238,7 +250,12 @@ pub(crate) fn detect_key(
         (None, 0.0, 0.0)
     };
 
-    Ok((key, key_confidence, key_clarity))
+    Ok(KeyStage {
+        key,
+        confidence: key_confidence,
+        clarity: key_clarity,
+        chroma_extracted,
+    })
 }
 
 /// Logistic calibration of `key_confidence`: `1 / (1 + exp(-(A + B * r)))`, where `r` is the

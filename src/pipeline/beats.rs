@@ -26,6 +26,8 @@ pub(crate) struct Rhythm {
     pub bpm: f32,
     pub grid: BeatGrid,
     pub stability: f32,
+    /// The octave choice doubled the tempo stage's BPM.
+    pub doubled: bool,
 }
 
 fn empty_grid() -> BeatGrid {
@@ -44,14 +46,15 @@ fn empty_grid() -> BeatGrid {
 /// The tracker searches tempos within ±10 % of the returned BPM, so the grid follows the
 /// reported tempo family.
 pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32, max_bpm: f32) -> Rhythm {
-    let empty = |bpm| Rhythm {
+    let empty = |bpm, doubled| Rhythm {
         bpm,
         grid: empty_grid(),
         stability: 0.0,
+        doubled,
     };
     if !bpm.is_finite() || bpm <= 0.0 || trimmed.is_empty() || sample_rate == 0 {
         log::debug!("Skipping beat tracking: BPM={:.2}", bpm);
-        return empty(bpm);
+        return empty(bpm, false);
     }
     let params = Params::default();
     let strength = onset_strength(trimmed, sample_rate, &params);
@@ -61,21 +64,21 @@ pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32, max_bpm: 
             "No beat grid: onset evidence {:.2} below {MIN_EVIDENCE} (no clear rhythm)",
             tracked.evidence
         );
-        return empty(bpm);
+        return empty(bpm, false);
     }
     // The octave choice runs only where there is a beat to follow: on rhythmless input the
     // periodicity of a near-empty band is noise. A doubled tempo is tracked again, and kept
     // only if its beats also land on onsets.
-    let (bpm, tracked) = match octave::choose(&strength, bpm, max_bpm) {
+    let (bpm, tracked, doubled) = match octave::choose(&strength, bpm, max_bpm) {
         doubled if doubled != bpm => {
             let retracked = track(&strength.full, strength.fps, doubled, &params);
             if retracked.evidence >= MIN_EVIDENCE {
-                (doubled, retracked)
+                (doubled, retracked, true)
             } else {
-                (bpm, tracked)
+                (bpm, tracked, false)
             }
         }
-        _ => (bpm, tracked),
+        _ => (bpm, tracked, false),
     };
     // Stability: steady intervals (before smoothing) and beats that sit on onsets. Smoothed
     // intervals alone would be near 1 for any grid.
@@ -111,11 +114,12 @@ pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32, max_bpm: 
                 bpm,
                 grid,
                 stability,
+                doubled,
             }
         }
         None => {
             log::debug!("Beat tracking found no beats");
-            empty(bpm)
+            empty(bpm, doubled)
         }
     }
 }

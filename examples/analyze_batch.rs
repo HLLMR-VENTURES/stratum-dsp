@@ -11,7 +11,7 @@ use rayon::prelude::*;
 use std::env;
 use std::fs::File;
 use std::time::Instant;
-use stratum_dsp::{analyze_audio, compute_confidence, AnalysisConfig};
+use stratum_dsp::{analyze_audio, AnalysisConfig};
 use symphonia::core::audio::{AudioBufferRef, Signal};
 use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::formats::FormatOptions;
@@ -263,8 +263,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         processing_ms: f32,
         tempogram_multi_res_triggered: Option<bool>,
         tempogram_multi_res_used: Option<bool>,
-        tempogram_percussive_triggered: Option<bool>,
-        tempogram_percussive_used: Option<bool>,
         error: Option<String>,
     }
 
@@ -279,7 +277,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let r = analyze_audio(&samples, sr, &config);
                         match r {
                             Ok(res) => {
-                                let conf = compute_confidence(&res);
+                                let conf = &res.confidence;
                                 ItemOut {
                                     path: path_s,
                                     ok: true,
@@ -290,14 +288,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     processing_ms: res.metadata.processing_time_ms,
                                     tempogram_multi_res_triggered: res
                                         .metadata
-                                        .tempogram_multi_res_triggered,
-                                    tempogram_multi_res_used: res.metadata.tempogram_multi_res_used,
-                                    tempogram_percussive_triggered: res
+                                        .tempo_diagnostics
+                                        .multi_res_triggered,
+                                    tempogram_multi_res_used: res
                                         .metadata
-                                        .tempogram_percussive_triggered,
-                                    tempogram_percussive_used: res
-                                        .metadata
-                                        .tempogram_percussive_used,
+                                        .tempo_diagnostics
+                                        .multi_res_used,
                                     error: None,
                                 }
                             }
@@ -311,8 +307,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 processing_ms: 0.0,
                                 tempogram_multi_res_triggered: None,
                                 tempogram_multi_res_used: None,
-                                tempogram_percussive_triggered: None,
-                                tempogram_percussive_used: None,
                                 error: Some(format!("analysis failed: {e}")),
                             },
                         }
@@ -327,8 +321,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         processing_ms: 0.0,
                         tempogram_multi_res_triggered: None,
                         tempogram_multi_res_used: None,
-                        tempogram_percussive_triggered: None,
-                        tempogram_percussive_used: None,
                         error: Some(format!("decode failed: {e}")),
                     },
                 }
@@ -340,7 +332,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for o in &outs {
             if o.ok {
                 println!(
-                    "{{\"file\":{},\"bpm\":{:.2},\"bpm_confidence\":{:.4},\"key\":{},\"key_confidence\":{:.4},\"processing_time_ms\":{:.2},\"tempogram_multi_res_triggered\":{},\"tempogram_multi_res_used\":{},\"tempogram_percussive_triggered\":{},\"tempogram_percussive_used\":{}}}",
+                    "{{\"file\":{},\"bpm\":{:.2},\"bpm_confidence\":{:.4},\"key\":{},\"key_confidence\":{:.4},\"processing_time_ms\":{:.2},\"tempogram_multi_res_triggered\":{},\"tempogram_multi_res_used\":{}}}",
                     serde_json::to_string(&o.path).unwrap(),
                     o.bpm,
                     o.bpm_conf,
@@ -349,8 +341,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     o.processing_ms,
                     o.tempogram_multi_res_triggered.map(|v| v.to_string()).unwrap_or("null".to_string()),
                     o.tempogram_multi_res_used.map(|v| v.to_string()).unwrap_or("null".to_string()),
-                    o.tempogram_percussive_triggered.map(|v| v.to_string()).unwrap_or("null".to_string()),
-                    o.tempogram_percussive_used.map(|v| v.to_string()).unwrap_or("null".to_string()),
                 );
             } else {
                 println!(

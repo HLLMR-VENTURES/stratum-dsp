@@ -12,13 +12,13 @@
 //! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking |
 //!
 //! [`analyze_bpm`] and [`analyze_key`] return the same values as the matching fields of
-//! [`analyze_audio`] for the same input and config. [`compute_confidence`] turns an
-//! [`AnalysisResult`] into an [`AnalysisConfidence`] with an overall score and flags.
+//! [`analyze_audio`] for the same input and config. [`AnalysisResult::confidence`] holds an
+//! overall score and flags, computed by [`compute_confidence`].
 //!
 //! ## Example
 //!
 //! ```
-//! use stratum_dsp::{analyze_audio, compute_confidence, AnalysisConfig};
+//! use stratum_dsp::{analyze_audio, AnalysisConfig};
 //!
 //! // Mono samples in [-1.0, 1.0]. A 120 BPM click track stands in for decoded audio here.
 //! let sample_rate = 44_100;
@@ -27,9 +27,8 @@
 //!     .collect();
 //!
 //! let result = analyze_audio(&samples, sample_rate, &AnalysisConfig::default())?;
-//! let confidence = compute_confidence(&result);
 //!
-//! println!("BPM: {:.2} (confidence {:.2})", result.bpm, confidence.bpm_confidence);
+//! println!("BPM: {:.2} (confidence {:.2})", result.bpm, result.confidence.bpm_confidence);
 //! println!(
 //!     "Key: {} / {}",
 //!     result.key.map_or("none".to_string(), |k| k.name()),
@@ -70,7 +69,8 @@ pub mod preprocessing;
 // Re-export main types
 pub use analysis::confidence::{compute_confidence, AnalysisConfidence};
 pub use analysis::result::{
-    AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyResult, KeyType, TempoResult,
+    AnalysisFlag, AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyResult, KeyType,
+    TempoDiagnostics, TempoResult,
 };
 pub use config::AnalysisConfig;
 pub use error::AnalysisError;
@@ -90,10 +90,10 @@ struct ReadmeDoctests;
 ///
 /// # Returns
 ///
-/// An [`AnalysisResult`] with BPM, key, beat grid, their confidences and metadata.
+/// An [`AnalysisResult`] with BPM, key, beat grid, their confidences, the overall
+/// [`AnalysisConfidence`] (from [`compute_confidence`]) and metadata.
 /// `bpm` is 0.0 (with an empty beat grid) when no tempo could be estimated, and `key` is
-/// `None` when key detection could not run. Neither case is an error. The overall
-/// [`AnalysisConfidence`] is not part of the result: call [`compute_confidence`] for it.
+/// `None` when key detection could not run. Neither case is an error.
 ///
 /// # Errors
 ///
@@ -147,6 +147,9 @@ pub fn analyze_audio(
         bpm,
         bpm_confidence,
         diagnostics: tempo_diagnostics,
+        ran_legacy,
+        ran_tempogram,
+        onset_consensus,
     } = pipeline::tempo::estimate_tempo(
         &trimmed_samples,
         sample_rate,
@@ -169,14 +172,42 @@ pub fn analyze_audio(
         bpm,
         grid: beat_grid,
         stability: grid_stability,
+        doubled,
     } = pipeline::beats::track_beats(&trimmed_samples, sample_rate, bpm, config.tempo.max_bpm);
 
-    let (key, key_confidence, key_clarity) = pipeline::key::detect_key(
+    let pipeline::key::KeyStage {
+        key,
+        confidence: key_confidence,
+        clarity: key_clarity,
+        chroma_extracted,
+    } = pipeline::key::detect_key(
         &trimmed_samples,
         sample_rate,
         &magnitude_spec_frames,
         config,
     )?;
+
+    // The stages that ran, in pipeline order (names documented on `methods_used`).
+    let methods_used: Vec<String> = [
+        ("onset_consensus", onset_consensus.is_some()),
+        ("legacy_tempo", ran_legacy),
+        ("tempogram", ran_tempogram),
+        (
+            "multi_resolution",
+            tempo_diagnostics.multi_res_used == Some(true),
+        ),
+        ("octave_doubling", doubled),
+        ("state_space_beats", !beat_grid.beats.is_empty()),
+        (
+            if config.key.hpcp { "hpcp" } else { "chroma" },
+            chroma_extracted,
+        ),
+        ("key_templates", key.is_some()),
+    ]
+    .into_iter()
+    .filter(|&(_, ran)| ran)
+    .map(|(name, _)| name.to_string())
+    .collect();
 
     let processing_time_ms = start_time.elapsed().as_secs_f32() * 1000.0;
 
@@ -191,7 +222,7 @@ pub fn analyze_audio(
         beat_grid
     };
 
-    let result = AnalysisResult {
+    let mut result = AnalysisResult {
         bpm,
         bpm_confidence,
         key,
@@ -199,40 +230,31 @@ pub fn analyze_audio(
         key_clarity,
         beat_grid,
         grid_stability,
+        confidence: AnalysisConfidence::none(),
         metadata: AnalysisMetadata {
             duration_seconds: trimmed_samples.len() as f32 / sample_rate as f32,
             sample_rate,
             processing_time_ms,
             algorithm_version: env!("CARGO_PKG_VERSION").to_string(),
-            onset_method_consensus: if energy_onsets.is_empty() { 0.0 } else { 1.0 },
-            methods_used: vec![
-                "energy_flux".to_string(),
-                "chroma_extraction".to_string(),
-                "key_detection".to_string(),
-            ],
+            onset_method_consensus: onset_consensus,
+            methods_used,
             flags,
             confidence_warnings,
-            tempogram_candidates: tempo_diagnostics.candidates,
-            tempogram_multi_res_triggered: tempo_diagnostics.multi_res_triggered,
-            tempogram_multi_res_used: tempo_diagnostics.multi_res_used,
-            tempogram_percussive_triggered: tempo_diagnostics.percussive_triggered,
-            tempogram_percussive_used: tempo_diagnostics.percussive_used,
+            tempo_diagnostics,
         },
     };
 
-    // Phase 1E: Compute comprehensive confidence scores
-    use analysis::confidence::compute_confidence;
-    let confidence = compute_confidence(&result);
+    // Phase 1E: confidence scores, computed from the result's own fields.
+    result.confidence = compute_confidence(&result);
     log::debug!(
         "Analysis complete: BPM={:.2} (conf={:.3}), Key={:?} (conf={:.3}), Overall confidence={:.3}",
         result.bpm,
-        confidence.bpm_confidence,
+        result.confidence.bpm_confidence,
         result.key,
-        confidence.key_confidence,
-        confidence.overall_confidence
+        result.confidence.key_confidence,
+        result.confidence.overall_confidence
     );
 
-    // Return result with Phase 1E confidence scoring integrated
     Ok(result)
 }
 
@@ -289,11 +311,10 @@ pub fn analyze_key(
     config.validate()?;
     let prepared = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
     let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, config)?;
-    let (key, key_confidence, key_clarity) =
-        pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, config)?;
+    let k = pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, config)?;
     Ok(KeyResult {
-        key,
-        key_confidence,
-        key_clarity,
+        key: k.key,
+        key_confidence: k.confidence,
+        key_clarity: k.clarity,
     })
 }

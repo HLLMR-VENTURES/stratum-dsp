@@ -5,7 +5,7 @@
 
 use std::env;
 use std::fs::File;
-use stratum_dsp::{analyze_audio, compute_confidence, AnalysisConfig};
+use stratum_dsp::{analyze_audio, AnalysisConfig};
 use symphonia::core::audio::{AudioBufferRef, Signal};
 use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::formats::FormatOptions;
@@ -484,8 +484,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    // Compute confidence scores
-    let confidence = compute_confidence(&result);
+    // Confidence scores (computed by analyze_audio)
+    let confidence = &result.confidence;
 
     // Output results
     if json_output {
@@ -500,31 +500,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("  \"key_confidence\": {:.2},", confidence.key_confidence);
         println!("  \"key_clarity\": {:.2},", result.key_clarity);
         println!("  \"grid_stability\": {:.2},", result.grid_stability);
-        if let Some(v) = result.metadata.tempogram_multi_res_triggered {
+        if let Some(v) = result.metadata.tempo_diagnostics.multi_res_triggered {
             println!(
                 "  \"tempogram_multi_res_triggered\": {},",
                 if v { "true" } else { "false" }
             );
         }
-        if let Some(v) = result.metadata.tempogram_multi_res_used {
+        if let Some(v) = result.metadata.tempo_diagnostics.multi_res_used {
             println!(
                 "  \"tempogram_multi_res_used\": {},",
                 if v { "true" } else { "false" }
             );
         }
-        if let Some(v) = result.metadata.tempogram_percussive_triggered {
-            println!(
-                "  \"tempogram_percussive_triggered\": {},",
-                if v { "true" } else { "false" }
-            );
-        }
-        if let Some(v) = result.metadata.tempogram_percussive_used {
-            println!(
-                "  \"tempogram_percussive_used\": {},",
-                if v { "true" } else { "false" }
-            );
-        }
-        if let Some(cands) = result.metadata.tempogram_candidates.as_ref() {
+        if let Some(cands) = result.metadata.tempo_diagnostics.candidates.as_ref() {
             println!("  \"bpm_candidates\": [");
             for (i, c) in cands.iter().enumerate() {
                 let comma = if i + 1 == cands.len() { "" } else { "," };

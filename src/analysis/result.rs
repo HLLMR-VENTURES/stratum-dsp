@@ -1,5 +1,6 @@
 //! Analysis result types
 
+use super::confidence::AnalysisConfidence;
 use serde::{Deserialize, Serialize};
 
 /// Musical key: a tonic pitch class and a mode.
@@ -211,11 +212,12 @@ pub struct KeyResult {
 /// Analysis flags.
 ///
 /// [`AnalysisMetadata::flags`] only ever contains [`AnalysisFlag::WeakTonality`]. The other
-/// flags are added by [`compute_confidence`](crate::compute_confidence) from its scores.
+/// flags are added by [`compute_confidence`](crate::compute_confidence) from its scores, and
+/// appear in [`AnalysisResult::confidence`].
 ///
 /// Later releases may add variants. Keep a wildcard arm (`_ =>`) when matching. (It will be
 /// `#[non_exhaustive]` from 2.0; adding that attribute now would itself be a breaking change.)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnalysisFlag {
     /// Low BPM confidence. Set by `compute_confidence` when BPM confidence is below 0.3; the
     /// name reflects the usual cause (several competing tempo candidates).
@@ -282,6 +284,10 @@ pub struct AnalysisResult {
     /// Since 1.4.0 it also falls when the beats do not land on onsets; 0.0 with an empty grid.
     pub grid_stability: f32,
 
+    /// Overall confidence and score-based flags: what
+    /// [`compute_confidence`](crate::compute_confidence) returns for this result.
+    pub confidence: AnalysisConfidence,
+
     /// Analysis metadata
     pub metadata: AnalysisMetadata,
 }
@@ -307,12 +313,25 @@ pub struct AnalysisMetadata {
     /// Crate version that produced the result (e.g. `"1.2.0"`).
     pub algorithm_version: String,
 
-    /// 1.0 if energy-flux onset detection found any onsets, otherwise 0.0. Despite the name,
-    /// it does not measure agreement between onset detectors.
-    pub onset_method_consensus: f32,
+    /// Fraction (0.0–1.0) of onset clusters confirmed by at least two of the four detectors;
+    /// `None` when consensus did not run (switched off with `onset.consensus`, failed, or
+    /// found no onsets).
+    pub onset_method_consensus: Option<f32>,
 
-    /// Always `["energy_flux", "chroma_extraction", "key_detection"]`. It does not change with
-    /// the configuration.
+    /// The stages that ran for this result, in pipeline order. The names are:
+    ///
+    /// | Name | When |
+    /// |---|---|
+    /// | `onset_consensus` | onset consensus produced a value (see `onset_method_consensus`) |
+    /// | `legacy_tempo` | the legacy (onset-interval) tempo estimator ran |
+    /// | `tempogram` | the tempogram tempo estimator ran |
+    /// | `multi_resolution` | the multi-resolution tempogram result was used |
+    /// | `octave_doubling` | the tempo octave choice doubled the BPM |
+    /// | `state_space_beats` | the beat grid is not empty |
+    /// | `hpcp` / `chroma` | key detection extracted HPCP or chroma, by `key.hpcp` |
+    /// | `key_templates` | a key was found |
+    ///
+    /// Which tempo estimate set the BPM is in [`TempoDiagnostics::selected`].
     pub methods_used: Vec<String>,
 
     /// Analysis flags. Currently only [`AnalysisFlag::WeakTonality`] (key clarity below 0.2).
@@ -322,29 +341,27 @@ pub struct AnalysisMetadata {
     /// below 0.3, or key clarity below 0.2.
     pub confidence_warnings: Vec<String>,
 
-    /// Tempogram candidate list (top-N) for diagnostics. Set only when
-    /// `diagnostics.emit_tempo_candidates` is true in the config.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_candidates: Option<Vec<TempoCandidateDebug>>,
+    /// Tempo-stage diagnostics.
+    pub tempo_diagnostics: TempoDiagnostics,
+}
 
-    /// Tempogram multi-resolution escalation was triggered for this track (ambiguous base estimate).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_multi_res_triggered: Option<bool>,
-
-    /// Tempogram multi-resolution result was selected over the base single-resolution estimate.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_multi_res_used: Option<bool>,
-
-    /// Legacy trap-zone flag: the estimate was ambiguous and in the low-tempo trap zone. The
-    /// percussive fallback it once triggered was removed in 2.0 development, so this records
-    /// only that condition. Kept until the tempogram diagnostics are regrouped.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_percussive_triggered: Option<bool>,
-
-    /// Always `None`: the percussive fallback was removed in 2.0 development. Kept until the
-    /// tempogram diagnostics are regrouped.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_percussive_used: Option<bool>,
+/// Tempo-stage diagnostics, for debugging and benchmarks. Candidates are filled only with
+/// [`DiagnosticsConfig::emit_tempo_candidates`](crate::config::DiagnosticsConfig).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TempoDiagnostics {
+    /// Which estimate set the BPM: `"tempogram"` or `"legacy_tempo"`; `None` when there is
+    /// no tempo.
+    pub selected: Option<String>,
+    /// Top tempogram candidates, best first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidates: Option<Vec<TempoCandidateDebug>>,
+    /// Whether the multi-resolution check was triggered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multi_res_triggered: Option<bool>,
+    /// Whether the multi-resolution result was used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multi_res_used: Option<bool>,
 }
 
 /// Alias of [`Key`].

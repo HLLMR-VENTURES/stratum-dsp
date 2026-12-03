@@ -235,3 +235,68 @@ fn a_tonal_signal_has_a_key() {
         .unwrap();
     assert!(r.key.is_some());
 }
+
+fn click(bpm: f32, seconds: usize) -> Vec<f32> {
+    let sr = 44_100usize;
+    let period = (60.0 / bpm * sr as f32) as usize;
+    (0..sr * seconds)
+        .map(|i| if i % period < 441 { 0.8 } else { 0.0 })
+        .collect()
+}
+
+#[test]
+fn result_carries_its_confidence_unchanged_from_1_x() {
+    use stratum_dsp::AnalysisFlag;
+    let r = stratum_dsp::analyze_audio(
+        &click(120.0, 20),
+        44_100,
+        &stratum_dsp::AnalysisConfig::default(),
+    )
+    .unwrap();
+    // 1.5.0: compute_confidence on this result.
+    assert!((r.confidence.bpm_confidence - 0.0282).abs() < 1e-3);
+    assert!((r.confidence.key_confidence - 0.1781).abs() < 1e-3);
+    assert!((r.confidence.grid_stability - 0.9978).abs() < 1e-3);
+    assert!((r.confidence.overall_confidence - 0.3640).abs() < 1e-3);
+    assert_eq!(
+        r.confidence.flags,
+        vec![AnalysisFlag::MultimodalBpm, AnalysisFlag::WeakTonality]
+    );
+    // And it is what compute_confidence returns.
+    let c = stratum_dsp::compute_confidence(&r);
+    assert_eq!(r.confidence.overall_confidence, c.overall_confidence);
+    assert_eq!(r.confidence.flags, c.flags);
+}
+
+#[test]
+fn methods_used_names_the_stages_that_ran() {
+    let r = stratum_dsp::analyze_audio(
+        &click(120.0, 20),
+        44_100,
+        &stratum_dsp::AnalysisConfig::default(),
+    )
+    .unwrap();
+    let m = &r.metadata.methods_used;
+    let has = |name: &str| m.iter().any(|s| s == name);
+    // Both tempo estimators run on this input; the tempogram's estimate is the one used.
+    assert!(has("legacy_tempo") && has("tempogram"));
+    assert_eq!(
+        r.metadata.tempo_diagnostics.selected.as_deref(),
+        Some("tempogram")
+    );
+    assert!(has("state_space_beats") && has("key_templates"));
+    assert!(!has("energy_flux") && !has("chroma_extraction"));
+    let c = r
+        .metadata
+        .onset_method_consensus
+        .expect("consensus runs by default");
+    assert!((0.0..=1.0).contains(&c));
+}
+
+#[test]
+fn consensus_is_none_when_switched_off() {
+    let mut cfg = stratum_dsp::AnalysisConfig::default();
+    cfg.onset.consensus = false;
+    let r = stratum_dsp::analyze_audio(&click(120.0, 20), 44_100, &cfg).unwrap();
+    assert_eq!(r.metadata.onset_method_consensus, None);
+}

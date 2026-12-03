@@ -1,20 +1,20 @@
 use crate::config::AnalysisConfig;
 use crate::error::AnalysisError;
 
-#[derive(Debug, Default)]
-pub(crate) struct TempoDiagnostics {
-    pub candidates: Option<Vec<crate::analysis::result::TempoCandidateDebug>>,
-    pub multi_res_triggered: Option<bool>,
-    pub multi_res_used: Option<bool>,
-    pub percussive_triggered: Option<bool>,
-    pub percussive_used: Option<bool>,
-}
+use crate::analysis::result::TempoDiagnostics;
 
 pub(crate) struct TempoStage {
     /// BPM after v1.1 refinement; 0.0 when no estimate.
     pub bpm: f32,
     pub bpm_confidence: f32,
     pub diagnostics: TempoDiagnostics,
+    /// The legacy (onset-interval) estimator was called: it had two or more onsets.
+    pub ran_legacy: bool,
+    /// The tempogram estimator was called (the spectrogram was not empty).
+    pub ran_tempogram: bool,
+    /// Fraction of onset clusters confirmed by at least two detectors; `None` when consensus
+    /// is off, fails or finds no clusters.
+    pub onset_consensus: Option<f32>,
 }
 
 pub(crate) fn estimate_tempo(
@@ -34,6 +34,7 @@ pub(crate) fn estimate_tempo(
     // The beat tracker computes its own onset strength (since 1.4.0). Since we will compare
     // or integrate legacy and tempogram estimates, we want the best onsets we can get.
     let mut onsets_for_legacy: Vec<usize> = energy_onsets.clone();
+    let mut onset_consensus: Option<f32> = None;
 
     if config.onset.consensus && !magnitude_spec_frames.is_empty() {
         use crate::features::onset::consensus::{vote_onsets, OnsetConsensus};
@@ -118,6 +119,10 @@ pub(crate) fn estimate_tempo(
                 any.sort_unstable();
                 any.dedup();
 
+                if !candidates.is_empty() {
+                    onset_consensus = Some(strong.len() as f32 / candidates.len() as f32);
+                }
+
                 let chosen = if !strong.is_empty() { strong } else { any };
                 if !chosen.is_empty() {
                     log::debug!(
@@ -138,11 +143,12 @@ pub(crate) fn estimate_tempo(
     }
 
     // BPM estimation: tempogram (Phase 1F) + legacy (Phase 1B), optionally fused
+    let ran_legacy = onsets_for_legacy.len() >= 2;
     let legacy_estimate = {
         use crate::features::period::{
             estimate_bpm, estimate_bpm_with_guardrails, LegacyBpmGuardrails,
         };
-        if onsets_for_legacy.len() >= 2 {
+        if ran_legacy {
             if config.tempo.legacy.guardrails {
                 let guardrails = LegacyBpmGuardrails {
                     preferred_min: config.tempo.legacy.preferred_min,
@@ -180,9 +186,9 @@ pub(crate) fn estimate_tempo(
     let mut tempogram_candidates: Option<Vec<crate::analysis::result::TempoCandidateDebug>> = None;
     let mut tempogram_multi_res_triggered: Option<bool> = None;
     let mut tempogram_multi_res_used: Option<bool> = None;
-    let mut tempogram_percussive_triggered: Option<bool> = None;
 
-    let tempogram_estimate = if !magnitude_spec_frames.is_empty() {
+    let ran_tempogram = !magnitude_spec_frames.is_empty();
+    let tempogram_estimate = if ran_tempogram {
         use crate::analysis::result::TempoCandidateDebug;
         use crate::features::period::multi_resolution::multi_resolution_tempogram_from_samples;
         use crate::features::period::tempogram::{
@@ -429,10 +435,6 @@ pub(crate) fn estimate_tempo(
                     }
                     tempogram_multi_res_used = Some(used_mr);
 
-                    // Legacy trap-zone flag, kept as a result field until the tempogram
-                    // diagnostics are regrouped (task 6).
-                    tempogram_percussive_triggered = Some(ambiguous && trap_low);
-
                     if config.diagnostics.emit_tempo_candidates {
                         tempogram_candidates = Some(
                             chosen_cands
@@ -559,11 +561,14 @@ pub(crate) fn estimate_tempo(
     };
 
     // Tempogram first; the legacy estimate only if the tempogram fails.
-    let (bpm, bpm_confidence) = tempogram_estimate
-        .as_ref()
-        .map(|e| (e.bpm, e.confidence))
-        .or_else(|| legacy_estimate.as_ref().map(|e| (e.bpm, e.confidence)))
-        .unwrap_or((0.0, 0.0));
+    let (bpm, bpm_confidence, selected) = if let Some(e) = tempogram_estimate.as_ref() {
+        (e.bpm, e.confidence, Some("tempogram"))
+    } else if let Some(e) = legacy_estimate.as_ref() {
+        (e.bpm, e.confidence, Some("legacy_tempo"))
+    } else {
+        (0.0, 0.0, None)
+    };
+    let selected = selected.filter(|_| bpm > 0.0).map(str::to_string);
 
     // v1.1: fine BPM refinement. The estimators above choose the tempo family but are only
     // precise to about one novelty frame (several BPM near 128–175). Refine within ±3 %
@@ -610,12 +615,13 @@ pub(crate) fn estimate_tempo(
             0.0
         },
         diagnostics: TempoDiagnostics {
+            selected,
             candidates: tempogram_candidates,
             multi_res_triggered: tempogram_multi_res_triggered,
             multi_res_used: tempogram_multi_res_used,
-            percussive_triggered: tempogram_percussive_triggered,
-            // Always None now that the percussive fallback is removed.
-            percussive_used: None,
         },
+        ran_legacy,
+        ran_tempogram,
+        onset_consensus,
     })
 }
