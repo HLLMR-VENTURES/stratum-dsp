@@ -11,6 +11,23 @@
 //! | [`analyze_bpm`] | [`TempoResult`] | tempo and beat grid; skips key detection |
 //! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking |
 //! | [`analyze_with_beats`] | [`AnalysisResult`] | beat grid from the caller; skips tempo estimation and beat tracking |
+//! | [`waveform_overview`] | [`WaveformOverview`] | no analysis: peak, RMS and low/mid/high band RMS per point, for drawing a track |
+#![cfg_attr(
+    feature = "decode",
+    doc = "| [`analyze_file`] | [`AnalysisResult`] | decodes a file, then [`analyze_audio`] (feature `decode`) |"
+)]
+#![cfg_attr(
+    feature = "decode",
+    doc = "| [`decode_file`] | [`DecodedAudio`] | decoding only: mono samples and sample rate (feature `decode`) |"
+)]
+#![cfg_attr(
+    not(feature = "decode"),
+    doc = "| `analyze_file` | `AnalysisResult` | decodes a file, then `analyze_audio` (feature `decode`) |"
+)]
+#![cfg_attr(
+    not(feature = "decode"),
+    doc = "| `decode_file` | `DecodedAudio` | decoding only: mono samples and sample rate (feature `decode`) |"
+)]
 //!
 //! [`analyze_bpm`] and [`analyze_key`] return the same values as the matching fields of
 //! [`analyze_audio`] for the same input and config. [`AnalysisResult::confidence`] holds an
@@ -60,6 +77,9 @@
 //!
 //! ## Cargo features
 //!
+//! - `decode`: `decode_file` and `analyze_file`, which decode audio files with Symphonia.
+//!   `decode_file`'s docs list the formats. It is off by default so that WebAssembly builds
+//!   work and the dependency tree stays small.
 //! - `unstable`: makes the internal `features` (onsets, tempo, beats, chroma, key) and
 //!   `preprocessing` (normalization, silence, channel mixing) modules public, for
 //!   experimenting with the individual algorithms. They are outside semver: any 2.x release

@@ -8,8 +8,9 @@
 
 Audio analysis for DJ software, in Rust: tempo (BPM), musical key and beat grid.
 
-The library works on decoded samples. With default features it has no C dependencies; its
-runtime dependencies are `rustfft`, `serde` and `log`.
+The analysis works on decoded samples. With default features it has no C dependencies; its
+runtime dependencies are `rustfft`, `serde` and `log`. The optional `decode` feature adds file
+decoding with [Symphonia](https://crates.io/crates/symphonia).
 
 ## Features
 
@@ -25,6 +26,11 @@ runtime dependencies are `rustfft`, `serde` and `log`.
 - **Beat grid**: beat, downbeat and bar times in seconds from the start of the input, with a
   stability score. A tempo-and-phase state-space tracker (after Krebs et al. 2015) follows tempo
   drift and keeps its phase through breakdowns. Downbeats come from where the kick and bass land.
+- **Your own beat grid**: analysis with beat times you already have, for example a grid set by
+  hand in DJ software. Downbeats and key come from the audio.
+- **Waveform overview**: peak, RMS and low/mid/high band levels per point, for drawing a track.
+- **File decoding** (optional `decode` feature): MP3, AAC, ALAC, FLAC, WAV, AIFF and Vorbis to
+  mono samples.
 - **Preprocessing**: peak, RMS or LUFS (ITU-R BS.1770-4) normalization, and leading/trailing
   silence trimming.
 - **Confidence scoring**: every result has an overall score that combines the BPM, key and
@@ -44,9 +50,8 @@ code side by side. Default BPM, key and beat results are the same as in 1.5.0.
 
 ## Usage
 
-`analyze_audio` takes mono `f32` samples in `[-1.0, 1.0]` and a sample rate. Decoding files
-and mixing to mono are up to you. [`examples/analyze_file.rs`](examples/analyze_file.rs) shows
-one way to do it with [Symphonia](https://crates.io/crates/symphonia).
+`analyze_audio` takes mono `f32` samples in `[-1.0, 1.0]` and a sample rate. To decode audio
+files as well, turn on the `decode` feature (see [Decoding files](#decoding-files)).
 
 ```rust
 use stratum_dsp::{analyze_audio, AnalysisConfig, AnalysisError};
@@ -113,6 +118,123 @@ Things to know about the results:
 - `metadata.methods_used` names the stages that ran, and
   `metadata.tempo_diagnostics.selected` says which tempo estimator set the BPM.
 
+### Decoding files
+
+The `decode` feature adds `decode_file` and `analyze_file`. It is off by default, so that
+WebAssembly builds work and the dependency tree stays small. Turn it on in `Cargo.toml`:
+
+```toml
+[dependencies]
+stratum-dsp = { version = "2.1", features = ["decode"] }
+```
+
+`analyze_file` decodes a file and runs `analyze_audio` on it. `decode_file` returns the mono
+samples and the sample rate, for when you need the samples too (for a waveform, say).
+
+```rust,no_run
+use stratum_dsp::AnalysisError;
+
+fn main() -> Result<(), AnalysisError> {
+    // The `cfg` line only lets this README example build without the feature. Leave it out
+    // in your own code.
+    #[cfg(feature = "decode")]
+    {
+        use stratum_dsp::{analyze_file, decode_file, AnalysisConfig};
+
+        let result = analyze_file("track.mp3", &AnalysisConfig::default())?;
+        println!("{:.2} BPM", result.bpm);
+
+        let audio = decode_file("track.mp3")?;
+        println!("{} samples at {} Hz", audio.samples.len(), audio.sample_rate);
+    }
+    Ok(())
+}
+```
+
+Formats:
+
+- MP3.
+- AAC-LC in M4A/MP4, or raw ADTS (`.aac`). Not HE-AAC (SBR). At most 2 channels.
+- ALAC in M4A.
+- FLAC, also in OGG and MKV.
+- WAV (PCM and ADPCM).
+- AIFF.
+- OGG Vorbis.
+- MKV/WebM with the codecs above. Not Opus.
+
+The first audio track is decoded and its channels are averaged. The sample rate is kept; there
+is no resampling. A packet that can't be decoded is replaced with silence of the same length,
+so later times don't shift. Encoder delay and padding are not trimmed, so times include the
+delay (about 25 ms for MP3 files encoded with LAME). This keeps results identical to 2.0's
+benchmark runs.
+
+### Waveform overview
+
+`waveform_overview` splits the samples into a number of points and gives, for each point, the
+peak, the RMS and the RMS of three bands: low (below 200 Hz: kick drum, bass), mid, and high
+(above 2 kHz: hi-hats, cymbals). The bands are split with 4th-order Linkwitz–Riley crossovers.
+
+```rust
+use stratum_dsp::{waveform_overview, AnalysisError};
+
+fn main() -> Result<(), AnalysisError> {
+    let sample_rate = 44_100;
+    let samples: Vec<f32> = (0..sample_rate as usize * 10)
+        .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
+        .collect();
+
+    // One point per pixel of an 800-pixel-wide overview.
+    let w = waveform_overview(&samples, sample_rate, 800)?;
+    assert_eq!(w.peak.len(), 800);
+    println!("{:.4} s per point", w.seconds_per_point);
+    for p in 0..3 {
+        println!(
+            "peak {:.2}, rms {:.2}, low {:.2}, mid {:.2}, high {:.2}",
+            w.peak[p], w.rms[p], w.low[p], w.mid[p], w.high[p]
+        );
+    }
+    Ok(())
+}
+```
+
+For a scrolling view, choose the points from the length: at 150 points per second, pass
+`((samples.len() as u64 * 150 / u64::from(sample_rate)) as usize).max(1)`. `points` must be
+between 1 and the number of samples, and the sample rate at least 8000 Hz. The band values
+can go slightly above 1.0, so clamp them when drawing.
+
+### Using your own beat grid
+
+If you already have beat times, for example a grid set by hand in DJ software,
+`analyze_with_beats` uses them instead of its own tempo estimation and beat tracking. It
+finds the downbeats and bars from the audio and runs key detection as `analyze_audio` does.
+
+```rust
+use stratum_dsp::{analyze_with_beats, AnalysisConfig, AnalysisError};
+
+fn main() -> Result<(), AnalysisError> {
+    let sample_rate = 44_100;
+    let samples: Vec<f32> = (0..sample_rate as usize * 10)
+        .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
+        .collect();
+
+    // Beat times in seconds from the start of the samples: 120 BPM from 0.0 s.
+    let beats: Vec<f32> = (0..20).map(|i| i as f32 * 0.5).collect();
+
+    let result = analyze_with_beats(&samples, sample_rate, &beats, &AnalysisConfig::default())?;
+    println!("BPM {:.2}, grid fit {:.2}", result.bpm, result.grid_stability);
+    println!("Downbeats: {:?}", result.beat_grid.downbeats);
+    Ok(())
+}
+```
+
+The result keeps your beats as they are. `bpm` is 60 divided by the median beat interval.
+`grid_stability` (and `bpm_confidence`, the same value) says how well the beats fit the
+audio. It does not tell a grid at half or double the tempo from the right one, and it does
+not catch an offset of a few tens of milliseconds. `metadata.tempo_diagnostics.selected` is
+`TempoEstimator::CallerBeats`, and `metadata.methods_used` lists `caller_beats`. The
+[`analyze_with_beats` docs](https://docs.rs/stratum-dsp/latest/stratum_dsp/fn.analyze_with_beats.html)
+list the other limits.
+
 ### Key notation
 
 | Method | C major | A minor |
@@ -178,6 +300,7 @@ Later 2.x releases may add fields.
 
 | Feature | Default | Effect |
 |---|---|---|
+| `decode` | off | Adds `decode_file` and `analyze_file`, which decode audio files with Symphonia. See [Decoding files](#decoding-files). |
 | `unstable` | off | Makes the internal `features` (onsets, tempo, beats, chroma, key) and `preprocessing` modules public, to experiment with the individual algorithms. They are outside semver: any 2.x release may change them. |
 
 ## Command-line examples

@@ -55,7 +55,7 @@ unstable = []
 decode = ["dep:symphonia"]
 
 [package.metadata.docs.rs]
-# Document the `unstable` modules too.
+# Document every feature: the `decode` functions and the `unstable` modules.
 all-features = true
 
 [lib]

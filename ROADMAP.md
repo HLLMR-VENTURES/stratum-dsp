@@ -31,11 +31,14 @@ This page summarizes it.
 | 4 | Beat tracker rework (HMM state model and numerical underflow) | No | Done in 1.4.0 ([plan](docs/superpowers/plans/2026-12-01-v2-phase4-beat-tracker.md), [`benchmarks/beats/`](benchmarks/beats/README.md)) |
 | 5 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Done in 1.5.0 ([plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)) |
 | 6 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence; the 18 experiment switches that lost on the development sets removed | **Yes** | Done in 2.0.0 ([plan](docs/superpowers/plans/2026-12-02-v2-phase6-api-2.0.md), [`MIGRATION.md`](MIGRATION.md)) |
-| 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Planned, as 2.1 |
+| 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Done, unreleased; ships as 2.1.0 ([plan](docs/superpowers/plans/2026-12-03-v2-phase7-features-2.1.md)). `decode` is off by default |
 | 8 | Performance work, then re-measure the README's speed figures | No | Planned, as 2.2 |
 
 The breaking changes are collected in phase 6 so that 2.0 breaks users once. 2.0.0 ships right
 after phase 6; phases 7 and 8 are additive and ship later as 2.x releases.
+
+Phase 7 keeps the `decode` feature off by default, so that WebAssembly builds work and the
+dependency tree stays small. Turn it on with `features = ["decode"]`.
 
 ## Earlier history
 
