@@ -43,6 +43,41 @@ use crate::error::AnalysisError;
 /// 0–1, so any real peak is far above it.
 const MIN_CANDIDATE_SCORE: f32 = 1e-6;
 
+/// Minimum periodicity of the novelty curve for a tempo: the autocorrelation tempogram's best
+/// value (the mean product of the curve with itself one beat later, over the BPM range) as a
+/// fraction of the curve's mean square (its value at lag 0). Below it there is no tempo.
+///
+/// Candidate scores are relative to the strongest candidate, so they can't tell a weak peak
+/// from no peak: a steady tone, whose novelty is only its start and its end, scored 40 BPM
+/// (the range floor) until 2.2.0, at 0.0013. A curve with any repeating onsets scores far
+/// higher; in the fixtures and synthetic tests (clicks at 40–174 BPM, clicks 28 dB under a
+/// tone, music, noise) the lowest was 0.55. For a non-negative curve the best lag is at least
+/// about the average over the lags, close to `mean² / mean square`, so a value below 0.02
+/// needs nearly all the novelty in isolated events with no two of them one beat apart.
+const MIN_PERIODICITY: f32 = 0.02;
+
+/// The autocorrelation tempogram's best value as a fraction of the novelty curve's mean
+/// square (see [`MIN_PERIODICITY`]); 0.0 for an all-zero curve.
+fn periodicity(novelty: &[f32], autocorr_tempogram: &[(f32, f32)]) -> f32 {
+    let best = autocorr_tempogram
+        .iter()
+        .map(|&(_, s)| s)
+        .fold(0.0f32, f32::max);
+    let mean_square = novelty.iter().map(|v| v * v).sum::<f32>() / novelty.len().max(1) as f32;
+    if mean_square > 0.0 {
+        best / mean_square
+    } else {
+        0.0
+    }
+}
+
+fn no_tempo_error() -> AnalysisError {
+    AnalysisError::ProcessingError(
+        "No tempo: the novelty curve has no periodicity in the BPM range (input has no rhythm)"
+            .to_string(),
+    )
+}
+
 /// Configuration for band-limited novelty fusion inside the tempogram BPM estimator.
 ///
 /// This targets the dominant remaining bottleneck we’ve observed empirically:
@@ -151,6 +186,8 @@ pub struct TempogramCandidateDebug {
 /// - Tempogram computation fails
 /// - No BPM candidate has any support (silence, DC): no tempo, rather than the lowest BPM in
 ///   range (since 1.4.1)
+/// - The novelty curve has no periodicity in the BPM range (a steady tone: only its start and
+///   its end are onsets): no tempo, rather than the lowest BPM in range (since 2.2.0)
 ///
 /// # Strategy
 ///
@@ -170,16 +207,18 @@ pub fn estimate_bpm_tempogram(
     max_bpm: f32,
     bpm_resolution: f32,
 ) -> Result<BpmEstimate, AnalysisError> {
-    Ok(estimate_bpm_tempogram_impl(
+    estimate_tempogram(
         magnitude_spec_frames,
         sample_rate,
         hop_size,
         min_bpm,
         max_bpm,
         bpm_resolution,
+        0,
         None,
     )?
-    .0)
+    .map(|(est, _)| est)
+    .ok_or_else(no_tempo_error)
 }
 
 /// Estimate BPM using tempogram approach with **band fusion** enabled.
@@ -192,16 +231,18 @@ pub fn estimate_bpm_tempogram_band_fusion(
     bpm_resolution: f32,
     band_cfg: TempogramBandFusionConfig,
 ) -> Result<BpmEstimate, AnalysisError> {
-    Ok(estimate_bpm_tempogram_impl(
+    estimate_tempogram(
         magnitude_spec_frames,
         sample_rate,
         hop_size,
         min_bpm,
         max_bpm,
         bpm_resolution,
+        0,
         Some(band_cfg),
     )?
-    .0)
+    .map(|(est, _)| est)
+    .ok_or_else(no_tempo_error)
 }
 
 /// Estimate BPM using tempogram analysis and return top-N candidates for diagnostics.
@@ -214,21 +255,17 @@ pub fn estimate_bpm_tempogram_with_candidates(
     bpm_resolution: f32,
     top_n: usize,
 ) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
-    let (est, mut cands) = estimate_bpm_tempogram_impl(
+    estimate_tempogram(
         magnitude_spec_frames,
         sample_rate,
         hop_size,
         min_bpm,
         max_bpm,
         bpm_resolution,
+        top_n,
         None,
-    )?;
-    if top_n == 0 {
-        cands.clear();
-    } else if cands.len() > top_n {
-        cands.truncate(top_n);
-    }
-    Ok((est, cands))
+    )?
+    .ok_or_else(no_tempo_error)
 }
 
 /// Estimate BPM using tempogram analysis with optional **multi-band novelty fusion**.
@@ -243,21 +280,48 @@ pub fn estimate_bpm_tempogram_with_candidates_band_fusion(
     top_n: usize,
     band_cfg: TempogramBandFusionConfig,
 ) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
-    let (est, mut cands) = estimate_bpm_tempogram_impl(
+    estimate_tempogram(
         magnitude_spec_frames,
         sample_rate,
         hop_size,
         min_bpm,
         max_bpm,
         bpm_resolution,
+        top_n,
         Some(band_cfg),
-    )?;
-    if top_n == 0 {
-        cands.clear();
-    } else if cands.len() > top_n {
-        cands.truncate(top_n);
-    }
-    Ok((est, cands))
+    )?
+    .ok_or_else(no_tempo_error)
+}
+
+/// The tempogram estimate and its `top_n` best candidates (none for 0), with band fusion when
+/// `band_cfg` is given. `Ok(None)` means the input has no rhythm ([`MIN_PERIODICITY`]): no
+/// tempo, where the public functions return an error. The pipeline uses this so that it can
+/// tell "no tempo" from a failure, which falls back to the legacy estimator.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn estimate_tempogram(
+    magnitude_spec_frames: &[Vec<f32>],
+    sample_rate: u32,
+    hop_size: u32,
+    min_bpm: f32,
+    max_bpm: f32,
+    bpm_resolution: f32,
+    top_n: usize,
+    band_cfg: Option<TempogramBandFusionConfig>,
+) -> Result<Option<(BpmEstimate, Vec<TempogramCandidateDebug>)>, AnalysisError> {
+    let Some((est, mut cands)) = estimate_bpm_tempogram_impl(
+        magnitude_spec_frames,
+        sample_rate,
+        hop_size,
+        min_bpm,
+        max_bpm,
+        bpm_resolution,
+        band_cfg,
+    )?
+    else {
+        return Ok(None);
+    };
+    cands.truncate(top_n);
+    Ok(Some((est, cands)))
 }
 
 // --- implementation ---
@@ -270,7 +334,7 @@ fn estimate_bpm_tempogram_impl(
     max_bpm: f32,
     bpm_resolution: f32,
     band_cfg: Option<TempogramBandFusionConfig>,
-) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
+) -> Result<Option<(BpmEstimate, Vec<TempogramCandidateDebug>)>, AnalysisError> {
     log::debug!("Estimating BPM using tempogram: {} frames, sample_rate={}, hop_size={}, BPM range=[{:.1}, {:.1}]",
                 magnitude_spec_frames.len(), sample_rate, hop_size, min_bpm, max_bpm);
 
@@ -345,6 +409,17 @@ fn estimate_bpm_tempogram_impl(
         max_bpm,
         bpm_resolution,
     )?;
+
+    // No periodicity in the BPM range: no tempo. Checked on the full-band curve, which every
+    // estimate is scored on (the band and mel curves only seed candidates by default).
+    let periodicity = periodicity(&novelty_full, &autocorr_full);
+    if periodicity < MIN_PERIODICITY {
+        log::debug!(
+            "No tempo: novelty periodicity {:.4} below {MIN_PERIODICITY} (no rhythm)",
+            periodicity
+        );
+        return Ok(None);
+    }
 
     let fft_best = find_best_bpm_fft(&fft_full);
     let autocorr_best = find_best_bpm_autocorr(&autocorr_full);
@@ -789,7 +864,7 @@ fn estimate_bpm_tempogram_impl(
         })
         .collect();
 
-    Ok((estimate, diagnostics))
+    Ok(Some((estimate, diagnostics)))
 }
 
 #[cfg(test)]
@@ -838,6 +913,37 @@ mod tests {
         assert!(estimate_bpm_tempogram(&silent, 44100, 512, 40.0, 240.0, 1.0).is_err());
         let steady = vec![vec![0.5f32; 1025]; 400];
         assert!(estimate_bpm_tempogram(&steady, 44100, 512, 40.0, 240.0, 1.0).is_err());
+    }
+
+    /// Spectrogram with a broadband hit at each of `hits` (frame indices) on a quiet floor.
+    fn hits_spectrogram(n_frames: usize, hits: impl IntoIterator<Item = usize>) -> Vec<Vec<f32>> {
+        let mut spec = vec![vec![0.1f32; 1025]; n_frames];
+        for h in hits {
+            spec[h].iter_mut().for_each(|v| *v = 1.0);
+        }
+        spec
+    }
+
+    // A steady tone's novelty is its start and its end, 5 s apart. Until 2.2.0 that scored
+    // 40 BPM, the range floor; it has no periodicity in the BPM range, so it is no tempo.
+    #[test]
+    fn test_onsets_further_apart_than_a_beat_are_no_tempo() {
+        let spec = hits_spectrogram(500, [10, 440]);
+        let none = estimate_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0, 10, None).unwrap();
+        assert!(none.is_none());
+        assert!(estimate_bpm_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0).is_err());
+    }
+
+    // The no-periodicity rule is not a rule against slow tempos: a pulse every 1.5 s is
+    // 40 BPM.
+    #[test]
+    fn test_a_40_bpm_pulse_is_still_a_tempo() {
+        // 86.13 frames per second: one beat at 40 BPM is 129.2 frames.
+        let spec = hits_spectrogram(1300, (0..10).map(|i| 10 + (i as f32 * 129.2) as usize));
+        let (est, _) = estimate_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0, 10, None)
+            .unwrap()
+            .expect("a periodic pulse has a tempo");
+        assert!((est.bpm - 40.0).abs() <= 1.0, "got {} BPM", est.bpm);
     }
 
     #[test]

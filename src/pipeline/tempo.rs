@@ -156,16 +156,15 @@ pub(crate) fn estimate_tempo(
     let mut tempogram_multi_res_used: Option<bool> = None;
 
     let ran_tempogram = !magnitude_spec_frames.is_empty();
+    // The tempogram found no periodicity in the novelty: the input has no rhythm, so there is
+    // no tempo, and the legacy estimator (which would find one in spurious onsets) is not used.
+    let mut no_rhythm = false;
     let tempogram_estimate = if ran_tempogram {
         use crate::analysis::result::TempoCandidateDebug;
         use crate::features::period::multi_resolution::{
             multi_resolution_tempogram_from_samples, multi_resolution_tempogram_from_spectrogram,
         };
-        use crate::features::period::tempogram::{
-            estimate_bpm_tempogram, estimate_bpm_tempogram_band_fusion,
-            estimate_bpm_tempogram_with_candidates,
-            estimate_bpm_tempogram_with_candidates_band_fusion, TempogramBandFusionConfig,
-        };
+        use crate::features::period::tempogram::{estimate_tempogram, TempogramBandFusionConfig};
 
         let t = &config.tempo.tempogram;
         let band_cfg = TempogramBandFusionConfig {
@@ -200,6 +199,18 @@ pub(crate) fn estimate_tempo(
         let use_aux_variants = config.tempo.tempogram.band_fusion
             || config.tempo.tempogram.mel_novelty
             || config.tempo.tempogram.band_consensus_bonus > 0.0;
+        let tempogram = |top_n: usize| {
+            estimate_tempogram(
+                magnitude_spec_frames,
+                sample_rate,
+                config.hop_size as u32,
+                config.tempo.min_bpm,
+                config.tempo.max_bpm,
+                config.tempo.bpm_resolution,
+                top_n,
+                use_aux_variants.then(|| band_cfg.clone()),
+            )
+        };
 
         if config.tempo.tempogram.multi_resolution {
             // Run single-resolution tempogram first; only escalate to multi-resolution
@@ -214,31 +225,12 @@ pub(crate) fn estimate_tempo(
                 analysis_top_n
             };
 
-            let base_call = if use_aux_variants {
-                estimate_bpm_tempogram_with_candidates_band_fusion(
-                    magnitude_spec_frames,
-                    sample_rate,
-                    config.hop_size as u32,
-                    config.tempo.min_bpm,
-                    config.tempo.max_bpm,
-                    config.tempo.bpm_resolution,
-                    base_top_n,
-                    band_cfg.clone(),
-                )
-            } else {
-                estimate_bpm_tempogram_with_candidates(
-                    magnitude_spec_frames,
-                    sample_rate,
-                    config.hop_size as u32,
-                    config.tempo.min_bpm,
-                    config.tempo.max_bpm,
-                    config.tempo.bpm_resolution,
-                    base_top_n,
-                )
-            };
-
-            match base_call {
-                Ok((base_est, base_cands)) => {
+            match tempogram(base_top_n) {
+                Ok(None) => {
+                    no_rhythm = true;
+                    None
+                }
+                Ok(Some((base_est, base_cands))) => {
                     let trap_low = base_est.bpm >= 55.0 && base_est.bpm <= 80.0;
                     let trap_high = base_est.bpm >= 170.0 && base_est.bpm <= 200.0;
 
@@ -468,31 +460,12 @@ pub(crate) fn estimate_tempo(
                 }
             }
         } else if config.diagnostics.emit_tempo_candidates {
-            let call = if use_aux_variants {
-                estimate_bpm_tempogram_with_candidates_band_fusion(
-                    magnitude_spec_frames,
-                    sample_rate,
-                    config.hop_size as u32,
-                    config.tempo.min_bpm,
-                    config.tempo.max_bpm,
-                    config.tempo.bpm_resolution,
-                    config.diagnostics.tempo_candidates_top_n,
-                    band_cfg.clone(),
-                )
-            } else {
-                estimate_bpm_tempogram_with_candidates(
-                    magnitude_spec_frames,
-                    sample_rate,
-                    config.hop_size as u32,
-                    config.tempo.min_bpm,
-                    config.tempo.max_bpm,
-                    config.tempo.bpm_resolution,
-                    config.diagnostics.tempo_candidates_top_n,
-                )
-            };
-
-            match call {
-                Ok((estimate, cands)) => {
+            match tempogram(config.diagnostics.tempo_candidates_top_n) {
+                Ok(None) => {
+                    no_rhythm = true;
+                    None
+                }
+                Ok(Some((estimate, cands))) => {
                     tempogram_candidates = Some(
                         cands
                             .into_iter()
@@ -520,29 +493,12 @@ pub(crate) fn estimate_tempo(
                 }
             }
         } else {
-            let call = if use_aux_variants {
-                estimate_bpm_tempogram_band_fusion(
-                    magnitude_spec_frames,
-                    sample_rate,
-                    config.hop_size as u32,
-                    config.tempo.min_bpm,
-                    config.tempo.max_bpm,
-                    config.tempo.bpm_resolution,
-                    band_cfg.clone(),
-                )
-            } else {
-                estimate_bpm_tempogram(
-                    magnitude_spec_frames,
-                    sample_rate,
-                    config.hop_size as u32,
-                    config.tempo.min_bpm,
-                    config.tempo.max_bpm,
-                    config.tempo.bpm_resolution,
-                )
-            };
-
-            match call {
-                Ok(estimate) => {
+            match tempogram(0) {
+                Ok(None) => {
+                    no_rhythm = true;
+                    None
+                }
+                Ok(Some((estimate, _))) => {
                     log::debug!(
                         "Tempogram BPM estimate: {:.2} (confidence: {:.3}, method_agreement: {})",
                         estimate.bpm,
@@ -562,8 +518,10 @@ pub(crate) fn estimate_tempo(
         None
     };
 
-    // Tempogram first; the legacy estimate only if the tempogram fails.
-    let (bpm, bpm_confidence, selected) = if let Some(e) = tempogram_estimate.as_ref() {
+    // Tempogram first; the legacy estimate only if the tempogram fails. No rhythm: no tempo.
+    let (bpm, bpm_confidence, selected) = if no_rhythm {
+        (0.0, 0.0, None)
+    } else if let Some(e) = tempogram_estimate.as_ref() {
         (e.bpm, e.confidence, Some(TempoEstimator::Tempogram))
     } else if let Some(e) = legacy.as_ref() {
         (e.bpm, e.confidence, Some(TempoEstimator::LegacyTempo))

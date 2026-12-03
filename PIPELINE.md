@@ -57,6 +57,7 @@ analyze_audio(samples, sample_rate, &config)
   │   ├─ Tempogram BPM (primary)
   │   │   ├─ Novelty curves (full band, low/mid/high bands, log-mel)
   │   │   ├─ FFT tempogram + autocorrelation tempogram
+  │   │   ├─ No periodicity in the novelty -> no tempo (BPM 0.0, no legacy fallback)
   │   │   ├─ Candidate folding + scoring + preferred-range gating
   │   │   └─ Multi-resolution escalation when the estimate is ambiguous
   │   ├─ Legacy onset-list BPM (runs too; used only if the tempogram gives no estimate)
@@ -491,7 +492,8 @@ Tempogram path (primary)
   ├─ novelty -> tempograms -> fold/score/select (-> multi-resolution if ambiguous)
   └─ bpm
 
-Legacy path (always runs with two or more onsets; used if the tempogram gives no estimate)
+Legacy path (always runs with two or more onsets; used if the tempogram fails, but not when
+it finds no rhythm)
   ├─ onset list (consensus or energy flux)
   ├─ autocorrelation + comb filterbank + merge (+ guardrails)
   └─ bpm
@@ -583,6 +585,9 @@ In your own program using `env_logger`, set `RUST_LOG=debug` before running it.
 - **"Legacy tempo estimation failed, continuing without it: …"**: the legacy estimator returned
   an error; the analysis goes on without it.
 - **"Tempogram BPM detection failed: …"**: the tempogram errored; legacy fallback.
+- **`No tempo: novelty periodicity … below 0.02`**: the novelty curve does not repeat at any
+  lag in the BPM range (a steady tone: only its start and end are onsets). BPM is 0.0, with
+  no legacy fallback.
 - **`Tempogram metrical selection: chosen …`**: chosen tempo and its FFT/autocorrelation
   evidence.
 - **`Tempo-octave fold applied: … -> …`**: a >180 BPM candidate was folded to half.

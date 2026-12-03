@@ -456,6 +456,18 @@ could be estimated". In the 2.1.0 benchmark runs, 2 of 664 GiantSteps Tempo trac
 measures; no Ballroom, GTZAN or MTG Tempo track got 40.0. Ballroom and GTZAN have 46 tracks
 with an empty beat grid **and a real tempo**, so "empty grid means no tempo" is not the rule.
 
+**Root cause (found 2026-12-03):** the tempogram stage (`estimate_bpm_tempogram_impl`)
+returns 40.0. After trimming, the tone's conditioned novelty curve is two transients, the tone's
+start (frames 0–3) and its end (frames 427–429), 5 s apart, and about 0 in between: no two
+events are 0.25–1.5 s apart, so there is no periodicity in the 40–240 BPM range (best
+autocorrelation 6e-6, 0.13 % of the curve's energy). Every candidate is scored relative to the
+strongest in its own tempogram, so this near-zero tempogram still has a winner: the FFT
+tempogram's lowest bin (40.4 BPM, leakage from the slow start/end envelope) scores 1.0, and the
+nearest candidate, 40.0, wins with score 0.895. The 1.4.1 guard (`MIN_CANDIDATE_SCORE`) only
+catches an all-zero tempogram, and a tempogram error would have fallen back to the legacy
+estimator, which finds 90.67 BPM in spurious onsets. The beat stage then finds no grid
+(evidence 1.00 < 1.1) and keeps 40.0.
+
 - [ ] **Step 1: Find where 40 comes from.** Add temporary `eprintln!`s (removed before the
   commit) in `pipeline::tempo` and `pipeline::beats`, run `analyze_audio` on
   `mixed_silence.wav` from a scratch test, and trace the tempogram candidates, the legacy
