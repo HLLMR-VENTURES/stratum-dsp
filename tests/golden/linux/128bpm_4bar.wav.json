@@ -30,6 +30,15 @@
   },
   "bpm": 128.0,
   "bpm_confidence": 0.13243834674358368,
+  "confidence": {
+    "bpm_confidence": 0.13243834674358368,
+    "flags": [
+      "MultimodalBpm"
+    ],
+    "grid_stability": 0.9943934082984924,
+    "key_confidence": 0.34052491188049316,
+    "overall_confidence": 0.45345085859298706
+  },
   "grid_stability": 0.9943934082984924,
   "key": {
     "Minor": 10
@@ -42,15 +51,20 @@
     "duration_seconds": 7.5,
     "flags": [],
     "methods_used": [
-      "energy_flux",
-      "chroma_extraction",
-      "key_detection"
+      "onset_consensus",
+      "legacy_tempo",
+      "tempogram",
+      "state_space_beats",
+      "hpcp",
+      "key_templates"
     ],
-    "onset_method_consensus": 1.0,
+    "onset_method_consensus": 0.5769230723381042,
     "processing_time_ms": 0.0,
     "sample_rate": 44100,
-    "tempogram_multi_res_triggered": false,
-    "tempogram_multi_res_used": false,
-    "tempogram_percussive_triggered": false
+    "tempo_diagnostics": {
+      "multi_res_triggered": false,
+      "multi_res_used": false,
+      "selected": "tempogram"
+    }
   }
 }

@@ -21,6 +21,7 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::candidate_filter::merge_bpm_candidates;
 //! use stratum_dsp::features::period::{BpmCandidate, BpmEstimate};
 //!
@@ -33,6 +34,7 @@
 //! ];
 //! let merged = merge_bpm_candidates(autocorr, comb, 50.0)?;
 //! // Returns BpmEstimate with bpm=120.0, confidence boosted, method_agreement=2
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 

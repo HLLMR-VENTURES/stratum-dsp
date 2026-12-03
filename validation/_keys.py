@@ -37,9 +37,11 @@ def _numerical_to_key(numerical: str) -> str:
     return mapping.get(c, "")
 
 
-def normalize_key(key_str: str) -> str:
+def normalize_key(key_str: "str | None") -> str:
     """
     Normalize a key string into a canonical form for comparison: e.g., 'C', 'Am', 'F#', 'D#m'.
+
+    A missing key (None or "": detection could not run) normalizes to "".
 
     Also supports numerical notation (e.g., '8A' -> 'Am') and common shorthand like:
       - 'Cmin', 'Cmaj', 'Ebmaj'

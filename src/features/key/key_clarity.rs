@@ -37,8 +37,9 @@
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::key::key_clarity::compute_key_clarity;
-/// use stratum_dsp::analysis::result::Key;
+/// use stratum_dsp::Key;
 ///
 /// let scores = vec![
 ///     (Key::Major(0), 0.8),
@@ -47,6 +48,7 @@
 /// ];
 /// let clarity = compute_key_clarity(&scores);
 /// println!("Key clarity: {:.2}", clarity);
+/// # }
 /// ```
 pub fn compute_key_clarity(scores: &[(crate::analysis::result::Key, f32)]) -> f32 {
     log::debug!("Computing key clarity from {} scores", scores.len());

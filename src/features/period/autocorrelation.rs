@@ -21,6 +21,7 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::autocorrelation::estimate_bpm_from_autocorrelation;
 //! use stratum_dsp::features::period::BpmCandidate;
 //!
@@ -32,6 +33,7 @@
 //!     60.0,
 //!     180.0,
 //! )?;
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -58,8 +60,8 @@ const EPSILON: f32 = 1e-10;
 /// * `onsets` - Onset times in samples
 /// * `sample_rate` - Sample rate in Hz
 /// * `hop_size` - Hop size used for onset detection (samples per frame)
-/// * `min_bpm` - Minimum BPM to consider (default: 60.0)
-/// * `max_bpm` - Maximum BPM to consider (default: 180.0)
+/// * `min_bpm` - Minimum BPM to consider (default: 40.0)
+/// * `max_bpm` - Maximum BPM to consider (default: 240.0)
 ///
 /// # Returns
 ///

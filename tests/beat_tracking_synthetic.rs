@@ -141,7 +141,7 @@ fn f_measure(reference: &[f64], estimated: &[f32], from: f64, to: f64, tol: f64)
 }
 
 fn beats_of(audio: &[f32], sr: u32) -> Vec<f32> {
-    analyze_bpm(audio, sr, AnalysisConfig::default())
+    analyze_bpm(audio, sr, &AnalysisConfig::default())
         .expect("analysis")
         .beat_grid
         .beats
@@ -280,7 +280,7 @@ fn no_grid_without_rhythm() {
     let mut rng = Lcg(3);
     let noise: Vec<f32> = (0..n).map(|_| 0.3 * rng.next()).collect();
     for (name, audio) in [("tone", tone), ("noise", noise)] {
-        let r = analyze_bpm(&audio, sr, AnalysisConfig::default()).expect("analysis");
+        let r = analyze_bpm(&audio, sr, &AnalysisConfig::default()).expect("analysis");
         assert!(
             r.beat_grid.beats.is_empty() && r.grid_stability == 0.0,
             "{name}: {} beats, stability {:.3}",

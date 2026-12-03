@@ -18,11 +18,13 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::tempogram::estimate_bpm_tempogram;
 //!
 //! let magnitude_spec_frames = vec![vec![0.0f32; 1024]; 100];
 //! let result = estimate_bpm_tempogram(&magnitude_spec_frames, 44100, 512, 40.0, 240.0, 0.5)?;
 //! println!("BPM: {:.2} (confidence: {:.3})", result.bpm, result.confidence);
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -114,7 +116,8 @@ pub struct TempogramCandidateDebug {
     pub fft_norm: f32,
     /// Autocorrelation-method normalized support in [0, 1].
     pub autocorr_norm: f32,
-    /// True if this candidate was selected as the final BPM.
+    /// True if this candidate is within 0.75 BPM of the tempo this estimator picked. The
+    /// pipeline refines and octave-corrects that tempo afterwards, so the final BPM can differ.
     pub selected: bool,
 }
 /// Estimate BPM using tempogram approach (dual method: FFT + Autocorrelation)

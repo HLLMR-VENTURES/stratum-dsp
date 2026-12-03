@@ -5,6 +5,8 @@
 > major/minor score normalization because it biased results toward major keys and collapsed
 > key confidence (see [`CHANGELOG.md`](../../CHANGELOG.md)). The accuracy figures were measured
 > on a private library with v1.0.0.
+> The config names in it predate 2.0; most of the switches it names were removed in 2.0
+> (see [`MIGRATION.md`](../../MIGRATION.md#2-config-fields-are-grouped)).
 
 **Full Citation**: Internal engineering note (Stratum DSP project), Dec 2025.  
 **Category**: Key Detection (Practical)  

@@ -22,11 +22,13 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::multi_resolution::multi_resolution_analysis;
 //!
 //! let magnitude_spec_frames = vec![vec![0.0f32; 1024]; 100];
 //! let result = multi_resolution_analysis(&magnitude_spec_frames, 44100, 512, 40.0, 240.0, 0.5)?;
 //! println!("Consensus BPM: {:.2} (confidence: {:.3})", result.bpm, result.confidence);
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -219,7 +221,6 @@ pub fn multi_resolution_tempogram_from_samples(
     structural_discount: f32,
     double_time_512_factor: f32,
     margin_threshold: f32,
-    use_human_prior: bool,
     band_cfg: Option<TempogramBandFusionConfig>,
 ) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
     if samples.len() < frame_size {
@@ -508,15 +509,6 @@ pub fn multi_resolution_tempogram_from_samples(
         if (chosen_bpm - t_bpm).abs() > 1e-3 && margin < margin_threshold {
             chosen_bpm = t_bpm;
             chosen_score = h_t;
-        }
-
-        // If the choice is not clearly separated, apply an optional gentle prior as tie-break.
-        if margin < margin_threshold
-            && use_human_prior
-            && (70.0..=180.0).contains(&chosen_bpm)
-            && margin < 0.05
-        {
-            chosen_score += 0.05;
         }
 
         hyps.push(Hyp {

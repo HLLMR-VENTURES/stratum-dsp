@@ -1,9 +1,10 @@
 [package]
 name = "stratum-dsp"
-version = "1.5.0"
+version = "2.0.0"
 edition = "2021"
+rust-version = "1.87"
 authors = ["HLLMR"]
-description = "Professional-grade audio analysis engine for DJ applications: BPM detection, key detection, and beat tracking"
+description = "Audio analysis for DJ software: BPM, key and beat grid"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/HLLMR-VENTURES/stratum-dsp"
 documentation = "https://docs.rs/stratum-dsp"
@@ -17,7 +18,6 @@ exclude = [
     ".reference/",
     "archive/",
     "docs/",
-    "models/",
     "scripts/",
     "validation/",
     "RELEASE_NOTES_*.md",
@@ -26,9 +26,6 @@ exclude = [
 [dependencies]
 # Math & DSP
 rustfft = "6.2"
-
-# ML (Phase 2, optional)
-ort = { version = "2.0.0-rc.10", optional = true }
 
 # Utilities
 serde = { version = "1", features = ["derive"] }
@@ -46,19 +43,24 @@ hound = "3.5"  # WAV file reading for integration tests
 
 [features]
 default = []
-ml = ["ort"]
+# Makes the internal `features` and `preprocessing` modules public. Outside semver: any 2.x
+# release may change them.
+unstable = []
 
 [package.metadata.docs.rs]
-features = ["default"]
-rustdoc-args = ["--cfg", "docsrs"]
+# Document the `unstable` modules too.
+all-features = true
 
 [lib]
 name = "stratum_dsp"
 path = "src/lib.rs"
 
+# Benchmarks the internal algorithms, so it needs the `unstable` feature:
+# `cargo bench --features unstable`.
 [[bench]]
 name = "audio_analysis_bench"
 harness = false
+required-features = ["unstable"]
 
 # Public benchmark runner (GiantSteps Key/Tempo). `test = true` runs its scoring tests in `cargo test`.
 [[example]]

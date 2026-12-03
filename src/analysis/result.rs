@@ -1,5 +1,6 @@
 //! Analysis result types
 
+use super::confidence::AnalysisConfidence;
 use serde::{Deserialize, Serialize};
 
 /// Musical key: a tonic pitch class and a mode.
@@ -24,7 +25,7 @@ impl Key {
     /// # Example
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::Major(0).name(), "C");
     /// assert_eq!(Key::Major(6).name(), "F#");
@@ -38,119 +39,6 @@ impl Key {
         match self {
             Key::Major(i) => note_names[*i as usize % 12].to_string(),
             Key::Minor(i) => format!("{}m", note_names[*i as usize % 12]),
-        }
-    }
-
-    /// Legacy numerical key notation (e.g., "1A", "2B", "12A"). **Deprecated:** this is not
-    /// a standard wheel notation (major keys are lettered `A` here); prefer [`Key::alphanumeric`]
-    /// or [`Key::open_key`].
-    ///
-    /// Numbering:
-    /// - Major keys: 1A-12A (1A = C, 2A = G, 3A = D, ..., 12A = F)
-    /// - Minor keys: 1B-12B (1B = Am, 2B = Em, 3B = Bm, ..., 12B = Dm)
-    ///
-    /// The numbering follows the circle of fifths (up a fifth each step).
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use stratum_dsp::analysis::result::Key;
-    ///
-    /// assert_eq!(Key::Major(0).numerical(), "1A");   // C
-    /// assert_eq!(Key::Major(7).numerical(), "2A");   // G
-    /// assert_eq!(Key::Minor(9).numerical(), "1B");   // Am
-    /// assert_eq!(Key::Minor(4).numerical(), "2B");   // Em
-    /// ```
-    #[deprecated(
-        since = "1.1.0",
-        note = "non-standard key wheel numbering (C major is \"1A\"); use `alphanumeric()` (C major = \"8B\") or `open_key()`"
-    )]
-    pub fn numerical(&self) -> String {
-        // Circle of fifths mapping: C=0, G=7, D=2, A=9, E=4, B=11, F#=6, C#=1, G#=8, D#=3, A#=10, F=5
-        // This maps to: 1A, 2A, 3A, 4A, 5A, 6A, 7A, 8A, 9A, 10A, 11A, 12A
-        let circle_of_fifths_major = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]; // C, G, D, A, E, B, F#, C#, G#, D#, A#, F
-
-        match self {
-            Key::Major(i) => {
-                let key_idx = *i as usize % 12;
-                // Find position in circle of fifths
-                let position = circle_of_fifths_major
-                    .iter()
-                    .position(|&x| x == key_idx)
-                    .unwrap_or(0);
-                format!("{}A", position + 1)
-            }
-            Key::Minor(i) => {
-                let key_idx = *i as usize % 12;
-                // Minor keys follow the same circle of fifths pattern
-                // Relative minor of 1A (C) is 1B (Am), relative minor of 2A (G) is 2B (Em), etc.
-                let circle_of_fifths_minor = [9, 4, 11, 6, 1, 8, 3, 10, 5, 0, 7, 2]; // Am, Em, Bm, F#m, C#m, G#m, D#m, A#m, Fm, Cm, Gm, Dm
-                let position = circle_of_fifths_minor
-                    .iter()
-                    .position(|&x| x == key_idx)
-                    .unwrap_or(0);
-                format!("{}B", position + 1)
-            }
-        }
-    }
-
-    /// Parse the legacy numerical notation produced by [`Key::numerical`]. **Deprecated:**
-    /// prefer [`Key::from_alphanumeric`] or [`Key::from_open_key`].
-    ///
-    /// Converts numerical notation (e.g., "1A", "2B", "12A") back to a Key.
-    ///
-    /// # Arguments
-    ///
-    /// * `notation` - Numerical key notation (e.g., "1A", "2B", "12A")
-    ///
-    /// # Returns
-    ///
-    /// `Some(Key)` if valid, `None` if invalid format
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use stratum_dsp::analysis::result::Key;
-    ///
-    /// assert_eq!(Key::from_numerical("1A"), Some(Key::Major(0)));   // C
-    /// assert_eq!(Key::from_numerical("2A"), Some(Key::Major(7)));   // G
-    /// assert_eq!(Key::from_numerical("1B"), Some(Key::Minor(9)));   // Am
-    /// assert_eq!(Key::from_numerical("2B"), Some(Key::Minor(4)));   // Em
-    /// assert_eq!(Key::from_numerical("0A"), None);  // Invalid
-    /// assert_eq!(Key::from_numerical("13A"), None); // Invalid
-    /// ```
-    #[deprecated(
-        since = "1.1.0",
-        note = "non-standard key wheel numbering; use `from_alphanumeric()` or `from_open_key()`"
-    )]
-    pub fn from_numerical(notation: &str) -> Option<Self> {
-        // Split off the last character, not the last byte (1.3.0 review finding 8: a
-        // multi-byte last character panicked).
-        let (last_idx, _) = notation.char_indices().next_back()?;
-        if last_idx == 0 {
-            return None;
-        }
-        let (num_str, suffix) = notation.split_at(last_idx);
-        let num: u32 = num_str.parse().ok()?;
-
-        if !(1..=12).contains(&num) {
-            return None;
-        }
-
-        // Circle of fifths mapping
-        let circle_of_fifths_major = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]; // C, G, D, A, E, B, F#, C#, G#, D#, A#, F
-        let circle_of_fifths_minor = [9, 4, 11, 6, 1, 8, 3, 10, 5, 0, 7, 2]; // Am, Em, Bm, F#m, C#m, G#m, D#m, A#m, Fm, Cm, Gm, Dm
-
-        match suffix {
-            "A" => {
-                let key_idx = circle_of_fifths_major[(num - 1) as usize];
-                Some(Key::Major(key_idx))
-            }
-            "B" => {
-                let key_idx = circle_of_fifths_minor[(num - 1) as usize];
-                Some(Key::Minor(key_idx))
-            }
-            _ => None,
         }
     }
 
@@ -184,7 +72,7 @@ impl Key {
     /// harmonic mixing.
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::Major(0).alphanumeric(), "8B"); // C
     /// assert_eq!(Key::Minor(9).alphanumeric(), "8A"); // Am
@@ -205,7 +93,7 @@ impl Key {
     /// Returns `None` for anything else.
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::from_alphanumeric("8B"), Some(Key::Major(0)));
     /// assert_eq!(Key::from_alphanumeric("8a"), Some(Key::Minor(9)));
@@ -226,7 +114,7 @@ impl Key {
     /// C major is `1d` and A minor is `1m`.
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::Major(0).open_key(), "1d"); // C
     /// assert_eq!(Key::Minor(9).open_key(), "1m"); // Am
@@ -242,7 +130,7 @@ impl Key {
     /// Parse Open Key notation (`"1d"`, `"1m"`, case-insensitive, surrounding whitespace ignored).
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::from_open_key("1d"), Some(Key::Major(0)));
     /// assert_eq!(Key::from_open_key("1m"), Some(Key::Minor(9)));
@@ -273,7 +161,18 @@ fn split_wheel_notation(notation: &str) -> Option<(u32, char)> {
 
 /// Beat grid: beat, downbeat and bar times. All three lists are empty when no tempo could be
 /// estimated.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// Built only by the library:
+///
+/// ```compile_fail,E0639
+/// let grid = stratum_dsp::BeatGrid {
+///     downbeats: vec![],
+///     beats: vec![],
+///     bars: vec![],
+/// };
+/// ```
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct BeatGrid {
     /// Downbeat times (beat 1) in seconds from the start of the input audio
     pub downbeats: Vec<f32>,
@@ -287,8 +186,8 @@ pub struct BeatGrid {
 
 /// Result of [`crate::analyze_bpm`]: tempo and beat grid without key detection.
 ///
-/// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
-/// still deserializes.
+/// Fields added in later 2.x releases will carry `#[serde(default)]`, so JSON written by older
+/// versions still deserializes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TempoResult {
@@ -303,17 +202,16 @@ pub struct TempoResult {
     pub grid_stability: f32,
 }
 
-/// Result of [`crate::analyze_key`]: key detection without tempo or beat tracking
-/// (unless beat-synchronous chroma is enabled, which needs a beat grid).
+/// Result of [`crate::analyze_key`]: key detection without tempo or beat tracking.
 ///
-/// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
-/// still deserializes.
+/// Fields added in later 2.x releases will carry `#[serde(default)]`, so JSON written by older
+/// versions still deserializes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct KeyResult {
-    /// Detected key. `Key::Major(0)` (C major) with `key_confidence` 0.0 when key detection
-    /// could not run (for example, input shorter than one STFT frame).
-    pub key: Key,
+    /// Detected key. `None` when key detection could not run (input shorter than the key FFT,
+    /// or a chroma or detection failure); `key_confidence` and `key_clarity` are then 0.0.
+    pub key: Option<Key>,
     /// Estimated probability (0.0–1.0) that `key` is exactly right. Since 1.3.0 it is
     /// calibrated on electronic dance music (GiantSteps MTG Key); for other genres treat it as
     /// a relative score. 0.0 when key detection could not run.
@@ -325,11 +223,25 @@ pub struct KeyResult {
 /// Analysis flags.
 ///
 /// [`AnalysisMetadata::flags`] only ever contains [`AnalysisFlag::WeakTonality`]. The other
-/// flags are added by [`compute_confidence`](crate::compute_confidence) from its scores.
+/// flags are added by [`compute_confidence`](crate::compute_confidence) from its scores, and
+/// appear in [`AnalysisResult::confidence`].
 ///
-/// Later releases may add variants. Keep a wildcard arm (`_ =>`) when matching. (It will be
-/// `#[non_exhaustive]` from 2.0; adding that attribute now would itself be a breaking change.)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Later releases may add variants, so matching needs a wildcard arm (`_ =>`):
+///
+/// ```compile_fail,E0004
+/// use stratum_dsp::AnalysisFlag;
+///
+/// fn name(flag: AnalysisFlag) -> &'static str {
+///     match flag {
+///         AnalysisFlag::MultimodalBpm => "multimodal_bpm",
+///         AnalysisFlag::WeakTonality => "weak_tonality",
+///         AnalysisFlag::TempoVariation => "tempo_variation",
+///         AnalysisFlag::OnsetDetectionAmbiguous => "onset_detection_ambiguous",
+///     }
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum AnalysisFlag {
     /// Low BPM confidence. Set by `compute_confidence` when BPM confidence is below 0.3; the
     /// name reflects the usual cause (several competing tempo candidates).
@@ -345,7 +257,22 @@ pub enum AnalysisFlag {
 }
 
 /// Tempogram candidate diagnostics (for validation/tuning)
+///
+/// Built only by the library:
+///
+/// ```compile_fail,E0639
+/// use stratum_dsp::TempoCandidateDebug;
+///
+/// let candidate = TempoCandidateDebug {
+///     bpm: 120.0,
+///     score: 1.0,
+///     fft_norm: 1.0,
+///     autocorr_norm: 1.0,
+///     selected: true,
+/// };
+/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TempoCandidateDebug {
     /// Candidate tempo in BPM.
     pub bpm: f32,
@@ -355,16 +282,43 @@ pub struct TempoCandidateDebug {
     pub fft_norm: f32,
     /// Autocorrelation-method normalized support in [0, 1].
     pub autocorr_norm: f32,
-    /// True if this candidate was selected as the final BPM.
+    /// True if this candidate is within 0.75 BPM of the tempo the tempogram estimator picked.
+    /// That pick is made before BPM refinement and octave correction, so the reported
+    /// [`AnalysisResult::bpm`] can differ from it: on a 128 BPM track the 126.0 BPM candidate
+    /// can be the selected one. When the pick is not among the emitted candidates, none is
+    /// marked.
     pub selected: bool,
 }
 
 /// Complete analysis result, returned by [`analyze_audio`](crate::analyze_audio).
 ///
-/// Later releases may add fields. Read the fields you need rather than building this type
-/// with a struct literal or destructuring it exhaustively. (It will be `#[non_exhaustive]`
-/// from 2.0; adding that attribute now would itself be a breaking change.)
+/// Later releases may add fields. Read the fields you need; this type cannot be built with a
+/// struct literal outside the crate:
+///
+/// ```compile_fail,E0639
+/// use stratum_dsp::{AnalysisConfidence, AnalysisMetadata, AnalysisResult, BeatGrid, Key};
+///
+/// fn build(
+///     key: Key,
+///     beat_grid: BeatGrid,
+///     confidence: AnalysisConfidence,
+///     metadata: AnalysisMetadata,
+/// ) -> AnalysisResult {
+///     AnalysisResult {
+///         bpm: 120.0,
+///         bpm_confidence: 1.0,
+///         key: Some(key),
+///         key_confidence: 1.0,
+///         key_clarity: 1.0,
+///         beat_grid,
+///         grid_stability: 1.0,
+///         confidence,
+///         metadata,
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AnalysisResult {
     /// BPM estimate (0.0 when no tempo could be estimated).
     pub bpm: f32,
@@ -372,9 +326,9 @@ pub struct AnalysisResult {
     /// BPM confidence (0.0-1.0)
     pub bpm_confidence: f32,
 
-    /// Detected key. `Key::Major(0)` (C major) with `key_confidence` 0.0 when key detection
-    /// could not run (for example, input shorter than one STFT frame).
-    pub key: Key,
+    /// Detected key. `None` when key detection could not run (input shorter than the key FFT,
+    /// or a chroma or detection failure); `key_confidence` and `key_clarity` are then 0.0.
+    pub key: Option<Key>,
 
     /// Estimated probability (0.0–1.0) that `key` is exactly right. Since 1.3.0 it is
     /// calibrated on electronic dance music (GiantSteps MTG Key); for other genres treat it as
@@ -396,19 +350,41 @@ pub struct AnalysisResult {
     /// Since 1.4.0 it also falls when the beats do not land on onsets; 0.0 with an empty grid.
     pub grid_stability: f32,
 
+    /// Overall confidence and score-based flags: what
+    /// [`compute_confidence`](crate::compute_confidence) returns for this result.
+    pub confidence: AnalysisConfidence,
+
     /// Analysis metadata
     pub metadata: AnalysisMetadata,
 }
 
 /// Analysis metadata, part of [`AnalysisResult`].
 ///
-/// Later releases may add fields. Read the fields you need rather than building this type
-/// with a struct literal or destructuring it exhaustively. (It will be `#[non_exhaustive]`
-/// from 2.0; adding that attribute now would itself be a breaking change.)
+/// Later releases may add fields. Read the fields you need; this type cannot be built with a
+/// struct literal outside the crate:
+///
+/// ```compile_fail,E0639
+/// use stratum_dsp::{AnalysisFlag, AnalysisMetadata, TempoDiagnostics};
+///
+/// fn build(flags: Vec<AnalysisFlag>, tempo_diagnostics: TempoDiagnostics) -> AnalysisMetadata {
+///     AnalysisMetadata {
+///         duration_seconds: 30.0,
+///         sample_rate: 44100,
+///         processing_time_ms: 1.0,
+///         algorithm_version: String::new(),
+///         onset_method_consensus: None,
+///         methods_used: vec![],
+///         flags,
+///         confidence_warnings: vec![],
+///         tempo_diagnostics,
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AnalysisMetadata {
     /// Duration in seconds of the audio that was analyzed, i.e. *after* leading/trailing
-    /// silence trimming when `enable_silence_trimming` is on. Beat-grid times are always
+    /// silence trimming when `preprocess.trim_silence` is on. Beat-grid times are always
     /// relative to the start of the audio passed in, not to the trimmed audio.
     pub duration_seconds: f32,
 
@@ -421,12 +397,25 @@ pub struct AnalysisMetadata {
     /// Crate version that produced the result (e.g. `"1.2.0"`).
     pub algorithm_version: String,
 
-    /// 1.0 if energy-flux onset detection found any onsets, otherwise 0.0. Despite the name,
-    /// it does not measure agreement between onset detectors.
-    pub onset_method_consensus: f32,
+    /// Fraction (0.0–1.0) of onset clusters confirmed by at least two of the three detectors
+    /// (energy flux, spectral flux, HFC); `None` when consensus did not run (switched off with
+    /// `onset.consensus`, failed, or found no onsets).
+    pub onset_method_consensus: Option<f32>,
 
-    /// Always `["energy_flux", "chroma_extraction", "key_detection"]`. It does not change with
-    /// the configuration.
+    /// The stages that ran for this result, in pipeline order. The names are:
+    ///
+    /// | Name | When |
+    /// |---|---|
+    /// | `onset_consensus` | onset consensus produced a value (see `onset_method_consensus`) |
+    /// | `legacy_tempo` | the legacy (onset-interval) tempo estimator ran |
+    /// | `tempogram` | the tempogram tempo estimator ran |
+    /// | `multi_resolution` | the multi-resolution tempogram result was used |
+    /// | `octave_doubling` | the tempo octave choice doubled the BPM |
+    /// | `state_space_beats` | the beat grid is not empty |
+    /// | `hpcp` / `chroma` | key detection extracted HPCP or chroma, by `key.hpcp` |
+    /// | `key_templates` | a key was found |
+    ///
+    /// Which tempo estimate set the BPM is in [`TempoDiagnostics::selected`].
     pub methods_used: Vec<String>,
 
     /// Analysis flags. Currently only [`AnalysisFlag::WeakTonality`] (key clarity below 0.2).
@@ -436,44 +425,105 @@ pub struct AnalysisMetadata {
     /// below 0.3, or key clarity below 0.2.
     pub confidence_warnings: Vec<String>,
 
-    /// Tempogram candidate list (top-N) for diagnostics. Set only when
-    /// `AnalysisConfig::emit_tempogram_candidates` is true.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_candidates: Option<Vec<TempoCandidateDebug>>,
+    /// Tempo-stage diagnostics.
+    pub tempo_diagnostics: TempoDiagnostics,
+}
 
-    /// Tempogram multi-resolution escalation was triggered for this track (ambiguous base estimate).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_multi_res_triggered: Option<bool>,
+/// Tempo-stage diagnostics, for debugging and benchmarks. Candidates are filled only with
+/// [`DiagnosticsConfig::emit_tempo_candidates`](crate::config::DiagnosticsConfig).
+///
+/// Built only by the library:
+///
+/// ```compile_fail,E0639
+/// use stratum_dsp::TempoDiagnostics;
+///
+/// let diagnostics = TempoDiagnostics {
+///     selected: None,
+///     candidates: None,
+///     multi_res_triggered: None,
+///     multi_res_used: None,
+/// };
+/// ```
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TempoDiagnostics {
+    /// Which estimate set the BPM; `None` when there is no tempo.
+    pub selected: Option<TempoEstimator>,
+    /// Top tempogram candidates, best first (by `score`): at most
+    /// `diagnostics.tempo_candidates_top_n` of them. Set only when
+    /// `diagnostics.emit_tempo_candidates` is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidates: Option<Vec<TempoCandidateDebug>>,
+    /// Whether the multi-resolution check was triggered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multi_res_triggered: Option<bool>,
+    /// Whether the multi-resolution result was used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multi_res_used: Option<bool>,
+}
 
-    /// Tempogram multi-resolution result was selected over the base single-resolution estimate.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_multi_res_used: Option<bool>,
+/// A tempo estimator, as recorded in [`TempoDiagnostics::selected`].
+///
+/// Serialized as `"tempogram"` / `"legacy_tempo"`, the same names [`TempoEstimator::as_str`]
+/// returns and [`AnalysisMetadata::methods_used`] lists. Later releases may add estimators, so
+/// matching needs a wildcard arm (`_ =>`):
+///
+/// ```compile_fail,E0004
+/// use stratum_dsp::TempoEstimator;
+///
+/// fn is_default_path(estimator: TempoEstimator) -> bool {
+///     match estimator {
+///         TempoEstimator::Tempogram => true,
+///         TempoEstimator::LegacyTempo => false,
+///     }
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+#[serde(rename_all = "snake_case")]
+pub enum TempoEstimator {
+    /// The tempogram estimator (the default path).
+    Tempogram,
+    /// The legacy onset-interval estimator, used when the tempogram gives no estimate.
+    LegacyTempo,
+}
 
-    /// Tempogram percussive-only fallback was triggered (ambiguous estimate + HPSS enabled).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_percussive_triggered: Option<bool>,
+impl TempoEstimator {
+    /// The estimator's name: `"tempogram"` or `"legacy_tempo"`, as in
+    /// [`AnalysisMetadata::methods_used`].
+    ///
+    /// ```
+    /// use stratum_dsp::TempoEstimator;
+    ///
+    /// assert_eq!(TempoEstimator::LegacyTempo.as_str(), "legacy_tempo");
+    /// ```
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TempoEstimator::Tempogram => method::TEMPOGRAM,
+            TempoEstimator::LegacyTempo => method::LEGACY_TEMPO,
+        }
+    }
+}
 
-    /// Tempogram percussive-only fallback was selected over the current estimate.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempogram_percussive_used: Option<bool>,
+/// The names used in [`AnalysisMetadata::methods_used`] (documented on that field).
+pub(crate) mod method {
+    pub(crate) const ONSET_CONSENSUS: &str = "onset_consensus";
+    pub(crate) const LEGACY_TEMPO: &str = "legacy_tempo";
+    pub(crate) const TEMPOGRAM: &str = "tempogram";
+    pub(crate) const MULTI_RESOLUTION: &str = "multi_resolution";
+    pub(crate) const OCTAVE_DOUBLING: &str = "octave_doubling";
+    pub(crate) const STATE_SPACE_BEATS: &str = "state_space_beats";
+    pub(crate) const HPCP: &str = "hpcp";
+    pub(crate) const CHROMA: &str = "chroma";
+    pub(crate) const KEY_TEMPLATES: &str = "key_templates";
 }
 
 /// Alias of [`Key`].
 pub use Key as KeyType;
 
 #[cfg(test)]
-#[allow(deprecated)] // still tests the legacy numerical() notation
 mod tests {
     use super::*;
-
-    // 1.3.0 review finding 8: a multi-byte last character panicked (byte index inside a char).
-    #[test]
-    #[allow(deprecated)]
-    fn from_numerical_handles_multibyte_input() {
-        assert_eq!(Key::from_numerical("1é"), None);
-        assert_eq!(Key::from_numerical("é"), None);
-        assert_eq!(Key::from_numerical("1A"), Some(Key::Major(0)));
-    }
 
     // Reference wheel (pitch class -> Open Key notation): d = major, m = minor,
     // C major = 1d, A minor = 1m.
@@ -596,86 +646,5 @@ mod tests {
         assert_eq!(Key::Minor(2).name(), "Dm");
         assert_eq!(Key::Minor(9).name(), "Am");
         assert_eq!(Key::Minor(11).name(), "Bm");
-    }
-
-    #[test]
-    fn test_key_numerical_major() {
-        // Circle of fifths: C=1A, G=2A, D=3A, A=4A, E=5A, B=6A, F#=7A, C#=8A, G#=9A, D#=10A, A#=11A, F=12A
-        assert_eq!(Key::Major(0).numerical(), "1A"); // C
-        assert_eq!(Key::Major(7).numerical(), "2A"); // G
-        assert_eq!(Key::Major(2).numerical(), "3A"); // D
-        assert_eq!(Key::Major(9).numerical(), "4A"); // A
-        assert_eq!(Key::Major(4).numerical(), "5A"); // E
-        assert_eq!(Key::Major(11).numerical(), "6A"); // B
-        assert_eq!(Key::Major(6).numerical(), "7A"); // F#
-        assert_eq!(Key::Major(1).numerical(), "8A"); // C#
-        assert_eq!(Key::Major(8).numerical(), "9A"); // G#
-        assert_eq!(Key::Major(3).numerical(), "10A"); // D#
-        assert_eq!(Key::Major(10).numerical(), "11A"); // A#
-        assert_eq!(Key::Major(5).numerical(), "12A"); // F
-    }
-
-    #[test]
-    fn test_key_numerical_minor() {
-        // Circle of fifths: Am=1B, Em=2B, Bm=3B, F#m=4B, C#m=5B, G#m=6B, D#m=7B, A#m=8B, Fm=9B, Cm=10B, Gm=11B, Dm=12B
-        assert_eq!(Key::Minor(9).numerical(), "1B"); // Am
-        assert_eq!(Key::Minor(4).numerical(), "2B"); // Em
-        assert_eq!(Key::Minor(11).numerical(), "3B"); // Bm
-        assert_eq!(Key::Minor(6).numerical(), "4B"); // F#m
-        assert_eq!(Key::Minor(1).numerical(), "5B"); // C#m
-        assert_eq!(Key::Minor(8).numerical(), "6B"); // G#m
-        assert_eq!(Key::Minor(3).numerical(), "7B"); // D#m
-        assert_eq!(Key::Minor(10).numerical(), "8B"); // A#m
-        assert_eq!(Key::Minor(5).numerical(), "9B"); // Fm
-        assert_eq!(Key::Minor(0).numerical(), "10B"); // Cm
-        assert_eq!(Key::Minor(7).numerical(), "11B"); // Gm
-        assert_eq!(Key::Minor(2).numerical(), "12B"); // Dm
-    }
-
-    #[test]
-    fn test_key_from_numerical() {
-        // Test major keys
-        assert_eq!(Key::from_numerical("1A"), Some(Key::Major(0))); // C
-        assert_eq!(Key::from_numerical("2A"), Some(Key::Major(7))); // G
-        assert_eq!(Key::from_numerical("7A"), Some(Key::Major(6))); // F#
-        assert_eq!(Key::from_numerical("12A"), Some(Key::Major(5))); // F
-
-        // Test minor keys
-        assert_eq!(Key::from_numerical("1B"), Some(Key::Minor(9))); // Am
-        assert_eq!(Key::from_numerical("2B"), Some(Key::Minor(4))); // Em
-        assert_eq!(Key::from_numerical("10B"), Some(Key::Minor(0))); // Cm
-
-        // Test invalid inputs
-        assert_eq!(Key::from_numerical("0A"), None);
-        assert_eq!(Key::from_numerical("13A"), None);
-        assert_eq!(Key::from_numerical("1C"), None);
-        assert_eq!(Key::from_numerical(""), None);
-        assert_eq!(Key::from_numerical("A"), None);
-    }
-
-    #[test]
-    fn test_key_numerical_roundtrip() {
-        // Test that numerical() and from_numerical() are inverses
-        for i in 0..12 {
-            let major = Key::Major(i);
-            let num = major.numerical();
-            assert_eq!(
-                Key::from_numerical(&num),
-                Some(major),
-                "Failed roundtrip for major key {}: {}",
-                i,
-                num
-            );
-
-            let minor = Key::Minor(i);
-            let num = minor.numerical();
-            assert_eq!(
-                Key::from_numerical(&num),
-                Some(minor),
-                "Failed roundtrip for minor key {}: {}",
-                i,
-                num
-            );
-        }
     }
 }

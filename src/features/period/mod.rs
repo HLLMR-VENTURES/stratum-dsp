@@ -7,8 +7,8 @@
 //!   - Autocorrelation tempogram (direct hypothesis testing)
 //!   - Multi-resolution validation
 //!   - Final BPM refinement ([`refine`])
-//! - **Legacy onset-list methods**: used only as a fallback when the tempogram fails, or when
-//!   `AnalysisConfig::force_legacy_bpm` is set. Much less accurate than the tempogram.
+//! - **Legacy onset-list methods**: used only as a fallback when the tempogram fails. Much less
+//!   accurate than the tempogram.
 //!   - Autocorrelation
 //!   - Comb filterbank
 //!   - Candidate filtering and merging
@@ -16,23 +16,27 @@
 //! # Example (Tempogram - Recommended)
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::tempogram::estimate_bpm_tempogram;
 //!
 //! let magnitude_spec_frames = vec![vec![0.0f32; 1024]; 100];
 //! let result = estimate_bpm_tempogram(&magnitude_spec_frames, 44100, 512, 40.0, 240.0, 0.5)?;
 //! println!("BPM: {:.2} (confidence: {:.3})", result.bpm, result.confidence);
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 //!
 //! # Example (Legacy fallback)
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::estimate_bpm;
 //!
 //! let onsets = vec![0, 11025, 22050, 33075]; // 120 BPM at 44.1kHz
 //! if let Some(estimate) = estimate_bpm(&onsets, 44100, 512, 60.0, 180.0, 1.0)? {
 //!     println!("BPM: {:.2} (confidence: {:.3})", estimate.bpm, estimate.confidence);
 //! }
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -221,8 +225,8 @@ impl LegacyBpmGuardrails {
 /// * `onsets` - Onset times in samples
 /// * `sample_rate` - Sample rate in Hz
 /// * `hop_size` - Hop size used for onset detection
-/// * `min_bpm` - Minimum BPM to consider (default: 60.0)
-/// * `max_bpm` - Maximum BPM to consider (default: 180.0)
+/// * `min_bpm` - Minimum BPM to consider (default: 40.0)
+/// * `max_bpm` - Maximum BPM to consider (default: 240.0)
 /// * `bpm_resolution` - BPM resolution for comb filterbank (default: 1.0)
 ///
 /// # Returns

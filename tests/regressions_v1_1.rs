@@ -32,7 +32,7 @@ fn click_track(bpm: f32, start_s: f32, total_s: f32) -> Vec<f32> {
 fn steady_click_tracks_report_precise_bpm() {
     for &bpm in &[120.0f32, 124.5, 128.0, 130.0, 140.0, 150.0] {
         let x = click_track(bpm, 0.0, 40.0);
-        let r = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
+        let r = analyze_audio(&x, SR, &AnalysisConfig::default()).unwrap();
         assert!(
             (r.bpm - bpm).abs() <= 0.05,
             "true {:.2} BPM, detected {:.3}",
@@ -49,7 +49,7 @@ fn beat_grid_times_are_relative_to_original_audio_after_silence_trim() {
     let lead = 3.0f32;
     let bpm = 128.0f32;
     let x = click_track(bpm, lead, 40.0);
-    let r = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
+    let r = analyze_audio(&x, SR, &AnalysisConfig::default()).unwrap();
 
     let first = *r
         .beat_grid
@@ -88,7 +88,7 @@ fn beat_grid_is_phase_aligned_to_transients() {
         (126.0, 1.37),
     ] {
         let x = click_track(bpm, lead, 40.0);
-        let r = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
+        let r = analyze_audio(&x, SR, &AnalysisConfig::default()).unwrap();
         assert!(!r.beat_grid.beats.is_empty());
         let period = 60.0 / bpm;
         for &b in r.beat_grid.beats.iter() {
@@ -111,7 +111,7 @@ fn non_finite_samples_are_rejected_not_panicking() {
     let mut x = click_track(128.0, 0.0, 20.0);
     x[SR as usize * 5] = f32::NAN;
     x[SR as usize * 6] = f32::INFINITY;
-    match analyze_audio(&x, SR, AnalysisConfig::default()) {
+    match analyze_audio(&x, SR, &AnalysisConfig::default()) {
         Err(AnalysisError::InvalidInput(_)) => {}
         other => panic!(
             "expected InvalidInput for non-finite samples, got {:?}",
@@ -124,6 +124,6 @@ fn non_finite_samples_are_rejected_not_panicking() {
 #[test]
 fn algorithm_version_matches_crate_version() {
     let x = click_track(128.0, 0.0, 10.0);
-    let r = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
+    let r = analyze_audio(&x, SR, &AnalysisConfig::default()).unwrap();
     assert_eq!(r.metadata.algorithm_version, env!("CARGO_PKG_VERSION"));
 }

@@ -17,7 +17,22 @@
 //!   Figure 6.12.
 
 /// Template set type
+///
+/// Later releases may add sets, so matching needs a wildcard arm (`_ =>`):
+///
+/// ```compile_fail,E0004
+/// use stratum_dsp::TemplateSet;
+///
+/// fn name(set: TemplateSet) -> &'static str {
+///     match set {
+///         TemplateSet::KrumhanslKessler => "krumhansl_kessler",
+///         TemplateSet::Temperley => "temperley",
+///         TemplateSet::FaraldoBraw => "faraldo_braw",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TemplateSet {
     /// Krumhansl-Kessler (1982) templates
     KrumhanslKessler,
@@ -125,16 +140,13 @@ impl KeyTemplates {
     ///
     /// # Returns
     ///
-    /// 12-element template vector for the specified key
-    ///
-    /// # Panics
-    ///
-    /// If `key_idx` is 24 or more.
-    pub fn get_template(&self, key_idx: u32) -> &[f32] {
-        if key_idx < 12 {
-            &self.major[key_idx as usize]
-        } else {
-            &self.minor[(key_idx - 12) as usize]
+    /// The 12-element template for the key (major by tonic for 0-11, minor for 12-23), or
+    /// `None` when `key_idx` is 24 or more. (1.x panicked there.)
+    pub fn get_template(&self, key_idx: u32) -> Option<&[f32]> {
+        match key_idx {
+            0..=11 => Some(&self.major[key_idx as usize]),
+            12..=23 => Some(&self.minor[key_idx as usize - 12]),
+            _ => None,
         }
     }
 
@@ -227,15 +239,23 @@ mod tests {
     }
 
     #[test]
+    fn get_template_is_none_past_23() {
+        let t = KeyTemplates::new_with_template_set(TemplateSet::FaraldoBraw);
+        assert_eq!(t.get_template(0), Some(t.get_major_template(0)));
+        assert_eq!(t.get_template(12), Some(t.get_minor_template(0)));
+        assert_eq!(t.get_template(24), None);
+    }
+
+    #[test]
     fn test_get_template() {
         let templates = KeyTemplates::new();
 
         // Test major keys (0-11)
-        let c_major = templates.get_template(0);
+        let c_major = templates.get_template(0).unwrap();
         assert_eq!(c_major.len(), 12);
 
         // Test minor keys (12-23)
-        let a_minor = templates.get_template(21); // A minor is 12 + 9 = 21
+        let a_minor = templates.get_template(21).unwrap(); // A minor is 12 + 9 = 21
         assert_eq!(a_minor.len(), 12);
     }
 
@@ -291,7 +311,9 @@ mod tests {
         let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>();
         let best = |score: &dyn Fn(&[f32]) -> f32| {
             (0..24u32)
-                .max_by(|&a, &b| score(t.get_template(a)).total_cmp(&score(t.get_template(b))))
+                .max_by(|&a, &b| {
+                    score(t.get_template(a).unwrap()).total_cmp(&score(t.get_template(b).unwrap()))
+                })
                 .unwrap()
         };
         assert_eq!(

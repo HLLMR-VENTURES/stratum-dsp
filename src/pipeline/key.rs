@@ -1,23 +1,32 @@
-use crate::analysis::result::{BeatGrid, Key};
+use crate::analysis::result::Key;
 use crate::config::AnalysisConfig;
 use crate::error::AnalysisError;
 
-/// Key detection. Returns (key, confidence, clarity). `beat_grid` (trimmed-audio time) is read
-/// only when `config.enable_key_beat_synchronous` is set.
+/// Output of the key stage.
+pub(crate) struct KeyStage {
+    /// `None` when detection could not run.
+    pub key: Option<Key>,
+    pub confidence: f32,
+    pub clarity: f32,
+    /// Chroma (or HPCP, by `config.key.hpcp`) was extracted.
+    pub chroma_extracted: bool,
+}
+
+/// Key detection; the key is `None` when detection could not run.
 pub(crate) fn detect_key(
     trimmed: &[f32],
     sample_rate: u32,
     magnitude_spec_frames: &[Vec<f32>],
-    beat_grid: &BeatGrid,
     config: &AnalysisConfig,
-) -> Result<(Key, f32, f32), AnalysisError> {
+) -> Result<KeyStage, AnalysisError> {
     let trimmed_samples = trimmed;
+    let mut chroma_extracted = false;
 
     // Key-only STFT override (optional): allow higher frequency resolution for key detection.
     // Gate on the FFT size the key stage actually uses, not the shared `frame_size`
     // (1.3.0 review finding 10).
-    let key_fft_size = if config.enable_key_stft_override {
-        config.key_stft_frame_size.max(256)
+    let key_fft_size = if config.key.stft_override {
+        config.key.stft_frame_size.max(256)
     } else {
         config.frame_size
     };
@@ -29,30 +38,23 @@ pub(crate) fn detect_key(
         // to avoid a second STFT pass (and to enable spectrogram-domain conditioning for key).
         use crate::features::chroma::extractor::compute_stft;
         use crate::features::chroma::extractor::{
-            convert_linear_to_log_frequency_spectrogram,
-            estimate_tuning_offset_semitones_from_spectrogram, extract_beat_synchronous_chroma,
-            extract_chroma_from_log_frequency_spectrogram,
             extract_chroma_from_spectrogram_with_options_and_energy,
-            extract_chroma_from_spectrogram_with_options_and_energy_tuned,
-            extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned,
-            extract_hpcp_from_spectrogram_with_options_and_energy_tuned,
-            harmonic_spectrogram_hpss_median_mask, harmonic_spectrogram_time_mask,
+            extract_hpcp_from_spectrogram_with_options_and_energy, harmonic_spectrogram_time_mask,
             smooth_spectrogram_time,
         };
         use crate::features::chroma::normalization::sharpen_chroma;
         use crate::features::chroma::smoothing::smooth_chroma;
         use crate::features::key::{
-            compute_key_clarity, detect_key_ensemble, detect_key_multi_scale, detect_key_weighted,
-            detect_key_weighted_mode_heuristic, KeyDetectionResult, KeyTemplates,
+            compute_key_clarity, detect_key, KeyDetectionResult, KeyTemplates,
         };
 
-        let key_hop_size = if config.enable_key_stft_override {
-            config.key_stft_hop_size.max(1)
+        let key_hop_size = if config.key.stft_override {
+            config.key.stft_hop_size.max(1)
         } else {
             config.hop_size
         };
 
-        let key_spec_frames = if config.enable_key_stft_override {
+        let key_spec_frames = if config.key.stft_override {
             match compute_stft(trimmed_samples, key_fft_size, key_hop_size) {
                 Ok(s) => s,
                 Err(e) => {
@@ -69,29 +71,11 @@ pub(crate) fn detect_key(
 
         // Key-only spectrogram conditioning: suppress percussive broadband transients.
         let spec_for_key = if !key_spec_frames.is_empty() {
-            if config.enable_key_hpss_harmonic {
-                match harmonic_spectrogram_hpss_median_mask(
-                    &key_spec_frames,
-                    sample_rate,
-                    key_fft_size,
-                    100.0,
-                    5000.0,
-                    config.key_hpss_frame_step,
-                    config.key_hpss_time_margin,
-                    config.key_hpss_freq_margin,
-                    config.key_hpss_mask_power,
-                ) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        log::warn!("Key HPSS harmonic mask failed: {}, falling back", e);
-                        key_spec_frames.clone()
-                    }
-                }
-            } else if config.enable_key_harmonic_mask {
+            if config.key.harmonic_mask {
                 match harmonic_spectrogram_time_mask(
                     &key_spec_frames,
-                    config.key_spectrogram_smooth_margin,
-                    config.key_harmonic_mask_power,
+                    config.key.spectrogram_smooth_margin,
+                    config.key.harmonic_mask_power,
                 ) {
                     Ok(s) => s,
                     Err(e) => {
@@ -99,10 +83,10 @@ pub(crate) fn detect_key(
                         key_spec_frames.clone()
                     }
                 }
-            } else if config.enable_key_spectrogram_time_smoothing {
+            } else if config.key.spectrogram_time_smoothing {
                 match smooth_spectrogram_time(
                     &key_spec_frames,
-                    config.key_spectrogram_smooth_margin,
+                    config.key.spectrogram_smooth_margin,
                 ) {
                     Ok(s) => s,
                     Err(e) => {
@@ -120,149 +104,38 @@ pub(crate) fn detect_key(
             key_spec_frames.clone()
         };
 
-        // Optional: convert to log-frequency (semitone-aligned) spectrogram for key detection.
-        // When enabled, HPCP is disabled (HPCP requires frequency information for harmonic summation).
-        let (use_log_freq, log_freq_spec, semitone_offset) =
-            if config.enable_key_log_frequency && !spec_for_key.is_empty() {
-                match convert_linear_to_log_frequency_spectrogram(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    100.0,
-                    5000.0,
-                ) {
-                    Ok(log_spec) => {
-                        // Compute semitone offset of first bin
-                        let fmin: f32 = 100.0;
-                        let semitone_min: f32 = 12.0 * (fmin / 440.0).log2() + 57.0;
-                        let semitone_bin_min = semitone_min.floor() as i32;
-                        (true, log_spec, semitone_bin_min)
-                    }
-                    Err(e) => {
-                        log::warn!(
-                            "Key log-frequency conversion failed: {}, falling back to linear",
-                            e
-                        );
-                        (false, vec![], 0)
-                    }
-                }
-            } else {
-                (false, vec![], 0)
-            };
-
-        // Optional: estimate tuning offset (in semitones) and apply during chroma mapping.
-        // Note: tuning estimation still uses linear spectrogram (before log-freq conversion).
-        let tuning_offset =
-            if config.enable_key_tuning_compensation && !spec_for_key.is_empty() && !use_log_freq {
-                match estimate_tuning_offset_semitones_from_spectrogram(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    80.0,
-                    2000.0,
-                    config.key_tuning_frame_step,
-                    config.key_tuning_peak_rel_threshold,
-                ) {
-                    Ok(d) => d.clamp(
-                        -config.key_tuning_max_abs_semitones.abs(),
-                        config.key_tuning_max_abs_semitones.abs(),
-                    ),
-                    Err(e) => {
-                        log::warn!("Key tuning estimation failed: {}", e);
-                        0.0
-                    }
-                }
-            } else {
-                0.0
-            };
-
-        let chroma_call =
-            if config.enable_key_beat_synchronous && !beat_grid.beats.is_empty() && !use_log_freq {
-                // Beat-synchronous chroma: align chroma windows to beat boundaries
-                extract_beat_synchronous_chroma(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    key_hop_size,
-                    &beat_grid.beats,
-                    config.soft_chroma_mapping,
-                    config.soft_mapping_sigma,
-                    tuning_offset,
-                )
-            } else if use_log_freq {
-                // Extract chroma from log-frequency spectrogram (each bin is already a semitone)
-                extract_chroma_from_log_frequency_spectrogram(&log_freq_spec, semitone_offset).map(
-                    |chroma_vecs| {
-                        // Compute frame energies from log-frequency spectrogram
-                        let energies: Vec<f32> = log_freq_spec
-                            .iter()
-                            .map(|frame| frame.iter().map(|&x| x * x).sum())
-                            .collect();
-                        (chroma_vecs, energies)
-                    },
-                )
-            } else if config.enable_key_hpcp {
-                if config.enable_key_hpcp_bass_blend {
-                    extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
-                        &spec_for_key,
-                        sample_rate,
-                        key_fft_size,
-                        config.soft_mapping_sigma,
-                        tuning_offset,
-                        config.key_hpcp_peaks_per_frame,
-                        config.key_hpcp_num_harmonics,
-                        config.key_hpcp_harmonic_decay,
-                        config.key_hpcp_mag_power,
-                        config.enable_key_hpcp_whitening,
-                        config.key_hpcp_whitening_smooth_bins,
-                        config.key_hpcp_bass_fmin_hz,
-                        config.key_hpcp_bass_fmax_hz,
-                        config.key_hpcp_bass_weight,
-                    )
-                } else {
-                    extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
-                        &spec_for_key,
-                        sample_rate,
-                        key_fft_size,
-                        config.soft_mapping_sigma,
-                        tuning_offset,
-                        config.key_hpcp_peaks_per_frame,
-                        config.key_hpcp_num_harmonics,
-                        config.key_hpcp_harmonic_decay,
-                        config.key_hpcp_mag_power,
-                        config.enable_key_hpcp_whitening,
-                        config.key_hpcp_whitening_smooth_bins,
-                    )
-                }
-            } else if config.enable_key_tuning_compensation && tuning_offset.abs() > 1e-6 {
-                extract_chroma_from_spectrogram_with_options_and_energy_tuned(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    config.soft_chroma_mapping,
-                    config.soft_mapping_sigma,
-                    tuning_offset,
-                )
-            } else {
-                extract_chroma_from_spectrogram_with_options_and_energy(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    config.soft_chroma_mapping,
-                    config.soft_mapping_sigma,
-                )
-            };
+        let chroma_call = if config.key.hpcp {
+            extract_hpcp_from_spectrogram_with_options_and_energy(
+                &spec_for_key,
+                sample_rate,
+                key_fft_size,
+                config.key.soft_mapping_sigma,
+                config.key.hpcp_peaks_per_frame,
+                config.key.hpcp_num_harmonics,
+                config.key.hpcp_harmonic_decay,
+                config.key.hpcp_mag_power,
+            )
+        } else {
+            extract_chroma_from_spectrogram_with_options_and_energy(
+                &spec_for_key,
+                sample_rate,
+                key_fft_size,
+                config.key.soft_chroma_mapping,
+                config.key.soft_mapping_sigma,
+            )
+        };
 
         match chroma_call {
-            Ok((mut chroma_vectors, frame_energies)) => {
+            Ok((mut chroma_vectors, _frame_energies)) => {
+                chroma_extracted = true;
                 // Apply chroma sharpening if enabled (power > 1.0)
-                if config.chroma_sharpening_power > 1.0 {
+                if config.key.chroma_sharpening_power > 1.0 {
                     for chroma in &mut chroma_vectors {
-                        *chroma = sharpen_chroma(chroma, config.chroma_sharpening_power);
+                        *chroma = sharpen_chroma(chroma, config.key.chroma_sharpening_power);
                     }
                     log::debug!(
                         "Applied chroma sharpening with power {:.2}",
-                        config.chroma_sharpening_power
+                        config.key.chroma_sharpening_power
                     );
                 }
 
@@ -271,248 +144,12 @@ pub(crate) fn detect_key(
                     chroma_vectors = smooth_chroma(&chroma_vectors, 5);
                 }
 
-                // Optional edge trimming: remove intro/outro frames (often beat-only / percussive),
-                // focusing key detection on the more harmonically informative middle section.
-                let (chroma_slice, energy_slice): (&[Vec<f32>], &[f32]) = if config
-                    .enable_key_edge_trim
-                    && chroma_vectors.len() == frame_energies.len()
-                    && chroma_vectors.len() >= 200
-                {
-                    let frac = config.key_edge_trim_fraction.clamp(0.0, 0.49);
-                    let n = chroma_vectors.len();
-                    let start = ((n as f32) * frac).round() as usize;
-                    let end = ((n as f32) * (1.0 - frac)).round() as usize;
-                    if end > start + 50 && end <= n {
-                        (&chroma_vectors[start..end], &frame_energies[start..end])
-                    } else {
-                        (&chroma_vectors[..], &frame_energies[..])
-                    }
-                } else {
-                    (&chroma_vectors[..], &frame_energies[..])
-                };
+                let chroma_slice: &[Vec<f32>] = &chroma_vectors;
 
-                // Build per-frame weights (optional): normalize energy by median, combine with tonalness.
-                fn chroma_tonalness(chroma: &[f32]) -> f32 {
-                    let sum: f32 = chroma.iter().sum();
-                    if sum <= 1e-12 {
-                        return 0.0;
-                    }
-                    let mut entropy = 0.0f32;
-                    for &x in chroma {
-                        let p = x / sum;
-                        if p > 1e-12 {
-                            entropy -= p * p.ln();
-                        }
-                    }
-                    let max_entropy = (12.0f32).ln();
-                    let t = 1.0 - (entropy / max_entropy);
-                    t.clamp(0.0, 1.0)
-                }
-
-                let mut frame_weights: Option<Vec<f32>> = if config.enable_key_frame_weighting
-                    && !energy_slice.is_empty()
-                    && energy_slice.len() == chroma_slice.len()
-                {
-                    // Median energy for scale normalization.
-                    let mut sorted = energy_slice.to_vec();
-                    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                    let median = sorted[sorted.len() / 2].max(1e-12);
-
-                    let mut weights = Vec::with_capacity(chroma_slice.len());
-                    for (ch, &e) in chroma_slice.iter().zip(energy_slice.iter()) {
-                        let tonal = chroma_tonalness(ch);
-                        let tonal = if tonal < config.key_min_tonalness {
-                            0.0
-                        } else {
-                            tonal
-                        };
-                        let e_norm = (e / median).max(0.0);
-                        let w_t = tonal.powf(config.key_tonalness_power.max(0.0));
-                        let w_e = e_norm.powf(config.key_energy_power.max(0.0));
-                        weights.push((w_t * w_e).max(0.0));
-                    }
-                    Some(weights)
-                } else {
-                    None
-                };
-
-                // Safety: if weighting zeroes out essentially everything, fall back to unweighted.
-                if let Some(w) = frame_weights.as_ref() {
-                    let sum_w: f32 = w.iter().sum();
-                    let used = w.iter().filter(|&&x| x > 0.0).count();
-                    if sum_w <= 1e-12 || used < 10 {
-                        frame_weights = None;
-                    }
-                }
-
-                // Optional: ensemble key detection (combine K-K and Temperley template scores).
-                let key_call: Result<KeyDetectionResult, AnalysisError> = if config
-                    .enable_key_ensemble
-                {
-                    detect_key_ensemble(
-                        chroma_slice,
-                        frame_weights.as_deref(),
-                        config.key_ensemble_kk_weight,
-                        config.key_ensemble_temperley_weight,
-                    )
-                // Optional: multi-scale key detection (ensemble voting across multiple time scales).
-                } else {
-                    // Detect key using templates (selected template set)
-                    let templates = KeyTemplates::new_with_template_set(config.key_template_set);
-
-                    if config.enable_key_multi_scale
-                        && !config.key_multi_scale_lengths.is_empty()
-                        && chroma_slice.len()
-                            >= *config.key_multi_scale_lengths.iter().min().unwrap_or(&1)
-                    {
-                        detect_key_multi_scale(
-                            chroma_slice,
-                            &templates,
-                            frame_weights.as_deref(),
-                            &config.key_multi_scale_lengths,
-                            config.key_multi_scale_hop.max(1),
-                            config.key_multi_scale_min_clarity.clamp(0.0, 1.0),
-                            if config.key_multi_scale_weights.is_empty() {
-                                None
-                            } else {
-                                Some(&config.key_multi_scale_weights)
-                            },
-                            config.enable_key_mode_heuristic,
-                            config.key_mode_third_ratio_margin,
-                            if config.enable_key_mode_heuristic {
-                                config.key_mode_flip_min_score_ratio
-                            } else {
-                                0.0
-                            },
-                            config.enable_key_minor_harmonic_bonus,
-                            config.key_minor_leading_tone_bonus_weight,
-                        )
-                    // Optional: segment voting (windowed detection + clarity-weighted score accumulation).
-                    } else if config.enable_key_segment_voting
-                        && chroma_slice.len() >= config.key_segment_len_frames.max(1)
-                        && config.key_segment_len_frames >= 120
-                        && config.key_segment_hop_frames >= 1
-                    {
-                        let seg_len = config.key_segment_len_frames.min(chroma_slice.len());
-                        let hop = config.key_segment_hop_frames.min(seg_len).max(1); // Not a simple clamp: min first, then max
-                        let min_clarity = config.key_segment_min_clarity.clamp(0.0, 1.0);
-
-                        let mut acc_scores: Vec<(Key, f32)> = Vec::with_capacity(24);
-                        // init score table
-                        for k in 0..12 {
-                            acc_scores.push((Key::Major(k as u32), 0.0));
-                        }
-                        for k in 0..12 {
-                            acc_scores.push((Key::Minor(k as u32), 0.0));
-                        }
-
-                        let mut used_segments = 0usize;
-                        let mut start = 0usize;
-                        while start + seg_len <= chroma_slice.len() {
-                            let seg = &chroma_slice[start..start + seg_len];
-                            let wseg = frame_weights.as_ref().map(|w| &w[start..start + seg_len]);
-                            let seg_res = if config.enable_key_mode_heuristic
-                                || config.enable_key_minor_harmonic_bonus
-                            {
-                                detect_key_weighted_mode_heuristic(
-                                    seg,
-                                    &templates,
-                                    wseg,
-                                    config.key_mode_third_ratio_margin,
-                                    if config.enable_key_mode_heuristic {
-                                        config.key_mode_flip_min_score_ratio
-                                    } else {
-                                        0.0
-                                    },
-                                    config.enable_key_minor_harmonic_bonus,
-                                    config.key_minor_leading_tone_bonus_weight,
-                                )?
-                            } else {
-                                detect_key_weighted(seg, &templates, wseg)?
-                            };
-                            let seg_clarity = compute_key_clarity(&seg_res.all_scores);
-                            if seg_clarity >= min_clarity {
-                                used_segments += 1;
-                                // Add all scores, weighted by clarity
-                                for (k, s) in seg_res.all_scores.iter() {
-                                    if let Some((_kk, dst)) =
-                                        acc_scores.iter_mut().find(|(kk, _)| kk == k)
-                                    {
-                                        *dst += *s * seg_clarity;
-                                    }
-                                }
-                            }
-                            start += hop;
-                        }
-
-                        if used_segments == 0 {
-                            if config.enable_key_mode_heuristic
-                                || config.enable_key_minor_harmonic_bonus
-                            {
-                                detect_key_weighted_mode_heuristic(
-                                    chroma_slice,
-                                    &templates,
-                                    frame_weights.as_deref(),
-                                    config.key_mode_third_ratio_margin,
-                                    if config.enable_key_mode_heuristic {
-                                        config.key_mode_flip_min_score_ratio
-                                    } else {
-                                        0.0
-                                    },
-                                    config.enable_key_minor_harmonic_bonus,
-                                    config.key_minor_leading_tone_bonus_weight,
-                                )
-                            } else {
-                                detect_key_weighted(
-                                    chroma_slice,
-                                    &templates,
-                                    frame_weights.as_deref(),
-                                )
-                            }
-                        } else {
-                            // Sort accumulated scores and build a KeyDetectionResult.
-                            acc_scores.sort_by(|a, b| b.1.total_cmp(&a.1));
-                            let (best_key, best_score) = acc_scores[0];
-                            let second_score = if acc_scores.len() > 1 {
-                                acc_scores[1].1
-                            } else {
-                                0.0
-                            };
-                            let confidence = if best_score > 0.0 {
-                                ((best_score - second_score) / best_score).clamp(0.0, 1.0)
-                            } else {
-                                0.0
-                            };
-                            let top_n = 3usize.min(acc_scores.len());
-                            let top_keys =
-                                acc_scores.iter().take(top_n).cloned().collect::<Vec<_>>();
-                            Ok(KeyDetectionResult {
-                                key: best_key,
-                                confidence,
-                                all_scores: acc_scores,
-                                top_keys,
-                            })
-                        }
-                    } else if config.enable_key_mode_heuristic
-                        || config.enable_key_minor_harmonic_bonus
-                    {
-                        detect_key_weighted_mode_heuristic(
-                            chroma_slice,
-                            &templates,
-                            frame_weights.as_deref(),
-                            config.key_mode_third_ratio_margin,
-                            if config.enable_key_mode_heuristic {
-                                config.key_mode_flip_min_score_ratio
-                            } else {
-                                0.0
-                            },
-                            config.enable_key_minor_harmonic_bonus,
-                            config.key_minor_leading_tone_bonus_weight,
-                        )
-                    } else {
-                        detect_key_weighted(chroma_slice, &templates, frame_weights.as_deref())
-                    }
-                };
+                // Detect key using templates (selected template set)
+                let templates = KeyTemplates::new_with_template_set(config.key.templates);
+                let key_call: Result<KeyDetectionResult, AnalysisError> =
+                    detect_key(chroma_slice, &templates);
 
                 match key_call {
                     Ok(key_result) => {
@@ -527,21 +164,13 @@ pub(crate) fn detect_key(
                         );
 
                         // Optional debug dump to stderr (captured by validation harness)
-                        if let Some(track_id) = config.debug_track_id {
-                            // Weighted pitch-class summary (for diagnosing collapses)
+                        if let Some(track_id) = config.diagnostics.track_id {
+                            // Pitch-class summary (for diagnosing collapses)
                             let mut agg = [0.0f32; 12];
-                            let mut used = 0usize;
-                            for (idx, ch) in chroma_slice.iter().enumerate() {
-                                let w = frame_weights
-                                    .as_ref()
-                                    .and_then(|v| v.get(idx).copied())
-                                    .unwrap_or(1.0);
-                                if w <= 0.0 {
-                                    continue;
-                                }
-                                used += 1;
+                            let used = chroma_slice.len();
+                            for ch in chroma_slice {
                                 for i in 0..12 {
-                                    agg[i] += w * ch[i];
+                                    agg[i] += ch[i];
                                 }
                             }
                             let sum_agg: f32 = agg.iter().sum();
@@ -558,21 +187,18 @@ pub(crate) fn detect_key(
 
                             eprintln!("\n=== DEBUG key (track_id={}) ===", track_id);
                             eprintln!(
-                                "key={} conf={:.4} clarity={:.4} frames={} used_frames={} soft_mapping={} sigma={:.3} harmonic_mask={} mask_p={:.2} tuning={:.4} time_smooth={} margin={} edge_trim={} trim_frac={:.2}",
+                                "key={} conf={:.4} clarity={:.4} frames={} used_frames={} soft_mapping={} sigma={:.3} harmonic_mask={} mask_p={:.2} time_smooth={} margin={}",
                                 key_result.key.name(),
                                 key_result.confidence,
                                 clarity,
                                 chroma_slice.len(),
                                 used,
-                                config.soft_chroma_mapping,
-                                config.soft_mapping_sigma,
-                                config.enable_key_harmonic_mask,
-                                config.key_harmonic_mask_power,
-                                tuning_offset,
-                                config.enable_key_spectrogram_time_smoothing,
-                                config.key_spectrogram_smooth_margin,
-                                config.enable_key_edge_trim,
-                                config.key_edge_trim_fraction
+                                config.key.soft_chroma_mapping,
+                                config.key.soft_mapping_sigma,
+                                config.key.harmonic_mask,
+                                config.key.harmonic_mask_power,
+                                config.key.spectrogram_time_smoothing,
+                                config.key.spectrogram_smooth_margin
                             );
                             eprintln!(
                                 "top_keys: {}",
@@ -587,7 +213,7 @@ pub(crate) fn detect_key(
                                 "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
                             ];
                             eprintln!(
-                                "top_pitch_classes(weighted): {}",
+                                "top_pitch_classes: {}",
                                 pcs.iter()
                                     .take(6)
                                     .map(|(i, v)| format!("{}:{:.3}", note_names[*i], v))
@@ -596,27 +222,23 @@ pub(crate) fn detect_key(
                             );
                         }
 
-                        let template = KeyTemplates::new_with_template_set(config.key_template_set);
+                        let template = KeyTemplates::new_with_template_set(config.key.templates);
                         let key_template = match key_result.key {
                             Key::Major(pc) => template.get_major_template(pc),
                             Key::Minor(pc) => template.get_minor_template(pc),
                         };
-                        let confidence = calibrated_key_confidence(
-                            chroma_slice,
-                            frame_weights.as_deref(),
-                            key_template,
-                        );
-                        (key_result.key, confidence, clarity)
+                        let confidence = calibrated_key_confidence(chroma_slice, key_template);
+                        (Some(key_result.key), confidence, clarity)
                     }
                     Err(e) => {
                         log::warn!("Key detection failed: {}, using default", e);
-                        (Key::Major(0), 0.0, 0.0)
+                        (None, 0.0, 0.0)
                     }
                 }
             }
             Err(e) => {
                 log::warn!("Chroma extraction failed: {}, using default key", e);
-                (Key::Major(0), 0.0, 0.0)
+                (None, 0.0, 0.0)
             }
         }
     } else {
@@ -624,10 +246,15 @@ pub(crate) fn detect_key(
             "Skipping key detection: insufficient samples (need at least {} samples)",
             config.frame_size
         );
-        (Key::Major(0), 0.0, 0.0)
+        (None, 0.0, 0.0)
     };
 
-    Ok((key, key_confidence, key_clarity))
+    Ok(KeyStage {
+        key,
+        confidence: key_confidence,
+        clarity: key_clarity,
+        chroma_extracted,
+    })
 }
 
 /// Logistic calibration of `key_confidence`: `1 / (1 + exp(-(A + B * r)))`, where `r` is the
@@ -639,18 +266,13 @@ pub(crate) fn detect_key(
 const KEY_CONFIDENCE_A: f32 = -3.6629;
 const KEY_CONFIDENCE_B: f32 = 5.1939;
 
-/// Calibrated probability that the key whose template is `template` is right, from the
-/// (optionally weighted) sum of the chroma frames the decision used.
-fn calibrated_key_confidence(
-    chroma: &[Vec<f32>],
-    weights: Option<&[f32]>,
-    template: &[f32],
-) -> f32 {
+/// Calibrated probability that the key whose template is `template` is right, from the sum of
+/// the chroma frames the decision used.
+fn calibrated_key_confidence(chroma: &[Vec<f32>], template: &[f32]) -> f32 {
     let mut sum = [0.0f32; 12];
-    for (i, frame) in chroma.iter().enumerate() {
-        let w = weights.and_then(|w| w.get(i).copied()).unwrap_or(1.0);
+    for frame in chroma {
         for (acc, &x) in sum.iter_mut().zip(frame.iter()) {
-            *acc += w * x;
+            *acc += x;
         }
     }
     let r = pearson(&sum, template);
@@ -693,25 +315,12 @@ mod tests {
         let frames: Vec<Vec<f32>> = (0..4)
             .map(|_| a_minor.iter().map(|x| 2.0 * x + 1.0).collect())
             .collect();
-        let c = calibrated_key_confidence(&frames, None, &a_minor);
+        let c = calibrated_key_confidence(&frames, &a_minor);
         assert!((c - logistic(1.0)).abs() < 1e-5, "{c}");
         // Flat chroma carries no key information: r = 0.
         let flat = vec![vec![0.5f32; 12]; 4];
-        let c0 = calibrated_key_confidence(&flat, None, &a_minor);
+        let c0 = calibrated_key_confidence(&flat, &a_minor);
         assert!((c0 - logistic(0.0)).abs() < 1e-6);
         assert!(c0 < 0.05 && c > 0.8);
-    }
-
-    #[test]
-    fn key_confidence_uses_the_frame_weights() {
-        let t = KeyTemplates::new_with_template_set(TemplateSet::FaraldoBraw);
-        let c_major = t.get_major_template(0).to_vec();
-        let noise = vec![
-            0.3f32, 0.9, 0.1, 0.8, 0.2, 0.7, 0.4, 0.1, 0.9, 0.2, 0.6, 0.5,
-        ];
-        let frames = vec![c_major.clone(), noise];
-        let only_key = calibrated_key_confidence(&frames, Some(&[1.0, 0.0]), &c_major);
-        let both = calibrated_key_confidence(&frames, None, &c_major);
-        assert!(only_key > both);
     }
 }

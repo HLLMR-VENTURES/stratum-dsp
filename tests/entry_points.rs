@@ -26,8 +26,8 @@ fn click_track(bpm: f32, start_s: f32, total_s: f32) -> Vec<f32> {
 fn analyze_bpm_matches_analyze_audio() {
     for &(bpm, lead) in &[(128.0f32, 0.0f32), (124.5, 2.5), (140.0, 0.0)] {
         let x = click_track(bpm, lead, 30.0);
-        let full = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
-        let tempo = analyze_bpm(&x, SR, AnalysisConfig::default()).unwrap();
+        let full = analyze_audio(&x, SR, &AnalysisConfig::default()).unwrap();
+        let tempo = analyze_bpm(&x, SR, &AnalysisConfig::default()).unwrap();
         assert_eq!(tempo.bpm, full.bpm);
         assert_eq!(tempo.bpm_confidence, full.bpm_confidence);
         assert_eq!(tempo.beat_grid.beats, full.beat_grid.beats);
@@ -64,8 +64,8 @@ fn load_fixture(name: &str) -> (Vec<f32>, u32) {
 fn analyze_key_matches_analyze_audio() {
     for name in ["cmajor_scale.wav", "128bpm_4bar.wav", "120bpm_4bar.wav"] {
         let (x, sr) = load_fixture(name);
-        let full = analyze_audio(&x, sr, AnalysisConfig::default()).unwrap();
-        let k = analyze_key(&x, sr, AnalysisConfig::default()).unwrap();
+        let full = analyze_audio(&x, sr, &AnalysisConfig::default()).unwrap();
+        let k = analyze_key(&x, sr, &AnalysisConfig::default()).unwrap();
         assert_eq!(k.key, full.key, "{name}");
         assert_eq!(k.key_confidence, full.key_confidence, "{name}");
         assert_eq!(k.key_clarity, full.key_clarity, "{name}");
@@ -73,29 +73,13 @@ fn analyze_key_matches_analyze_audio() {
 }
 
 #[test]
-fn analyze_key_matches_analyze_audio_with_beat_synchronous_chroma() {
-    let cfg = || AnalysisConfig {
-        enable_key_beat_synchronous: true,
-        ..AnalysisConfig::default()
-    };
-    let (x, sr) = load_fixture("128bpm_4bar.wav");
-    let full = analyze_audio(&x, sr, cfg()).unwrap();
-    let k = analyze_key(&x, sr, cfg()).unwrap();
-    assert_eq!(k.key, full.key);
-    assert_eq!(k.key_confidence, full.key_confidence);
-    assert_eq!(k.key_clarity, full.key_clarity);
-}
-
-#[test]
 fn invalid_hop_size_is_an_error_for_every_entry_point() {
-    let cfg = || AnalysisConfig {
-        hop_size: 0,
-        ..AnalysisConfig::default()
-    };
+    let mut cfg = AnalysisConfig::default();
+    cfg.hop_size = 0;
     let x = click_track(128.0, 0.0, 10.0);
-    assert!(analyze_audio(&x, SR, cfg()).is_err());
-    assert!(analyze_bpm(&x, SR, cfg()).is_err());
-    assert!(analyze_key(&x, SR, cfg()).is_err());
+    assert!(analyze_audio(&x, SR, &cfg).is_err());
+    assert!(analyze_bpm(&x, SR, &cfg).is_err());
+    assert!(analyze_key(&x, SR, &cfg).is_err());
 }
 
 fn sine(freq_hz: f32, amplitude: f32, seconds: f32, sr: u32) -> Vec<f32> {
@@ -119,14 +103,14 @@ fn input_without_rhythm_reports_no_tempo() {
         ),
     ];
     for (name, x) in inputs {
-        let full = analyze_audio(&x, SR, AnalysisConfig::default()).unwrap();
+        let full = analyze_audio(&x, SR, &AnalysisConfig::default()).unwrap();
         assert_eq!(full.bpm, 0.0, "{name}: analyze_audio bpm");
         assert_eq!(
             full.bpm_confidence, 0.0,
             "{name}: analyze_audio bpm_confidence"
         );
         assert!(full.beat_grid.beats.is_empty(), "{name}: beat grid");
-        let tempo = analyze_bpm(&x, SR, AnalysisConfig::default()).unwrap();
+        let tempo = analyze_bpm(&x, SR, &AnalysisConfig::default()).unwrap();
         assert_eq!(tempo.bpm, 0.0, "{name}: analyze_bpm bpm");
     }
 }
@@ -136,79 +120,47 @@ fn input_without_rhythm_reports_no_tempo() {
 #[test]
 fn invalid_config_values_are_invalid_input_for_every_entry_point() {
     use stratum_dsp::AnalysisError;
+    let with = |f: fn(&mut AnalysisConfig)| {
+        let mut c = AnalysisConfig::default();
+        f(&mut c);
+        c
+    };
     let bad: Vec<(&str, AnalysisConfig)> = vec![
-        (
-            "frame_size 0",
-            AnalysisConfig {
-                frame_size: 0,
-                ..AnalysisConfig::default()
-            },
-        ),
-        (
-            "frame_size 1",
-            AnalysisConfig {
-                frame_size: 1,
-                ..AnalysisConfig::default()
-            },
-        ),
-        (
-            "max_bpm NaN",
-            AnalysisConfig {
-                max_bpm: f32::NAN,
-                ..AnalysisConfig::default()
-            },
-        ),
+        ("frame_size 0", with(|c| c.frame_size = 0)),
+        ("frame_size 1", with(|c| c.frame_size = 1)),
+        ("max_bpm NaN", with(|c| c.tempo.max_bpm = f32::NAN)),
         (
             "min_bpm >= max_bpm",
-            AnalysisConfig {
-                min_bpm: 200.0,
-                max_bpm: 100.0,
-                ..AnalysisConfig::default()
-            },
+            with(|c| {
+                c.tempo.min_bpm = 200.0;
+                c.tempo.max_bpm = 100.0;
+            }),
         ),
-        (
-            "min_bpm 0",
-            AnalysisConfig {
-                min_bpm: 0.0,
-                ..AnalysisConfig::default()
-            },
-        ),
+        ("min_bpm 0", with(|c| c.tempo.min_bpm = 0.0)),
         (
             "bpm_resolution 1e-7 (below f32 precision)",
-            AnalysisConfig {
-                bpm_resolution: 1e-7,
-                ..AnalysisConfig::default()
-            },
+            with(|c| c.tempo.bpm_resolution = 1e-7),
         ),
         (
             "bpm_resolution 1e-4 (absurd candidate count)",
-            AnalysisConfig {
-                bpm_resolution: 1e-4,
-                ..AnalysisConfig::default()
-            },
+            with(|c| c.tempo.bpm_resolution = 1e-4),
         ),
-        (
-            "bpm_resolution 0",
-            AnalysisConfig {
-                bpm_resolution: 0.0,
-                ..AnalysisConfig::default()
-            },
-        ),
+        ("bpm_resolution 0", with(|c| c.tempo.bpm_resolution = 0.0)),
     ];
     let x = click_track(128.0, 0.0, 5.0);
     for (name, cfg) in bad {
         let is_invalid =
             |r: Result<(), AnalysisError>| matches!(r, Err(AnalysisError::InvalidInput(_)));
         assert!(
-            is_invalid(analyze_audio(&x, SR, cfg.clone()).map(|_| ())),
+            is_invalid(analyze_audio(&x, SR, &cfg).map(|_| ())),
             "{name}: analyze_audio"
         );
         assert!(
-            is_invalid(analyze_bpm(&x, SR, cfg.clone()).map(|_| ())),
+            is_invalid(analyze_bpm(&x, SR, &cfg).map(|_| ())),
             "{name}: analyze_bpm"
         );
         assert!(
-            is_invalid(analyze_key(&x, SR, cfg).map(|_| ())),
+            is_invalid(analyze_key(&x, SR, &cfg).map(|_| ())),
             "{name}: analyze_key"
         );
     }
@@ -221,47 +173,191 @@ fn low_nyquist_does_not_panic() {
     // Default config, 50 Hz and 60 Hz sample rates (mel novelty fmin 30 Hz).
     for sr in [50u32, 60] {
         let x = sine(5.0, 0.5, 600.0, sr);
-        let _ = analyze_bpm(&x, sr, AnalysisConfig::default());
+        let _ = analyze_bpm(&x, sr, &AnalysisConfig::default());
     }
     // Mel novelty lower cutoff above Nyquist at 44.1 kHz.
-    let cfg = AnalysisConfig {
-        tempogram_mel_fmin_hz: 30_000.0,
-        ..AnalysisConfig::default()
-    };
-    let _ = analyze_bpm(&click_track(128.0, 0.0, 10.0), SR, cfg);
-    // Key HPSS (101 Hz floor) and tuning estimation (81 Hz floor) at low sample rates.
+    let mut cfg = AnalysisConfig::default();
+    cfg.tempo.tempogram.mel_fmin_hz = 30_000.0;
+    let _ = analyze_bpm(&click_track(128.0, 0.0, 10.0), SR, &cfg);
+    // Key detection through the key spectrogram path at very low sample rates.
     for sr in [100u32, 150] {
         let x = sine(20.0, 0.5, 120.0, sr);
-        let hpss = AnalysisConfig {
-            enable_key_hpss_harmonic: true,
-            ..AnalysisConfig::default()
-        };
-        let _ = analyze_key(&x, sr, hpss);
-        let tuning = AnalysisConfig {
-            enable_key_tuning_compensation: true,
-            ..AnalysisConfig::default()
-        };
-        let _ = analyze_key(&x, sr, tuning);
+        let _ = analyze_key(&x, sr, &AnalysisConfig::default());
     }
 }
 
 // 1.3.0 review finding 10: key detection was skipped when the input was shorter than the
-// shared `frame_size`, even though the key STFT uses `key_stft_frame_size`.
+// shared `frame_size`, even though the key STFT uses `key.stft_frame_size`.
 #[test]
 fn key_detection_is_gated_on_the_key_fft_size() {
-    let cfg = AnalysisConfig {
-        frame_size: 8192,
-        enable_key_stft_override: true,
-        key_stft_frame_size: 2048,
-        enable_silence_trimming: false,
-        ..AnalysisConfig::default()
-    };
+    let mut cfg = AnalysisConfig::default();
+    cfg.frame_size = 8192;
+    cfg.key.stft_override = true;
+    cfg.key.stft_frame_size = 2048;
+    cfg.preprocess.trim_silence = false;
     let x = sine(440.0, 0.5, 4096.0 / SR as f32, SR);
-    let k = analyze_key(&x, SR, cfg).unwrap();
+    let k = analyze_key(&x, SR, &cfg).unwrap();
     assert!(
         k.key_confidence > 0.0,
         "key detection was skipped: {:?} at {}",
         k.key,
         k.key_confidence
     );
+}
+
+#[test]
+fn no_key_is_none_not_c_major() {
+    // 4,000 samples of a 440 Hz tone: not silent, but shorter than the 8,192-sample key FFT.
+    // In 1.5.0 this returned Key::Major(0) with confidence 0.0 (checked 2026-12-02).
+    let samples: Vec<f32> = (0..4_000)
+        .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 44_100.0).sin() * 0.5)
+        .collect();
+    let r = stratum_dsp::analyze_key(&samples, 44_100, &stratum_dsp::AnalysisConfig::default())
+        .unwrap();
+    assert_eq!(r.key, None);
+    assert_eq!(r.key_confidence, 0.0);
+}
+
+#[test]
+fn a_tonal_signal_has_a_key() {
+    // A minor triad (A, C, E) for 10 s.
+    let sr = 44_100;
+    let samples: Vec<f32> = (0..sr * 10)
+        .map(|i| {
+            let t = i as f32 / sr as f32;
+            [220.0f32, 261.63, 329.63]
+                .iter()
+                .map(|f| (2.0 * std::f32::consts::PI * f * t).sin() / 3.0)
+                .sum()
+        })
+        .collect();
+    let r = stratum_dsp::analyze_key(&samples, sr as u32, &stratum_dsp::AnalysisConfig::default())
+        .unwrap();
+    assert!(r.key.is_some());
+}
+
+fn click(bpm: f32, seconds: usize) -> Vec<f32> {
+    let sr = 44_100usize;
+    let period = (60.0 / bpm * sr as f32) as usize;
+    (0..sr * seconds)
+        .map(|i| if i % period < 441 { 0.8 } else { 0.0 })
+        .collect()
+}
+
+#[test]
+fn result_carries_its_confidence_unchanged_from_1_x() {
+    use stratum_dsp::AnalysisFlag;
+    let r = stratum_dsp::analyze_audio(
+        &click(120.0, 20),
+        44_100,
+        &stratum_dsp::AnalysisConfig::default(),
+    )
+    .unwrap();
+    // 1.5.0: compute_confidence on this result.
+    assert!((r.confidence.bpm_confidence - 0.0282).abs() < 1e-3);
+    assert!((r.confidence.key_confidence - 0.1781).abs() < 1e-3);
+    assert!((r.confidence.grid_stability - 0.9978).abs() < 1e-3);
+    assert!((r.confidence.overall_confidence - 0.3640).abs() < 1e-3);
+    assert_eq!(
+        r.confidence.flags,
+        vec![AnalysisFlag::MultimodalBpm, AnalysisFlag::WeakTonality]
+    );
+    // And it is what compute_confidence returns.
+    assert_eq!(r.confidence, stratum_dsp::compute_confidence(&r));
+}
+
+#[test]
+fn methods_used_names_the_stages_that_ran() {
+    let r = stratum_dsp::analyze_audio(
+        &click(120.0, 20),
+        44_100,
+        &stratum_dsp::AnalysisConfig::default(),
+    )
+    .unwrap();
+    let m = &r.metadata.methods_used;
+    let has = |name: &str| m.iter().any(|s| s == name);
+    // Both tempo estimators run on this input; the tempogram's estimate is the one used.
+    assert!(has("legacy_tempo") && has("tempogram"));
+    assert_eq!(
+        r.metadata.tempo_diagnostics.selected,
+        Some(stratum_dsp::TempoEstimator::Tempogram)
+    );
+    assert!(has("state_space_beats") && has("key_templates"));
+    assert!(!has("energy_flux") && !has("chroma_extraction"));
+    let c = r
+        .metadata
+        .onset_method_consensus
+        .expect("consensus runs by default");
+    assert!((0.0..=1.0).contains(&c));
+}
+
+#[test]
+fn consensus_is_none_when_switched_off() {
+    let mut cfg = stratum_dsp::AnalysisConfig::default();
+    cfg.onset.consensus = false;
+    let r = stratum_dsp::analyze_audio(&click(120.0, 20), 44_100, &cfg).unwrap();
+    assert_eq!(r.metadata.onset_method_consensus, None);
+}
+
+#[test]
+fn methods_used_names_chroma_when_hpcp_is_off() {
+    let mut cfg = stratum_dsp::AnalysisConfig::default();
+    cfg.key.hpcp = false;
+    let r = stratum_dsp::analyze_audio(&click(120.0, 20), 44_100, &cfg).unwrap();
+    let m = &r.metadata.methods_used;
+    assert!(m.iter().any(|s| s == "chroma"), "{m:?}");
+    assert!(!m.iter().any(|s| s == "hpcp"), "{m:?}");
+}
+
+#[test]
+fn no_tempo_and_no_key_report_no_estimator_beats_or_key() {
+    // 4,000 samples of a 440 Hz tone: no rhythm, and shorter than the 8,192-sample key FFT.
+    let samples: Vec<f32> = (0..4_000)
+        .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 44_100.0).sin() * 0.5)
+        .collect();
+    let r = stratum_dsp::analyze_audio(&samples, 44_100, &stratum_dsp::AnalysisConfig::default())
+        .unwrap();
+    assert_eq!(r.bpm, 0.0);
+    assert_eq!(r.key, None);
+    assert_eq!(r.metadata.tempo_diagnostics.selected, None);
+    let m = &r.metadata.methods_used;
+    assert!(!m.iter().any(|s| s == "state_space_beats"), "{m:?}");
+    assert!(!m.iter().any(|s| s == "key_templates"), "{m:?}");
+}
+
+/// Every public type is reachable from the crate root.
+#[test]
+fn root_exports() {
+    use stratum_dsp::{
+        AnalysisConfidence, AnalysisConfig, AnalysisError, AnalysisFlag, AnalysisMetadata,
+        AnalysisResult, BeatGrid, DiagnosticsConfig, Key, KeyConfig, KeyResult, KeyType,
+        LegacyTempoConfig, NormalizationMethod, OnsetConfig, PreprocessConfig, TemplateSet,
+        TempoCandidateDebug, TempoConfig, TempoDiagnostics, TempoEstimator, TempoResult,
+        TempogramConfig,
+    };
+    let _ = std::any::type_name::<(
+        AnalysisConfidence,
+        AnalysisConfig,
+        AnalysisError,
+        AnalysisFlag,
+        AnalysisMetadata,
+        AnalysisResult,
+        BeatGrid,
+        DiagnosticsConfig,
+        Key,
+        KeyConfig,
+        KeyResult,
+        KeyType,
+        LegacyTempoConfig,
+        NormalizationMethod,
+        OnsetConfig,
+        PreprocessConfig,
+        TempoCandidateDebug,
+        TempoConfig,
+        TempoDiagnostics,
+        TempoEstimator,
+        TempoResult,
+        TempogramConfig,
+        TemplateSet,
+    )>();
 }

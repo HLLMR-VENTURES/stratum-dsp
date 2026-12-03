@@ -22,6 +22,7 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::comb_filter::estimate_bpm_from_comb_filter;
 //!
 //! let onsets = vec![0, 11025, 22050, 33075]; // 120 BPM at 44.1kHz
@@ -33,6 +34,7 @@
 //!     180.0,
 //!     1.0,
 //! )?;
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -62,8 +64,8 @@ const REFERENCE_BPM: f32 = 120.0; // Reference BPM for adaptive tolerance
 /// * `onsets` - Onset times in samples
 /// * `sample_rate` - Sample rate in Hz
 /// * `hop_size` - Hop size used for onset detection (not used directly, but kept for API consistency)
-/// * `min_bpm` - Minimum BPM to consider (default: 60.0)
-/// * `max_bpm` - Maximum BPM to consider (default: 180.0)
+/// * `min_bpm` - Minimum BPM to consider (default: 40.0)
+/// * `max_bpm` - Maximum BPM to consider (default: 240.0)
 /// * `bpm_resolution` - BPM resolution (default: 1.0, e.g., 0.5 for half-BPM precision)
 ///   For faster computation, use `coarse_to_fine_search()` which uses 2.0 resolution first
 ///
@@ -228,8 +230,8 @@ pub fn estimate_bpm_from_comb_filter(
 /// * `onsets` - Onset times in samples
 /// * `sample_rate` - Sample rate in Hz
 /// * `hop_size` - Hop size used for onset detection (not used directly, but kept for API consistency)
-/// * `min_bpm` - Minimum BPM to consider (default: 60.0)
-/// * `max_bpm` - Maximum BPM to consider (default: 180.0)
+/// * `min_bpm` - Minimum BPM to consider (default: 40.0)
+/// * `max_bpm` - Maximum BPM to consider (default: 240.0)
 /// * `refinement_range` - BPM range around best candidate for fine search (default: 5.0)
 ///
 /// # Returns

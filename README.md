@@ -27,15 +27,20 @@ runtime dependencies are `rustfft`, `serde` and `log`.
   drift and keeps its phase through breakdowns. Downbeats come from where the kick and bass land.
 - **Preprocessing**: peak, RMS or LUFS (ITU-R BS.1770-4) normalization, and leading/trailing
   silence trimming.
-- **Confidence scoring**: `compute_confidence` combines the BPM, key and grid scores into an
-  overall score with flags.
+- **Confidence scoring**: every result has an overall score that combines the BPM, key and
+  grid scores, with flags for low scores.
 
 ## Installation
 
 ```toml
 [dependencies]
-stratum-dsp = "1.5"
+stratum-dsp = "2"
 ```
+
+Needs Rust 1.87 or later.
+
+Upgrading from 1.x? [`MIGRATION.md`](MIGRATION.md) lists every change, with the 1.x and 2.0
+code side by side. Default BPM, key and beat results are the same as in 1.5.0.
 
 ## Usage
 
@@ -44,7 +49,7 @@ and mixing to mono are up to you. [`examples/analyze_file.rs`](examples/analyze_
 one way to do it with [Symphonia](https://crates.io/crates/symphonia).
 
 ```rust
-use stratum_dsp::{analyze_audio, compute_confidence, AnalysisConfig, AnalysisError};
+use stratum_dsp::{analyze_audio, AnalysisConfig, AnalysisError};
 
 fn main() -> Result<(), AnalysisError> {
     // A 120 BPM click track stands in for your decoded audio here.
@@ -53,21 +58,25 @@ fn main() -> Result<(), AnalysisError> {
         .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
         .collect();
 
-    let result = analyze_audio(&samples, sample_rate, AnalysisConfig::default())?;
-    let confidence = compute_confidence(&result);
+    let result = analyze_audio(&samples, sample_rate, &AnalysisConfig::default())?;
 
-    println!("BPM: {:.2} (confidence {:.2})", result.bpm, confidence.bpm_confidence);
-    println!(
-        "Key: {} / {} (confidence {:.2})",
-        result.key.name(),
-        result.key.alphanumeric(),
-        confidence.key_confidence
-    );
+    println!("BPM: {:.2} (confidence {:.2})", result.bpm, result.bpm_confidence);
+    // `key` is an Option: None when key detection could not run.
+    match result.key {
+        Some(key) => println!(
+            "Key: {} / {} (confidence {:.2})",
+            key.name(),
+            key.alphanumeric(),
+            result.key_confidence
+        ),
+        None => println!("Key: none"),
+    }
     println!(
         "Beats: {}, grid stability {:.2}",
         result.beat_grid.beats.len(),
         result.grid_stability
     );
+    println!("Overall confidence: {:.2}", result.confidence.overall_confidence);
     Ok(())
 }
 ```
@@ -85,9 +94,9 @@ fn main() -> Result<(), AnalysisError> {
         .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
         .collect();
 
-    let tempo = analyze_bpm(&samples, sample_rate, AnalysisConfig::default())?; // TempoResult
-    let key = analyze_key(&samples, sample_rate, AnalysisConfig::default())?; // KeyResult
-    println!("{:.2} BPM, {} beats, key {}", tempo.bpm, tempo.beat_grid.beats.len(), key.key.name());
+    let tempo = analyze_bpm(&samples, sample_rate, &AnalysisConfig::default())?; // TempoResult
+    let key = analyze_key(&samples, sample_rate, &AnalysisConfig::default())?; // KeyResult
+    println!("{:.2} BPM, {} beats, key {}", tempo.bpm, tempo.beat_grid.beats.len(), key.key.map_or("none".to_string(), |k| k.name()));
     Ok(())
 }
 ```
@@ -95,12 +104,14 @@ fn main() -> Result<(), AnalysisError> {
 Things to know about the results:
 
 - `bpm` is `0.0` when no tempo could be estimated. The beat grid is then empty.
-- When key detection can't run (for example on very short input), the key is `Key::Major(0)`
-  (C major) with `key_confidence` `0.0`. Check the confidence before using the key.
+- When key detection can't run (for example on very short input), `key` is `None` and
+  `key_confidence` is `0.0`.
 - Beat-grid times are seconds from the start of the samples you passed in, including any
   leading silence. `metadata.duration_seconds` is the length *after* silence trimming.
-- `analyze_audio` does not include `compute_confidence`'s output in its result. Call
-  `compute_confidence` yourself if you need it.
+- `result.confidence` holds the overall score and flags (the same values
+  `compute_confidence(&result)` returns).
+- `metadata.methods_used` names the stages that ran, and
+  `metadata.tempo_diagnostics.selected` says which tempo estimator set the BPM.
 
 ### Key notation
 
@@ -110,33 +121,64 @@ Things to know about the results:
 | `Key::alphanumeric()` | `8B` | `8A` |
 | `Key::open_key()` | `1d` | `1m` |
 
-`Key::from_alphanumeric` and `Key::from_open_key` parse those formats. `Key::numerical()` and
-`Key::from_numerical()` are deprecated since 1.1.0: their numbering matches no common key
-wheel (C major is `1A`).
+`Key::from_alphanumeric` and `Key::from_open_key` parse those formats. 2.0 removed
+`Key::numerical()`, whose numbering matched no common key wheel. To convert key strings
+stored by 1.x, see [`MIGRATION.md`](MIGRATION.md#4-keynumerical-is-removed).
 
 ### Configuration
 
-`AnalysisConfig::default()` is the tuned configuration. Most of its fields are tuning knobs
-for tempo and key detection. The ones you are most likely to change are:
+`AnalysisConfig::default()` is the tuned configuration; the figures below are measured with
+it. To change a setting, start from the default and set fields. The config structs are
+`#[non_exhaustive]`, so they can't be written as struct literals.
+
+```rust
+use stratum_dsp::{AnalysisConfig, AnalysisError, NormalizationMethod};
+
+fn main() -> Result<(), AnalysisError> {
+    let mut config = AnalysisConfig::default();
+    config.tempo.min_bpm = 70.0;
+    config.tempo.max_bpm = 180.0;
+    config.preprocess.normalization = NormalizationMethod::Loudness;
+    // Optional: every entry point calls validate() first and returns its error.
+    config.validate()?;
+    Ok(())
+}
+```
+
+The settings are grouped:
+
+| Field of `AnalysisConfig` | Type | Holds |
+|---|---|---|
+| `preprocess` | `PreprocessConfig` | normalization and silence trimming |
+| `frame_size`, `hop_size` | `usize` | the STFT shared by onsets and tempo (2048 and 512); key uses its own 8192-point STFT unless `key.stft_override` is off |
+| `onset` | `OnsetConfig` | onset consensus, used by the legacy tempo estimator |
+| `tempo` | `TempoConfig` | BPM range and step |
+| `tempo.tempogram` | `TempogramConfig` | tuning of the tempogram estimator |
+| `tempo.legacy` | `LegacyTempoConfig` | guardrails of the legacy tempo estimator |
+| `key` | `KeyConfig` | key templates, the key STFT and HPCP |
+| `diagnostics` | `DiagnosticsConfig` | debug output; changes no result |
+
+Most fields are tuning knobs. The ones you are most likely to change are:
 
 | Field | Default | Effect |
 |---|---|---|
-| `min_bpm`, `max_bpm` | `40.0`, `240.0` | Tempo search range |
-| `normalization` | `NormalizationMethod::Peak` | Peak, RMS or LUFS normalization |
-| `enable_normalization` | `true` | Set to `false` to skip normalization |
-| `enable_silence_trimming` | `true` | Set to `false` to skip silence trimming |
-| `min_amplitude_db` | `-40.0` | Level below which a frame counts as silent |
-| `emit_tempogram_candidates` | `false` | Put the top tempo candidates in `metadata.tempogram_candidates` |
+| `tempo.min_bpm`, `tempo.max_bpm` | `40.0`, `240.0` | Tempo search range |
+| `preprocess.normalization` | `NormalizationMethod::Peak` | Peak, RMS or LUFS normalization |
+| `preprocess.normalize` | `true` | Set to `false` to skip normalization |
+| `preprocess.trim_silence` | `true` | Set to `false` to skip silence trimming |
+| `preprocess.silence_threshold_db` | `-40.0` | Level below which a frame counts as silent |
+| `key.templates` | `TemplateSet::FaraldoBraw` | Key profiles: `FaraldoBraw`, `KrumhanslKessler` or `Temperley` |
+| `diagnostics.emit_tempo_candidates` | `false` | Put the top tempo candidates in `metadata.tempo_diagnostics.candidates` |
 
 The full list, with defaults, is in the
-[`AnalysisConfig` docs](https://docs.rs/stratum-dsp/latest/stratum_dsp/config/struct.AnalysisConfig.html).
-The tuning fields may change in a future major release.
+[`AnalysisConfig` docs](https://docs.rs/stratum-dsp/latest/stratum_dsp/struct.AnalysisConfig.html).
+Later 2.x releases may add fields.
 
 ### Cargo features
 
 | Feature | Default | Effect |
 |---|---|---|
-| `ml` | off | Placeholder for ML refinement; nothing in it works yet. Adds the `ml` module and an `ort` (ONNX Runtime) dependency. Its functions return `AnalysisError::NotImplemented` or an empty result, and `analyze_audio` does not use it. |
+| `unstable` | off | Makes the internal `features` (onsets, tempo, beats, chroma, key) and `preprocessing` modules public, to experiment with the individual algorithms. They are outside semver: any 2.x release may change them. |
 
 ## Command-line examples
 
@@ -144,7 +186,7 @@ The repository has two example programs. They decode files with Symphonia, which
 dev-dependency, so it isn't added to your build when you depend on the crate.
 
 ```sh
-# One file; --json prints the full result as JSON
+# One file; --json prints a flat JSON summary (BPM, key, confidences)
 cargo run --release --example analyze_file -- --json path/to/track.mp3
 
 # Many files in parallel (default: one worker per CPU core, minus one)
@@ -161,8 +203,10 @@ Tempo](benchmarks/giantsteps/README.md), with `AnalysisConfig::default()`. Anyon
 these numbers with one script and one `cargo run`; the method, metrics and per-track results
 are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
-Version 1.5.0 on Linux, one thread, 2026-12-02 (measured at commit `5d287a4`, which has the
-same analysis code). The 1.4.1 column is the previous release on the same data.
+Version 2.0.0. It changes the API, not the analysis: its BPM, key and beat results are the
+same as 1.5.0's on every track. The figures were measured on Linux, one thread, 2026-12-03,
+at commit `889dc99` (the 2.0 code). 1.5.0 took 1.18 s per track in the same setup. The 1.4.1
+column is the release before 1.5.0, on the same data.
 
 | Task | Tracks | Metric | Result | 1.4.1 |
 |---|---|---|---|---|
@@ -171,20 +215,20 @@ same analysis code). The 1.4.1 column is the previous release on the same data.
 | | | Exact key | 56.3 % | 56.3 % |
 | Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **71.9 %** | 60.2 % |
 | | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.9 % | 85.6 % |
-| Speed | 1,268 | Median analysis time per 2-minute track | 1.18 s | 1.22 s |
+| Speed | 1,268 | Median analysis time per 2-minute track | 1.21 s | 1.22 s |
 
 1.5.0 (v2 phase 5) changes the tempo only: slow estimates are doubled when the snare and hi-hats move at
 twice the speed, so drum & bass at 174 BPM is no longer reported as 87. On GiantSteps Tempo
 it fixes 94 tracks and breaks 17. The rule was chosen on a separate development set, MTG
 Tempo (1,157 tracks), where Accuracy1 rose from 79.1 % to 83.1 %; GiantSteps Tempo was run
 once, after the rule was fixed. Details are in the
-[phase 5 plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md). Key scores are
+[phase 5 plan](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md). Key scores are
 the same as in 1.3.0.
 
 The key settings were chosen on a separate development set, GiantSteps MTG Key, where the
 same configuration scores 64.3 % (1,159 tracks). Published systems reach about 69 % (KeyFinder)
 to 75 % (Mixed In Key, and a CNN) MIREX on GiantSteps Key. Sources are in the
-[phase 3 plan](docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md). Those sources do
+[phase 3 plan](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/superpowers/plans/2026-12-01-v2-phase3-key-detection.md). Those sources do
 not all say which fifth rule they use. The mir_eval default gives a fifth below the true key
 0 points; the MIREX rule since 2017 gives it 0.5, and stratum's score under that rule is
 65.3 %.
@@ -193,8 +237,8 @@ The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). A
 original v1 annotations, Accuracy1 is 63.4 % and Accuracy2 78.8 % (1.4.1: 53.5 % and 78.6 %).
 
 **Beat grid.** GiantSteps has no beat annotations, so beats are measured on two other public
-datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Version 1.5.0, Linux,
-2026-12-02, measured at commit `5d287a4`:
+datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Version 2.0.0, measured on
+Linux, 2026-12-03, at commit `889dc99`; every beat and downbeat time is the same as 1.5.0's:
 
 | Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.4.1 beat F |
 |---|---|---|---|---|---|
@@ -218,7 +262,7 @@ The [roadmap](ROADMAP.md) lists the work still planned.
 
 Earlier releases quoted higher figures (for example 87.7 % within ±2 BPM and 72.1 % exact key).
 Those came from 155 tracks of a private library and can't be checked. They are retired; the
-records remain in [`docs/progress-reports/`](docs/progress-reports/README.md).
+records remain in [`docs/progress-reports/`](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/progress-reports/README.md).
 
 ## Known limitations
 
@@ -265,7 +309,7 @@ main references are:
   Vibrato Suppression for Onset Detection*. DAFx (SuperFlux onset strength).
 - Loudness: ITU-R BS.1770-4.
 
-Summaries of these and other papers are in [`docs/literature/`](docs/literature/README.md).
+Summaries of these and other papers are in [`docs/literature/`](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/literature/README.md).
 
 ## Documentation
 
@@ -276,7 +320,8 @@ Summaries of these and other papers are in [`docs/literature/`](docs/literature/
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to contribute
 - [`ROADMAP.md`](ROADMAP.md): what is planned
 - [`CHANGELOG.md`](CHANGELOG.md): release history
-- [`docs/`](docs/README.md): literature notes and historical development reports
+- [`MIGRATION.md`](MIGRATION.md): upgrading from 1.x to 2.0
+- [`docs/`](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/README.md): literature notes and historical development reports
 
 ## License
 

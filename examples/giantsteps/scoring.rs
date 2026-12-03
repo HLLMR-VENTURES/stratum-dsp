@@ -52,6 +52,8 @@ pub enum KeyRelation {
     /// Parallel major/minor (same tonic).
     Parallel,
     Other,
+    /// No estimate: key detection could not run (`key` is `None`). Scores 0.
+    NoKey,
 }
 
 fn split(key: Key) -> (u32, bool) {
@@ -82,6 +84,11 @@ pub fn key_relation(reference: Key, estimate: Key) -> KeyRelation {
     }
 }
 
+/// Like [`key_relation`], but an estimate of `None` (detection could not run) is a miss.
+pub fn key_relation_opt(reference: Key, estimate: Option<Key>) -> KeyRelation {
+    estimate.map_or(KeyRelation::NoKey, |e| key_relation(reference, e))
+}
+
 impl KeyRelation {
     /// mir_eval's default weighted score (a fifth below scores 0). This is the pre-2017 MIREX
     /// rule; the name and the `mirex_weighted_score` key in `results.json` are kept for
@@ -101,7 +108,7 @@ impl KeyRelation {
             KeyRelation::FifthAbove | KeyRelation::FifthBelow => 0.5,
             KeyRelation::Relative => 0.3,
             KeyRelation::Parallel => 0.2,
-            KeyRelation::Other => 0.0,
+            KeyRelation::Other | KeyRelation::NoKey => 0.0,
         }
     }
 }
@@ -204,6 +211,10 @@ mod tests {
         assert_eq!(FifthAbove.score_allow_descending_fifths(), 0.5);
         assert_eq!(Same.score_allow_descending_fifths(), 1.0);
         assert_eq!(Other.score_allow_descending_fifths(), 0.0);
+        assert_eq!(NoKey.mirex_score(), 0.0);
+        assert_eq!(NoKey.score_allow_descending_fifths(), 0.0);
+        assert_eq!(key_relation_opt(Key::Major(0), None), NoKey);
+        assert_eq!(key_relation_opt(Key::Major(0), Some(Key::Major(0))), Same);
     }
 
     #[test]

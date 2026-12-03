@@ -222,8 +222,8 @@ mod tests {
     fn test_primary_key_tie_is_deterministic() {
         let t = KeyTemplates::new();
         // Alternate two clearly different keys segment by segment: equal counts.
-        let c_major = t.get_template(0).to_vec();
-        let fs_major = t.get_template(6).to_vec();
+        let c_major = t.get_template(0).expect("index < 24").to_vec();
+        let fs_major = t.get_template(6).expect("index < 24").to_vec();
         let seg = (8.0 * 44100.0 / 512.0) as usize;
         let mut chroma = Vec::new();
         for i in 0..4 {

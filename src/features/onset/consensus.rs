@@ -12,6 +12,7 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::onset::consensus::{vote_onsets, OnsetConsensus};
 //!
 //! // Note: All onsets must be in sample positions (convert frame indices if needed)
@@ -24,6 +25,7 @@
 //!
 //! let weights = [0.25, 0.25, 0.25, 0.25]; // Equal weights
 //! let candidates = vote_onsets(consensus, weights, 50, 44100)?;
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -83,6 +85,7 @@ pub struct OnsetConsensus {
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::onset::consensus::{vote_onsets, OnsetConsensus};
 ///
 /// // Note: All onsets must be in sample positions
@@ -106,6 +109,7 @@ pub struct OnsetConsensus {
 ///     println!("Onset at {:.3}s: confidence={:.2}, voted_by={}",
 ///              candidate.time_seconds, candidate.confidence, candidate.voted_by);
 /// }
+/// # }
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn vote_onsets(

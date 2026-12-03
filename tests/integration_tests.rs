@@ -52,7 +52,8 @@ mod tests {
             load_wav(path.to_str().unwrap()).expect("Failed to load 120bpm_4bar.wav");
 
         let config = AnalysisConfig::default();
-        let result = analyze_audio(&samples, sample_rate, config).expect("Analysis should succeed");
+        let result =
+            analyze_audio(&samples, sample_rate, &config).expect("Analysis should succeed");
 
         // Verify basic results
         assert!(result.metadata.duration_seconds > 7.0 && result.metadata.duration_seconds < 9.0);
@@ -135,7 +136,8 @@ mod tests {
             load_wav(path.to_str().unwrap()).expect("Failed to load 128bpm_4bar.wav");
 
         let config = AnalysisConfig::default();
-        let result = analyze_audio(&samples, sample_rate, config).expect("Analysis should succeed");
+        let result =
+            analyze_audio(&samples, sample_rate, &config).expect("Analysis should succeed");
 
         // Verify basic results
         assert!(result.metadata.duration_seconds > 7.0 && result.metadata.duration_seconds < 8.0);
@@ -203,20 +205,21 @@ mod tests {
             load_wav(path.to_str().unwrap()).expect("Failed to load cmajor_scale.wav");
 
         let config = AnalysisConfig::default();
-        let result = analyze_audio(&samples, sample_rate, config).expect("Analysis should succeed");
+        let result =
+            analyze_audio(&samples, sample_rate, &config).expect("Analysis should succeed");
 
         // Verify basic results
         assert!(result.metadata.duration_seconds > 3.0 && result.metadata.duration_seconds < 5.0);
 
         // Phase 1D: Key detection should work
         // C major scale should be detected as C major (Key::Major(0))
-        use stratum_dsp::analysis::result::Key;
+        use stratum_dsp::Key;
         // Asserted, not just guarded: a failed or wrong detection must fail the test.
         assert!(result.key_confidence > 0.0, "key detection failed");
         if result.key_confidence > 0.0 {
             // For a C major scale, we expect C major to be detected
             assert!(
-                result.key == Key::Major(0),
+                result.key == Some(Key::Major(0)),
                 "C major scale should be detected as C major (Key::Major(0)), got {:?} with confidence {:.3}",
                 result.key, result.key_confidence
             );
@@ -229,7 +232,7 @@ mod tests {
             // Key clarity should be reasonable for a tonal scale
             // Note: key_clarity is not in AnalysisResult yet, but we can check if it's computed
             println!("C major scale test: key={:?} ({}), confidence={:.3}, duration={:.2}s, processing={:.2}ms",
-                     result.key, result.key.name(), result.key_confidence,
+                     result.key, result.key.map(|k| k.name()).unwrap_or_default(), result.key_confidence,
                      result.metadata.duration_seconds, result.metadata.processing_time_ms);
         } else {
             println!("C major scale test: Key detection failed or low confidence, duration={:.2}s, processing={:.2}ms",
@@ -248,7 +251,8 @@ mod tests {
         assert!(original_duration > 14.0 && original_duration < 16.0);
 
         let config = AnalysisConfig::default();
-        let result = analyze_audio(&samples, sample_rate, config).expect("Analysis should succeed");
+        let result =
+            analyze_audio(&samples, sample_rate, &config).expect("Analysis should succeed");
 
         // After silence trimming, duration should be ~5 seconds (just the audio content)
         // The analyze_audio function trims silence, so metadata.duration_seconds should reflect trimmed length
@@ -271,7 +275,7 @@ mod tests {
         let config = AnalysisConfig::default();
 
         // This should fail because audio is entirely silent after trimming
-        let result = analyze_audio(&samples, 44100, config);
+        let result = analyze_audio(&samples, 44100, &config);
         assert!(result.is_err(), "Silent audio should return error");
 
         if let Err(e) = result {

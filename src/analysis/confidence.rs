@@ -2,27 +2,42 @@
 //!
 //! [`compute_confidence`] combines the BPM confidence, key confidence (adjusted for key
 //! clarity) and grid stability of an [`AnalysisResult`] into an overall score, and adds flags
-//! for low scores.
+//! for low scores. [`analyze_audio`](crate::analyze_audio) stores its output in
+//! [`AnalysisResult::confidence`].
 //!
 //! # Example
 //!
 //! ```no_run
 //! use stratum_dsp::{analyze_audio, AnalysisConfig};
-//! use stratum_dsp::analysis::confidence::compute_confidence;
 //!
 //! let samples = vec![0.0f32; 44100 * 30];
-//! let result = analyze_audio(&samples, 44100, AnalysisConfig::default())?;
-//! let confidence = compute_confidence(&result);
+//! let result = analyze_audio(&samples, 44100, &AnalysisConfig::default())?;
 //!
-//! println!("Overall confidence: {:.2}", confidence.overall_confidence);
+//! println!("Overall confidence: {:.2}", result.confidence.overall_confidence);
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
 use super::result::{AnalysisFlag, AnalysisResult};
 use serde::{Deserialize, Serialize};
 
-/// Confidence scores computed by [`compute_confidence`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Confidence scores computed by [`compute_confidence`], held in
+/// [`AnalysisResult::confidence`].
+///
+/// Built only by the library (see [`compute_confidence`]):
+///
+/// ```compile_fail,E0639
+/// use stratum_dsp::AnalysisConfidence;
+///
+/// let confidence = AnalysisConfidence {
+///     bpm_confidence: 1.0,
+///     key_confidence: 1.0,
+///     grid_stability: 1.0,
+///     overall_confidence: 1.0,
+///     flags: vec![],
+/// };
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AnalysisConfidence {
     /// BPM confidence (0.0-1.0): the result's `bpm_confidence`, reduced by 30% when a
     /// metadata warning mentions BPM; 0.0 when `bpm` is 0.
@@ -50,18 +65,19 @@ pub struct AnalysisConfidence {
 
 /// Compute confidence scores for an analysis result.
 ///
-/// [`analyze_audio`](crate::analyze_audio) does not include these scores in its result; call
-/// this function on the result when you need them. The scores are derived only from the
-/// result's own fields. Each field of [`AnalysisConfidence`] documents its formula.
+/// [`analyze_audio`](crate::analyze_audio) already stores this function's output in
+/// [`AnalysisResult::confidence`]. Call it yourself only for a result whose fields you have
+/// changed. The scores are derived only from the result's own fields (not from its
+/// `confidence`). Each field of [`AnalysisConfidence`] documents its formula.
 ///
 /// # Example
 ///
 /// ```no_run
 /// use stratum_dsp::{analyze_audio, AnalysisConfig};
-/// use stratum_dsp::analysis::confidence::compute_confidence;
+/// use stratum_dsp::compute_confidence;
 ///
 /// let samples = vec![0.0f32; 44100 * 30];
-/// let result = analyze_audio(&samples, 44100, AnalysisConfig::default())?;
+/// let result = analyze_audio(&samples, 44100, &AnalysisConfig::default())?;
 /// let confidence = compute_confidence(&result);
 ///
 /// if confidence.overall_confidence < 0.5 {
@@ -130,6 +146,17 @@ pub fn compute_confidence(result: &AnalysisResult) -> AnalysisConfidence {
 }
 
 impl AnalysisConfidence {
+    /// All scores 0.0 and no flags: a placeholder until [`compute_confidence`] runs.
+    pub(crate) fn none() -> Self {
+        AnalysisConfidence {
+            bpm_confidence: 0.0,
+            key_confidence: 0.0,
+            grid_stability: 0.0,
+            overall_confidence: 0.0,
+            flags: Vec::new(),
+        }
+    }
+
     /// Check if overall confidence is high (>= 0.7)
     ///
     /// # Returns
@@ -263,29 +290,22 @@ mod tests {
         AnalysisResult {
             bpm,
             bpm_confidence,
-            key,
+            key: Some(key),
             key_confidence,
             key_clarity,
-            beat_grid: BeatGrid {
-                downbeats: vec![],
-                beats: vec![],
-                bars: vec![],
-            },
+            beat_grid: BeatGrid::default(),
             grid_stability,
+            confidence: AnalysisConfidence::none(),
             metadata: AnalysisMetadata {
                 duration_seconds: 30.0,
                 sample_rate: 44100,
                 processing_time_ms: 100.0,
                 algorithm_version: "0.1.0-alpha".to_string(),
-                onset_method_consensus: 1.0,
+                onset_method_consensus: None,
                 methods_used: vec![],
                 flags: vec![],
                 confidence_warnings: vec![],
-                tempogram_candidates: None,
-                tempogram_multi_res_triggered: None,
-                tempogram_multi_res_used: None,
-                tempogram_percussive_triggered: None,
-                tempogram_percussive_used: None,
+                tempo_diagnostics: Default::default(),
             },
         }
     }
@@ -335,7 +355,7 @@ mod tests {
 
     #[test]
     fn test_compute_confidence_key_failed() {
-        let result = create_test_result(
+        let mut result = create_test_result(
             120.0,
             0.9,
             Key::Major(0),
@@ -343,6 +363,7 @@ mod tests {
             0.0, // No key clarity when key failed
             0.85,
         );
+        result.key = None; // what analyze_audio reports when key detection could not run
 
         let confidence = compute_confidence(&result);
 

@@ -11,7 +11,7 @@ use rayon::prelude::*;
 use std::env;
 use std::fs::File;
 use std::time::Instant;
-use stratum_dsp::{analyze_audio, compute_confidence, AnalysisConfig};
+use stratum_dsp::{analyze_audio, AnalysisConfig};
 use symphonia::core::audio::{AudioBufferRef, Signal};
 use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::formats::FormatOptions;
@@ -258,13 +258,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ok: bool,
         bpm: f32,
         bpm_conf: f32,
-        key: String,
+        key: Option<String>,
         key_conf: f32,
         processing_ms: f32,
         tempogram_multi_res_triggered: Option<bool>,
         tempogram_multi_res_used: Option<bool>,
-        tempogram_percussive_triggered: Option<bool>,
-        tempogram_percussive_used: Option<bool>,
         error: Option<String>,
     }
 
@@ -276,28 +274,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let decoded = decode_audio_file(&path_s);
                 match decoded {
                     Ok((samples, sr)) => {
-                        let r = analyze_audio(&samples, sr, config.clone());
+                        let r = analyze_audio(&samples, sr, &config);
                         match r {
                             Ok(res) => {
-                                let conf = compute_confidence(&res);
+                                let conf = &res.confidence;
                                 ItemOut {
                                     path: path_s,
                                     ok: true,
                                     bpm: res.bpm,
                                     bpm_conf: conf.bpm_confidence,
-                                    key: res.key.name().to_string(),
+                                    key: res.key.map(|k| k.name()),
                                     key_conf: conf.key_confidence,
                                     processing_ms: res.metadata.processing_time_ms,
                                     tempogram_multi_res_triggered: res
                                         .metadata
-                                        .tempogram_multi_res_triggered,
-                                    tempogram_multi_res_used: res.metadata.tempogram_multi_res_used,
-                                    tempogram_percussive_triggered: res
+                                        .tempo_diagnostics
+                                        .multi_res_triggered,
+                                    tempogram_multi_res_used: res
                                         .metadata
-                                        .tempogram_percussive_triggered,
-                                    tempogram_percussive_used: res
-                                        .metadata
-                                        .tempogram_percussive_used,
+                                        .tempo_diagnostics
+                                        .multi_res_used,
                                     error: None,
                                 }
                             }
@@ -306,13 +302,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 ok: false,
                                 bpm: 0.0,
                                 bpm_conf: 0.0,
-                                key: "".to_string(),
+                                key: None,
                                 key_conf: 0.0,
                                 processing_ms: 0.0,
                                 tempogram_multi_res_triggered: None,
                                 tempogram_multi_res_used: None,
-                                tempogram_percussive_triggered: None,
-                                tempogram_percussive_used: None,
                                 error: Some(format!("analysis failed: {e}")),
                             },
                         }
@@ -322,13 +316,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ok: false,
                         bpm: 0.0,
                         bpm_conf: 0.0,
-                        key: "".to_string(),
+                        key: None,
                         key_conf: 0.0,
                         processing_ms: 0.0,
                         tempogram_multi_res_triggered: None,
                         tempogram_multi_res_used: None,
-                        tempogram_percussive_triggered: None,
-                        tempogram_percussive_used: None,
                         error: Some(format!("decode failed: {e}")),
                     },
                 }
@@ -340,7 +332,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for o in &outs {
             if o.ok {
                 println!(
-                    "{{\"file\":{},\"bpm\":{:.2},\"bpm_confidence\":{:.4},\"key\":{},\"key_confidence\":{:.4},\"processing_time_ms\":{:.2},\"tempogram_multi_res_triggered\":{},\"tempogram_multi_res_used\":{},\"tempogram_percussive_triggered\":{},\"tempogram_percussive_used\":{}}}",
+                    "{{\"file\":{},\"bpm\":{:.2},\"bpm_confidence\":{:.4},\"key\":{},\"key_confidence\":{:.4},\"processing_time_ms\":{:.2},\"tempogram_multi_res_triggered\":{},\"tempogram_multi_res_used\":{}}}",
                     serde_json::to_string(&o.path).unwrap(),
                     o.bpm,
                     o.bpm_conf,
@@ -349,8 +341,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     o.processing_ms,
                     o.tempogram_multi_res_triggered.map(|v| v.to_string()).unwrap_or("null".to_string()),
                     o.tempogram_multi_res_used.map(|v| v.to_string()).unwrap_or("null".to_string()),
-                    o.tempogram_percussive_triggered.map(|v| v.to_string()).unwrap_or("null".to_string()),
-                    o.tempogram_percussive_used.map(|v| v.to_string()).unwrap_or("null".to_string()),
                 );
             } else {
                 println!(
@@ -370,7 +360,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     o.path,
                     o.bpm,
                     o.bpm_conf,
-                    o.key,
+                    o.key.as_deref().unwrap_or("none"),
                     o.key_conf,
                     o.processing_ms
                 );

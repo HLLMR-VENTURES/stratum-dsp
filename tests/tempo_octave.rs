@@ -94,7 +94,7 @@ fn render(bpm: f64, p: &Pattern, seconds: f64) -> Vec<f32> {
 }
 
 fn bpm_of(audio: &[f32]) -> f32 {
-    analyze_bpm(audio, SR, AnalysisConfig::default())
+    analyze_bpm(audio, SR, &AnalysisConfig::default())
         .expect("analysis")
         .bpm
 }
@@ -142,10 +142,8 @@ fn sparse_hip_hop_at_87_is_not_doubled() {
 fn doubling_respects_max_bpm() {
     // Drum & bass whose doubled tempo is above max_bpm stays at the tempo stage's estimate.
     let audio = render(174.0, &DRUM_AND_BASS, 60.0);
-    let config = AnalysisConfig {
-        max_bpm: 160.0,
-        ..AnalysisConfig::default()
-    };
-    let est = analyze_bpm(&audio, SR, config).expect("analysis").bpm;
+    let mut config = AnalysisConfig::default();
+    config.tempo.max_bpm = 160.0;
+    let est = analyze_bpm(&audio, SR, &config).expect("analysis").bpm;
     assert!(est <= 160.0, "reported {est:.2} BPM above max_bpm 160");
 }

@@ -1,120 +1,288 @@
-//! Configuration parameters for audio analysis
+//! Analysis settings. [`AnalysisConfig::default`] is the tuned set; the benchmark results in
+//! the README are measured with it.
 
-use crate::features::key::templates::TemplateSet;
-use crate::preprocessing::normalization::NormalizationMethod;
+use crate::error::AnalysisError;
+pub use crate::features::key::templates::TemplateSet;
+pub use crate::preprocessing::normalization::NormalizationMethod;
 
-/// Analysis configuration.
+/// Settings for [`analyze_audio`](crate::analyze_audio),
+/// [`analyze_bpm`](crate::analyze_bpm) and [`analyze_key`](crate::analyze_key).
 ///
-/// [`AnalysisConfig::default()`] is the tuned configuration. Change only the fields you need:
+/// Start from the default and change fields; the struct is `#[non_exhaustive]`, so it can't
+/// be built with a literal:
 ///
 /// ```
-/// use stratum_dsp::AnalysisConfig;
-///
-/// let config = AnalysisConfig {
-///     min_bpm: 70.0,
-///     max_bpm: 180.0,
-///     ..AnalysisConfig::default()
-/// };
+/// let mut config = stratum_dsp::AnalysisConfig::default();
+/// config.tempo.min_bpm = 70.0;
+/// config.tempo.max_bpm = 180.0;
+/// config.validate()?;
+/// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
-///
-/// Each field's documentation gives its default. Most fields are tuning knobs for the tempo
-/// and key stages, kept public for validation experiments; they may change in a major release.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct AnalysisConfig {
-    // Preprocessing
-    /// Silence detection threshold in dB (default: -40.0)
-    /// Frames with RMS below this threshold are considered silent
-    pub min_amplitude_db: f32,
+    /// Normalization and silence trimming.
+    pub preprocess: PreprocessConfig,
+    /// STFT frame size in samples, used by onsets, tempo and (unless
+    /// [`KeyConfig::stft_override`]) key. Must be at least 2. Default: 2048.
+    pub frame_size: usize,
+    /// STFT hop size in samples. Default: 512.
+    pub hop_size: usize,
+    /// Onset detection and consensus.
+    pub onset: OnsetConfig,
+    /// Tempo range and estimation.
+    pub tempo: TempoConfig,
+    /// Key detection.
+    pub key: KeyConfig,
+    /// Debug output. Off by default; changes no result.
+    pub diagnostics: DiagnosticsConfig,
+}
 
-    /// Normalization method to use (default: Peak)
+impl Default for AnalysisConfig {
+    fn default() -> Self {
+        Self {
+            preprocess: PreprocessConfig::default(),
+            frame_size: 2048,
+            hop_size: 512,
+            onset: OnsetConfig::default(),
+            tempo: TempoConfig::default(),
+            key: KeyConfig::default(),
+            diagnostics: DiagnosticsConfig::default(),
+        }
+    }
+}
+
+impl AnalysisConfig {
+    /// Checks the values the analysis can't use. Every entry point calls this, so an
+    /// invalid config is reported as [`AnalysisError::InvalidInput`] before any work.
+    ///
+    /// # Errors
+    ///
+    /// [`AnalysisError::InvalidInput`], with a message naming the field by its path, for:
+    /// - `frame_size` below 2, `hop_size` 0, `key.stft_frame_size` below 2 or
+    ///   `key.stft_hop_size` 0;
+    /// - `tempo.min_bpm` that isn't finite and above 0, or `tempo.max_bpm` that isn't finite
+    ///   and above `tempo.min_bpm`;
+    /// - `tempo.bpm_resolution` that isn't finite and positive, is too small to change
+    ///   `tempo.max_bpm` in `f32`, or splits the BPM range into more than 200,000 steps;
+    /// - `onset.threshold_percentile` outside 0.0–1.0;
+    /// - a weight that isn't finite and non-negative: `tempo.tempogram.multi_res_w512`,
+    ///   `multi_res_w256`, `multi_res_w1024`, `band_w_full`, `band_w_low`, `band_w_mid`,
+    ///   `band_w_high`, `novelty_w_spectral`, `novelty_w_energy`, `novelty_w_hfc` or
+    ///   `mel_weight`;
+    /// - `preprocess.silence_threshold_db` that isn't finite.
+    pub fn validate(&self) -> Result<(), AnalysisError> {
+        let bad = |msg: String| Err(AnalysisError::InvalidInput(msg));
+        if self.frame_size < 2 {
+            return bad(format!("frame_size must be >= 2, got {}", self.frame_size));
+        }
+        if self.hop_size == 0 {
+            return bad("hop_size must be >= 1, got 0".to_string());
+        }
+        if self.key.stft_frame_size < 2 {
+            return bad(format!(
+                "key.stft_frame_size must be >= 2, got {}",
+                self.key.stft_frame_size
+            ));
+        }
+        if self.key.stft_hop_size == 0 {
+            return bad("key.stft_hop_size must be >= 1, got 0".to_string());
+        }
+
+        let (min, max, res) = (
+            self.tempo.min_bpm,
+            self.tempo.max_bpm,
+            self.tempo.bpm_resolution,
+        );
+        if !(min.is_finite() && min > 0.0) {
+            return bad(format!("tempo.min_bpm must be finite and > 0, got {min}"));
+        }
+        if !(max.is_finite() && max > min) {
+            return bad(format!(
+                "tempo.max_bpm must be finite and > tempo.min_bpm ({min}), got {max}"
+            ));
+        }
+        if !(res.is_finite() && res > 0.0) {
+            return bad(format!(
+                "tempo.bpm_resolution must be finite and > 0, got {res}"
+            ));
+        }
+        // The range and sign are checked above, so what is left here is the step itself:
+        // below f32 precision at max_bpm, or more than 200,000 steps.
+        if let Err(e) = crate::features::period::bpm_grid_len(min, max, res) {
+            let detail = match e {
+                AnalysisError::InvalidInput(m) => m,
+                other => other.to_string(),
+            };
+            return bad(format!("tempo.bpm_resolution is invalid: {detail}"));
+        }
+
+        let p = self.onset.threshold_percentile;
+        if !(0.0..=1.0).contains(&p) {
+            return bad(format!(
+                "onset.threshold_percentile must be in 0.0-1.0, got {p}"
+            ));
+        }
+
+        let t = &self.tempo.tempogram;
+        let weights = [
+            ("tempo.tempogram.multi_res_w512", t.multi_res_w512),
+            ("tempo.tempogram.multi_res_w256", t.multi_res_w256),
+            ("tempo.tempogram.multi_res_w1024", t.multi_res_w1024),
+            ("tempo.tempogram.band_w_full", t.band_w_full),
+            ("tempo.tempogram.band_w_low", t.band_w_low),
+            ("tempo.tempogram.band_w_mid", t.band_w_mid),
+            ("tempo.tempogram.band_w_high", t.band_w_high),
+            ("tempo.tempogram.novelty_w_spectral", t.novelty_w_spectral),
+            ("tempo.tempogram.novelty_w_energy", t.novelty_w_energy),
+            ("tempo.tempogram.novelty_w_hfc", t.novelty_w_hfc),
+            ("tempo.tempogram.mel_weight", t.mel_weight),
+        ];
+        for (name, value) in weights {
+            if !(value.is_finite() && value >= 0.0) {
+                return bad(format!("{name} must be finite and >= 0, got {value}"));
+            }
+        }
+
+        let db = self.preprocess.silence_threshold_db;
+        if !db.is_finite() {
+            return bad(format!(
+                "preprocess.silence_threshold_db must be finite, got {db}"
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Normalization and silence trimming, applied before every other stage.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct PreprocessConfig {
+    /// Enable the normalization step. Default: true.
+    pub normalize: bool,
+
+    /// Normalization method to use. Default: `Peak`.
     pub normalization: NormalizationMethod,
 
-    /// Enable normalization step (default: true)
-    pub enable_normalization: bool,
+    /// Enable silence detection and trimming. Default: true.
+    pub trim_silence: bool,
 
-    /// Enable silence detection + trimming step (default: true)
-    pub enable_silence_trimming: bool,
+    /// Silence detection threshold in dB. Frames with RMS below this threshold are considered
+    /// silent. Default: -40.0.
+    pub silence_threshold_db: f32,
+}
 
-    // Onset detection (used by the legacy BPM fallback)
-    /// Enable multi-detector onset consensus (spectral flux + HFC + optional HPSS) (default: true)
+impl Default for PreprocessConfig {
+    fn default() -> Self {
+        Self {
+            normalize: true,
+            normalization: NormalizationMethod::Peak,
+            trim_silence: true,
+            silence_threshold_db: -40.0,
+        }
+    }
+}
+
+/// Onset detection and consensus (used by the legacy BPM fallback).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct OnsetConfig {
+    /// Enable multi-detector onset consensus (spectral flux + HFC). Default: true.
     ///
     /// Only the legacy BPM estimator uses this onset list. Tempogram BPM works on novelty
-    /// curves, and since 1.4.0 the beat tracker computes its own onset strength from the audio,
-    /// so this and the onset fields below change the beat grid only through the BPM.
-    pub enable_onset_consensus: bool,
+    /// curves, and the beat tracker computes its own onset strength from the audio, so this and
+    /// the onset fields below change the beat grid only through the BPM.
+    pub consensus: bool,
 
-    /// Threshold percentile for STFT-based onset detectors (spectral flux / HFC / HPSS) (default: 0.80)
-    /// Range: [0.0, 1.0]
-    pub onset_threshold_percentile: f32,
+    /// Threshold percentile for STFT-based onset detectors (spectral flux / HFC).
+    /// Range: [0.0, 1.0]. Default: 0.80.
+    pub threshold_percentile: f32,
 
-    /// Onset clustering tolerance window in milliseconds for consensus voting (default: 50 ms)
-    pub onset_consensus_tolerance_ms: u32,
+    /// Onset clustering tolerance window in milliseconds for consensus voting.
+    /// Default: 50 ms.
+    pub consensus_tolerance_ms: u32,
+}
 
-    /// Consensus method weights [energy_flux, spectral_flux, hfc, hpss] (default: equal weights)
-    pub onset_consensus_weights: [f32; 4],
+impl Default for OnsetConfig {
+    fn default() -> Self {
+        Self {
+            consensus: true,
+            threshold_percentile: 0.80,
+            consensus_tolerance_ms: 50,
+        }
+    }
+}
 
-    /// Enable HPSS-based onset detector inside consensus (default: false; more expensive)
-    pub enable_hpss_onsets: bool,
+/// Tempo range and estimation.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct TempoConfig {
+    /// Minimum BPM to consider. Must be finite and above 0. Default: 40.0.
+    pub min_bpm: f32,
 
-    /// HPSS median-filter margin (default: 10). Typical values: 5–20.
-    pub hpss_margin: usize,
+    /// Maximum BPM to consider. Must be finite and above `min_bpm`. Default: 240.0.
+    pub max_bpm: f32,
 
-    // BPM detection
-    /// Force legacy BPM estimation (Phase 1B autocorrelation + comb filter) and skip tempogram.
-    /// Default: false.
-    ///
-    /// Intended for A/B validation and hybrid/consensus experimentation.
-    pub force_legacy_bpm: bool,
+    /// BPM step of the comb filterbank and autocorrelation tempogram. Must be positive and
+    /// split `min_bpm..max_bpm` into at most 200,000 steps (0.001 BPM over the default range);
+    /// finer values are rejected with `InvalidInput`. Default: 1.0.
+    pub bpm_resolution: f32,
 
-    /// Enable BPM fusion (compute tempogram + legacy in parallel, then choose using consensus logic).
-    /// Default: false (tempogram-only unless it fails, then legacy fallback).
-    pub enable_bpm_fusion: bool,
+    /// Tempogram BPM estimator tuning.
+    pub tempogram: TempogramConfig,
 
-    /// Enable legacy BPM guardrails (soft confidence caps by tempo range).
-    /// Default: true.
-    pub enable_legacy_bpm_guardrails: bool,
+    /// Legacy (onset-based) BPM estimator guardrails.
+    pub legacy: LegacyTempoConfig,
+}
 
+impl Default for TempoConfig {
+    fn default() -> Self {
+        Self {
+            min_bpm: 40.0,
+            max_bpm: 240.0,
+            bpm_resolution: 1.0,
+            tempogram: TempogramConfig::default(),
+            legacy: LegacyTempoConfig::default(),
+        }
+    }
+}
+
+/// Tuning of the tempogram BPM estimator: multi-resolution fusion, band fusion, novelty
+/// weighting and log-mel novelty.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct TempogramConfig {
     /// Enable **true** multi-resolution tempogram BPM estimation.
     ///
     /// When enabled, BPM estimation recomputes STFT at hop sizes {256, 512, 1024} and fuses
     /// candidates using a cross-resolution scoring rule. This is intended to reduce
     /// metrical-level (T vs 2T vs T/2) errors.
     ///
-    /// Default: true (Phase 1F tuning path).
-    pub enable_tempogram_multi_resolution: bool,
+    /// Default: true.
+    pub multi_resolution: bool,
 
     /// Multi-resolution fusion: number of hop=512 candidates to consider as anchors.
     /// Default: 25.
-    pub tempogram_multi_res_top_k: usize,
+    pub multi_res_top_k: usize,
 
-    /// Multi-resolution fusion weight for hop=512 (global beat).
-    pub tempogram_multi_res_w512: f32,
-    /// Multi-resolution fusion weight for hop=256 (fine transients).
-    pub tempogram_multi_res_w256: f32,
-    /// Multi-resolution fusion weight for hop=1024 (structural/metre level).
-    pub tempogram_multi_res_w1024: f32,
+    /// Multi-resolution fusion weight for hop=512 (global beat). Default: 0.45.
+    pub multi_res_w512: f32,
+    /// Multi-resolution fusion weight for hop=256 (fine transients). Default: 0.35.
+    pub multi_res_w256: f32,
+    /// Multi-resolution fusion weight for hop=1024 (structural/metre level). Default: 0.20.
+    pub multi_res_w1024: f32,
 
     /// Structural discount factor applied when hop=1024 supports 2T instead of T.
-    pub tempogram_multi_res_structural_discount: f32,
+    /// Default: 0.85.
+    pub multi_res_structural_discount: f32,
 
     /// Factor applied to hop=512 support when evaluating the 2T / T/2 hypotheses.
-    pub tempogram_multi_res_double_time_512_factor: f32,
+    /// Default: 0.92.
+    pub multi_res_double_time_512_factor: f32,
 
     /// Minimum score margin (absolute) required to switch between T / 2T / T/2 hypotheses.
-    pub tempogram_multi_res_margin_threshold: f32,
-
-    /// Enable a gentle human-tempo prior as a tie-breaker (only when scores are very close).
-    /// Default: false.
-    pub tempogram_multi_res_use_human_prior: bool,
-
-    /// Enable HPSS percussive-only tempogram fallback (ambiguous-only).
-    ///
-    /// This computes an HPSS decomposition on the (already computed) STFT magnitudes and re-runs
-    /// tempogram on the percussive component. Intended to reduce low-tempo half/double-time traps
-    /// caused by sustained harmonic energy.
-    ///
-    /// Default: false (opt-in; expensive, and it caused multi-second outliers in batch runs).
-    pub enable_tempogram_percussive_fallback: bool,
+    /// Default: 0.08.
+    pub multi_res_margin_threshold: f32,
 
     /// Enable multi-band novelty fusion inside the tempogram estimator.
     ///
@@ -123,38 +291,41 @@ pub struct AnalysisConfig {
     /// intended to improve **candidate generation** (getting GT into top-N candidates),
     /// which is currently the limiting factor after metrical selection improvements.
     ///
-    /// Default: true (Phase 1F tuning path).
-    pub enable_tempogram_band_fusion: bool,
+    /// Default: true.
+    pub band_fusion: bool,
 
     /// Band split cutoffs (Hz). Bands are: low=[~0..low_max], mid=[low_max..mid_max], high=[mid_max..high_max].
-    /// If `tempogram_band_high_max_hz <= 0`, high extends to Nyquist.
-    pub tempogram_band_low_max_hz: f32,
-    /// Upper cutoff for the mid band (Hz).
-    pub tempogram_band_mid_max_hz: f32,
-    /// Upper cutoff for the high band (Hz). If <= 0, uses Nyquist.
-    pub tempogram_band_high_max_hz: f32,
+    /// If `band_high_max_hz <= 0`, high extends to Nyquist. Default: 200.0.
+    pub band_low_max_hz: f32,
+    /// Upper cutoff for the mid band (Hz). Default: 2000.0.
+    pub band_mid_max_hz: f32,
+    /// Upper cutoff for the high band (Hz). If <= 0, uses Nyquist. Default: 8000.0.
+    pub band_high_max_hz: f32,
 
     /// Weight for the full-band tempogram contribution when band-score fusion is enabled.
-    pub tempogram_band_w_full: f32,
-    /// Weight for the low band contribution.
-    pub tempogram_band_w_low: f32,
-    /// Weight for the mid band contribution.
-    pub tempogram_band_w_mid: f32,
-    /// Weight for the high band contribution.
-    pub tempogram_band_w_high: f32,
+    /// Default: 0.40.
+    pub band_w_full: f32,
+    /// Weight for the low band contribution. Default: 0.25.
+    pub band_w_low: f32,
+    /// Weight for the mid band contribution. Default: 0.20.
+    pub band_w_mid: f32,
+    /// Weight for the high band contribution. Default: 0.15.
+    pub band_w_high: f32,
 
     /// If true, multi-band tempograms contribute **only to candidate seeding** (peak proposals),
     /// while final candidate scoring remains full-band-only.
     ///
     /// This is the safer default: high-frequency bands often emphasize subdivisions (hi-hats),
     /// which can otherwise increase 2× / 3:2 metrical errors if they directly affect scoring.
-    pub tempogram_band_seed_only: bool,
+    ///
+    /// Default: true.
+    pub band_seed_only: bool,
 
     /// Minimum per-band normalized support required to count as "supporting" a BPM candidate
     /// for band-consensus scoring.
     ///
     /// Range: [0, 1]. Default: 0.25.
-    pub tempogram_band_support_threshold: f32,
+    pub band_support_threshold: f32,
 
     /// Bonus multiplier applied when **multiple bands** support the same BPM candidate.
     ///
@@ -162,115 +333,164 @@ pub struct AnalysisConfig {
     /// (e.g., a 2× tempo supported only by the high band should not win over a tempo supported by
     /// low+mid bands).
     ///
-    /// Score adjustment: `score *= (1 + bonus * max(0, support_bands - 1))`.
-    pub tempogram_band_consensus_bonus: f32,
+    /// Score adjustment: `score *= (1 + bonus * max(0, support_bands - 1))`. Default: 0.08.
+    pub band_consensus_bonus: f32,
 
-    /// Tempogram novelty weights for combining {spectral, energy, HFC}.
-    pub tempogram_novelty_w_spectral: f32,
-    /// Tempogram novelty weight for energy flux.
-    pub tempogram_novelty_w_energy: f32,
-    /// Tempogram novelty weight for HFC.
-    pub tempogram_novelty_w_hfc: f32,
-    /// Tempogram novelty conditioning windows.
-    pub tempogram_novelty_local_mean_window: usize,
+    /// Weight of spectral flux in the tempogram novelty curve, which sums spectral flux,
+    /// energy flux and HFC. Default: 0.30.
+    pub novelty_w_spectral: f32,
+    /// Weight of energy flux in the tempogram novelty curve. Default: 0.35.
+    pub novelty_w_energy: f32,
+    /// Weight of HFC in the tempogram novelty curve. Default: 0.35.
+    pub novelty_w_hfc: f32,
+    /// Window (frames) of the local mean subtracted from the tempogram novelty curve before
+    /// half-wave rectification. Use 0/1 to disable. Default: 16.
+    pub novelty_local_mean_window: usize,
     /// Tempogram novelty moving-average smoothing window (frames). Use 0/1 to disable.
-    pub tempogram_novelty_smooth_window: usize,
-
-    /// Debug: if set, the `analyze_file` example will pass this track ID through to the
-    /// multi-resolution fusion so it can print detailed scoring diagnostics.
-    pub debug_track_id: Option<u32>,
-    /// Debug: optional ground-truth BPM passed alongside `debug_track_id`.
-    pub debug_gt_bpm: Option<f32>,
-    /// Debug: number of top candidates per hop to print when `debug_track_id` is set.
-    pub debug_top_n: usize,
+    /// Default: 5.
+    pub novelty_smooth_window: usize,
 
     /// Enable log-mel novelty tempogram as an additional candidate generator/support signal.
     ///
     /// This computes a log-mel SuperFlux-style novelty curve, then runs the tempogram on it.
     /// The resulting candidates are used for seeding and for the consensus bonus logic.
-    pub enable_tempogram_mel_novelty: bool,
-    /// Mel band count used by log-mel novelty.
-    pub tempogram_mel_n_mels: usize,
-    /// Minimum mel frequency (Hz).
-    pub tempogram_mel_fmin_hz: f32,
-    /// Maximum mel frequency (Hz). If <= 0, uses Nyquist.
-    pub tempogram_mel_fmax_hz: f32,
-    /// Max-filter neighborhood radius in mel bins (SuperFlux-style reference).
-    pub tempogram_mel_max_filter_bins: usize,
-    /// Weight for mel variant when band scoring fusion is enabled (`seed_only=false`).
-    pub tempogram_mel_weight: f32,
+    ///
+    /// Default: true.
+    pub mel_novelty: bool,
+    /// Mel band count used by log-mel novelty. Default: 40.
+    pub mel_n_mels: usize,
+    /// Minimum mel frequency (Hz). Default: 30.0.
+    pub mel_fmin_hz: f32,
+    /// Maximum mel frequency (Hz). If <= 0, uses Nyquist. Default: 8000.0.
+    pub mel_fmax_hz: f32,
+    /// Max-filter neighborhood radius in mel bins (SuperFlux-style reference). Default: 2.
+    pub mel_max_filter_bins: usize,
+    /// Weight for mel variant when band scoring fusion is enabled (`band_seed_only=false`).
+    /// Default: 0.15.
+    pub mel_weight: f32,
 
     /// SuperFlux max-filter neighborhood radius (bins) used by the tempogram novelty extractor.
-    pub tempogram_superflux_max_filter_bins: usize,
+    /// Default: 4.
+    pub superflux_max_filter_bins: usize,
+}
 
-    /// Emit tempogram BPM candidate list (top-N) into `AnalysisMetadata` for validation/tuning.
-    ///
-    /// Default: false (avoid bloating outputs in normal use).
-    pub emit_tempogram_candidates: bool,
+impl Default for TempogramConfig {
+    fn default() -> Self {
+        Self {
+            multi_resolution: true,
+            multi_res_top_k: 25,
+            multi_res_w512: 0.45,
+            multi_res_w256: 0.35,
+            multi_res_w1024: 0.20,
+            multi_res_structural_discount: 0.85,
+            multi_res_double_time_512_factor: 0.92,
+            multi_res_margin_threshold: 0.08,
+            band_fusion: true,
+            // Default cutoffs (Hz): ~kick/bass fundamentals, then body/rhythm textures, then attacks.
+            band_low_max_hz: 200.0,
+            band_mid_max_hz: 2000.0,
+            band_high_max_hz: 8000.0,
+            // Default weights: keep full-band as anchor, but allow bands to pull candidates into view.
+            band_w_full: 0.40,
+            band_w_low: 0.25,
+            band_w_mid: 0.20,
+            band_w_high: 0.15,
+            band_seed_only: true,
+            band_support_threshold: 0.25,
+            band_consensus_bonus: 0.08,
+            // Novelty weighting defaults (tuned on 200-track validation):
+            // shift weight toward transient-heavy signals (energy/HFC) to reduce octave/subdivision traps.
+            novelty_w_spectral: 0.30,
+            novelty_w_energy: 0.35,
+            novelty_w_hfc: 0.35,
+            novelty_local_mean_window: 16,
+            novelty_smooth_window: 5,
+            mel_novelty: true,
+            mel_n_mels: 40,
+            mel_fmin_hz: 30.0,
+            mel_fmax_hz: 8000.0,
+            mel_max_filter_bins: 2,
+            mel_weight: 0.15,
+            superflux_max_filter_bins: 4,
+        }
+    }
+}
 
-    /// Number of tempogram candidates to emit when `emit_tempogram_candidates` is enabled.
-    /// Default: 10.
-    pub tempogram_candidates_top_n: usize,
+/// Guardrails of the legacy (onset-based) BPM estimator: soft confidence multipliers by tempo
+/// range.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct LegacyTempoConfig {
+    /// Enable legacy BPM guardrails (soft confidence caps by tempo range). Default: true.
+    pub guardrails: bool,
 
-    /// Legacy guardrails: preferred BPM range lower bound (default: 72.0; range 72–168).
-    pub legacy_bpm_preferred_min: f32,
-    /// Legacy guardrails: preferred BPM range upper bound (default: 168.0).
-    pub legacy_bpm_preferred_max: f32,
+    /// Lower bound of the preferred BPM range. Default: 72.0.
+    pub preferred_min: f32,
+    /// Upper bound of the preferred BPM range. Default: 168.0.
+    pub preferred_max: f32,
 
-    /// Legacy guardrails: soft BPM range lower bound (default: 60.0; range 60–210).
-    /// Values in [soft_min, preferred_min) or (preferred_max, soft_max] get a medium cap.
-    pub legacy_bpm_soft_min: f32,
-    /// Legacy guardrails: soft BPM range upper bound (default: 210.0).
-    pub legacy_bpm_soft_max: f32,
+    /// Lower bound of the soft BPM range. Values in [soft_min, preferred_min) or
+    /// (preferred_max, soft_max] get the soft multiplier. Default: 60.0.
+    pub soft_min: f32,
+    /// Upper bound of the soft BPM range. Default: 210.0.
+    pub soft_max: f32,
 
-    /// Legacy guardrails: confidence caps by range.
+    /// Confidence caps by range.
     /// - preferred: inside [preferred_min, preferred_max]
     /// - soft: inside [soft_min, soft_max] but outside preferred
     /// - extreme: outside [soft_min, soft_max]
     ///
     /// **Multiplier semantics**: these are applied as `confidence *= multiplier` to legacy
     /// candidates/estimates (softly biasing the selection). This field is the preferred-range
-    /// multiplier (default: 1.30).
-    pub legacy_bpm_conf_mul_preferred: f32,
-    /// Legacy guardrails: confidence multiplier for the soft band (default: 0.70).
-    pub legacy_bpm_conf_mul_soft: f32,
-    /// Legacy guardrails: confidence multiplier for extremes (default: 0.01).
-    pub legacy_bpm_conf_mul_extreme: f32,
+    /// multiplier. Default: 1.30.
+    pub conf_mul_preferred: f32,
+    /// Confidence multiplier for the soft band. Default: 0.70.
+    pub conf_mul_soft: f32,
+    /// Confidence multiplier for extremes. Default: 0.01.
+    pub conf_mul_extreme: f32,
+}
 
-    /// Minimum BPM to consider (default: 40.0). Must be finite and above 0.
-    pub min_bpm: f32,
+impl Default for LegacyTempoConfig {
+    fn default() -> Self {
+        Self {
+            guardrails: true,
+            // Tuned defaults (empirical, small-batch): slightly wider preferred band and
+            // slightly less aggressive down-weighting while keeping a strong extreme penalty.
+            preferred_min: 72.0,
+            preferred_max: 168.0,
+            soft_min: 60.0,
+            soft_max: 210.0,
+            conf_mul_preferred: 1.30,
+            conf_mul_soft: 0.70,
+            conf_mul_extreme: 0.01,
+        }
+    }
+}
 
-    /// Maximum BPM to consider (default: 240.0). Must be finite and above `min_bpm`.
-    pub max_bpm: f32,
-
-    /// BPM step of the comb filterbank and autocorrelation tempogram (default: 1.0). Must be
-    /// positive and split `min_bpm..max_bpm` into at most 200,000 steps (0.001 BPM over the
-    /// default range); finer values are rejected with `InvalidInput`.
-    pub bpm_resolution: f32,
-
-    // STFT parameters
-    /// Frame size for STFT (default: 2048). Must be at least 2.
-    pub frame_size: usize,
-
-    /// Hop size for STFT (default: 512)
-    pub hop_size: usize,
-
-    // Key detection
-    /// Center frequency for chroma extraction (default: 440.0 Hz, A4)
+/// Key detection.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct KeyConfig {
+    /// Template set to use for key detection.
     ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub center_frequency: f32,
+    /// - `KrumhanslKessler`: Krumhansl-Kessler (1982) templates (empirical, from listening experiments)
+    /// - `Temperley`: Temperley (1999) templates (statistical, from corpus analysis)
+    /// - `FaraldoBraw`: Faraldo (2017) profiles measured on electronic dance music, scored by
+    ///   correlation
+    ///
+    /// Default: `FaraldoBraw`.
+    pub templates: TemplateSet,
 
-    /// Enable soft chroma mapping (default: true)
-    /// Soft mapping spreads frequency bins to neighboring semitones for robustness
+    /// Enable soft chroma mapping (default: true).
+    /// Soft mapping spreads frequency bins to neighboring semitones for robustness.
     pub soft_chroma_mapping: bool,
 
-    /// Soft mapping standard deviation in semitones (default: 0.5)
-    /// Lower values = sharper mapping, higher values = more spread
+    /// Soft mapping standard deviation in semitones (default: 0.5).
+    /// Lower values = sharper mapping, higher values = more spread.
     pub soft_mapping_sigma: f32,
 
-    /// Chroma sharpening power (default: 1.0 = no sharpening, 1.5-2.0 recommended)
-    /// Power > 1.0 emphasizes prominent semitones, improving key detection
+    /// Chroma sharpening power (default: 1.0 = no sharpening, 1.5-2.0 recommended).
+    /// Power > 1.0 emphasizes prominent semitones, improving key detection.
     pub chroma_sharpening_power: f32,
 
     /// Enable a lightweight percussive-suppression step for key detection by time-smoothing
@@ -280,71 +500,26 @@ pub struct AnalysisConfig {
     /// but uses a cheap moving-average rather than full iterative HPSS.
     ///
     /// Default: true.
-    pub enable_key_spectrogram_time_smoothing: bool,
+    pub spectrogram_time_smoothing: bool,
 
     /// Half-window size (in frames) for the key spectrogram time-smoothing.
     /// Effective window length is `2*margin + 1`.
     ///
     /// Default: 12 (≈ 12 * hop_size samples ≈ 140 ms at 44.1kHz with hop=512).
-    pub key_spectrogram_smooth_margin: usize,
-
-    /// Enable weighted key aggregation (frame weights based on tonality + energy).
-    /// Default: false since 1.3.0 (an unweighted sum scored better on the GiantSteps MTG Key
-    /// development set).
-    pub enable_key_frame_weighting: bool,
-
-    /// Minimum per-frame "tonalness" required to include the frame in key aggregation.
-    /// Tonalness is computed from chroma entropy and mapped to [0, 1].
-    /// Default: 0.0 (no hard gate; frames are weighted by tonalness instead).
-    pub key_min_tonalness: f32,
-
-    /// Exponent applied to tonalness when building frame weights (>= 0).
-    /// Default: 2.0.
-    pub key_tonalness_power: f32,
-
-    /// Exponent applied to normalized frame energy when building frame weights (>= 0).
-    /// Default: 0.50 (square-root weighting).
-    pub key_energy_power: f32,
+    pub spectrogram_smooth_margin: usize,
 
     /// Enable a harmonic-emphasized spectrogram for key detection via a time-smoothing-derived
     /// soft mask (cheap HPSS-inspired).
     ///
-    /// If enabled, key detection uses `harmonic_spectrogram_time_mask()` instead of raw/time-smoothed
-    /// magnitudes when extracting chroma.
+    /// If enabled, key detection extracts chroma from the magnitudes weighted by this soft mask,
+    /// instead of the raw or time-smoothed magnitudes.
     ///
     /// Default: true.
-    pub enable_key_harmonic_mask: bool,
+    pub harmonic_mask: bool,
 
     /// Soft-mask exponent \(p\) for harmonic masking (>= 1.0). Higher values produce harder masks.
     /// Default: 2.0.
-    pub key_harmonic_mask_power: f32,
-
-    /// Enable median-filter HPSS harmonic extraction for key detection (key-only).
-    ///
-    /// This is a more literature-standard HPSS step than `harmonic_spectrogram_time_mask()`.
-    /// We compute time- and frequency-median estimates on a **time-downsampled**, **band-limited**
-    /// spectrogram, build a soft mask, then apply it to the full-resolution spectrogram.
-    ///
-    /// Default: false (opt-in; more expensive).
-    pub enable_key_hpss_harmonic: bool,
-
-    /// Time-downsampling step for key HPSS (>= 1). Values like 2–6 greatly reduce cost.
-    /// Default: 4.
-    pub key_hpss_frame_step: usize,
-
-    /// Half-window size (in downsampled frames) for the HPSS harmonic (time) median filter.
-    /// Effective window length is `2*margin + 1` (in downsampled frames).
-    /// Default: 8.
-    pub key_hpss_time_margin: usize,
-
-    /// Half-window size (in frequency bins) for the HPSS percussive (frequency) median filter.
-    /// Effective window length is `2*margin + 1` bins.
-    /// Default: 8.
-    pub key_hpss_freq_margin: usize,
-
-    /// Soft-mask exponent \(p\) for HPSS masking (>= 1.0). Higher values produce harder masks.
-    /// Default: 2.0.
-    pub key_hpss_mask_power: f32,
+    pub harmonic_mask_power: f32,
 
     /// Enable a key-only STFT override (compute a separate STFT for key detection).
     ///
@@ -352,200 +527,16 @@ pub struct AnalysisConfig {
     /// A larger FFT size improves pitch precision at low frequencies where semitone spacing is small.
     ///
     /// Default: true (key detection uses its own 8192-point STFT).
-    pub enable_key_stft_override: bool,
+    pub stft_override: bool,
 
-    /// FFT frame size used for key-only STFT when `enable_key_stft_override` is true.
+    /// FFT frame size used for key-only STFT when `stft_override` is true. Must be at least 2
+    /// ([`AnalysisConfig::validate`]); values below 256 are raised to 256.
     /// Default: 8192.
-    pub key_stft_frame_size: usize,
+    pub stft_frame_size: usize,
 
-    /// Hop size used for key-only STFT when `enable_key_stft_override` is true.
+    /// Hop size used for key-only STFT when `stft_override` is true.
     /// Default: 512.
-    pub key_stft_hop_size: usize,
-
-    /// Enable log-frequency (semitone-aligned) spectrogram for key detection.
-    ///
-    /// This converts the linear STFT magnitude spectrogram into a log-frequency representation
-    /// where each bin corresponds to one semitone. This provides better pitch-class resolution
-    /// than mapping linear FFT bins to semitones, especially at low frequencies.
-    ///
-    /// When enabled, chroma extraction works directly on semitone bins (no frequency-to-semitone
-    /// mapping needed). HPCP is disabled when log-frequency is enabled (HPCP requires frequency
-    /// information for harmonic summation).
-    ///
-    /// Default: false (use linear STFT with frequency-to-semitone mapping).
-    pub enable_key_log_frequency: bool,
-
-    /// Enable beat-synchronous chroma extraction for key detection.
-    ///
-    /// This aligns chroma windows to beat boundaries instead of fixed-time frames, improving
-    /// harmonic coherence by aligning to musical structure. For each beat interval, chroma vectors
-    /// from all STFT frames within that interval are averaged.
-    ///
-    /// Requires a valid beat grid (falls back to frame-based chroma if beat grid is unavailable).
-    /// HPCP is disabled when beat-synchronous is enabled (HPCP requires frame-based processing).
-    ///
-    /// Default: false (use frame-based chroma extraction).
-    pub enable_key_beat_synchronous: bool,
-
-    /// Enable multi-scale key detection (ensemble voting across multiple time scales).
-    ///
-    /// This runs key detection at multiple segment lengths (short, medium, long) and aggregates
-    /// results using clarity-weighted voting. This captures both local and global key information,
-    /// improving robustness on tracks with key changes or varying harmonic stability.
-    ///
-    /// Default: false (use single-scale detection).
-    pub enable_key_multi_scale: bool,
-
-    /// Template set to use for key detection.
-    ///
-    /// - `KrumhanslKessler`: Krumhansl-Kessler (1982) templates (empirical, from listening experiments)
-    /// - `Temperley`: Temperley (1999) templates (statistical, from corpus analysis)
-    /// - `FaraldoBraw`: Faraldo (2017) profiles measured on electronic dance music, scored by
-    ///   correlation
-    ///
-    /// Default: `FaraldoBraw` since 1.3.0 (`KrumhanslKessler` before).
-    pub key_template_set: crate::features::key::templates::TemplateSet,
-
-    /// Enable ensemble key detection (combine K-K and Temperley template scores).
-    ///
-    /// This runs key detection with both template sets and combines their scores using
-    /// weighted voting. This ensemble approach can improve robustness by leveraging
-    /// complementary strengths of different template sets.
-    ///
-    /// Default: false (use single template set).
-    pub enable_key_ensemble: bool,
-
-    /// Weight for Krumhansl-Kessler scores in ensemble detection.
-    ///
-    /// Default: 0.5 (equal weight with Temperley).
-    pub key_ensemble_kk_weight: f32,
-
-    /// Weight for Temperley scores in ensemble detection.
-    ///
-    /// Default: 0.5 (equal weight with K-K).
-    pub key_ensemble_temperley_weight: f32,
-
-    /// Enable median key detection (detect key from multiple short segments and select median).
-    ///
-    /// This divides the track into multiple short overlapping segments, detects key for each
-    /// segment, and selects the median key (most common key across segments). This helps
-    /// handle brief modulations, breakdowns, or ambiguous sections.
-    ///
-    /// Default: false (use global key detection).
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub enable_key_median: bool,
-
-    /// Segment length (in frames) for median key detection.
-    ///
-    /// Default: 480 (~4 seconds at typical frame rates).
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub key_median_segment_length_frames: usize,
-
-    /// Segment hop size (in frames) for median key detection.
-    ///
-    /// Default: 120 (~1 second).
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub key_median_segment_hop_frames: usize,
-
-    /// Minimum number of segments required for median key detection.
-    ///
-    /// If fewer segments are available, falls back to global detection.
-    ///
-    /// Default: 3.
-    ///
-    /// Currently has no effect: the pipeline does not read this field.
-    pub key_median_min_segments: usize,
-
-    /// Segment lengths (in frames) for multi-scale key detection.
-    /// Multiple scales are processed and aggregated with clarity-weighted voting.
-    /// Default: [120, 360, 720] (approximately 2s, 6s, 12s at typical frame rates).
-    pub key_multi_scale_lengths: Vec<usize>,
-
-    /// Hop size (in frames) between segments for multi-scale detection.
-    /// Default: 60 (approximately 1s at typical frame rates).
-    pub key_multi_scale_hop: usize,
-
-    /// Minimum clarity threshold for including a segment in multi-scale aggregation.
-    /// Default: 0.20.
-    pub key_multi_scale_min_clarity: f32,
-
-    /// Optional weights for each scale in multi-scale detection (if empty, all scales weighted equally).
-    /// Length should match `key_multi_scale_lengths`. Default: empty (equal weights).
-    pub key_multi_scale_weights: Vec<f32>,
-
-    /// Enable per-track tuning compensation for key detection.
-    ///
-    /// This estimates a global detuning offset (in semitones, relative to A4=440Hz) from the
-    /// key spectrogram, then shifts semitone mapping by that offset during chroma extraction.
-    ///
-    /// Default: false (tuning estimation was unstable on real-world mixes).
-    pub enable_key_tuning_compensation: bool,
-
-    /// Maximum absolute tuning correction to apply (semitones).
-    /// Default: 0.08.
-    pub key_tuning_max_abs_semitones: f32,
-
-    /// Frame subsampling step used for tuning estimation (>= 1).
-    /// Default: 20.
-    pub key_tuning_frame_step: usize,
-
-    /// Relative threshold (fraction of per-frame peak) for selecting bins used in tuning estimation.
-    /// Default: 0.35.
-    pub key_tuning_peak_rel_threshold: f32,
-
-    /// Enable trimming the first/last fraction of frames for key detection.
-    ///
-    /// DJ tracks often have long beat-only intros/outros; trimming edges reduces percussive bias
-    /// without affecting tempo (tempo uses its own pipeline).
-    ///
-    /// Default: false (hard trimming removed useful harmonic content on some tracks).
-    pub enable_key_edge_trim: bool,
-
-    /// Fraction (0..0.49) to trim from the start and end (symmetric) when `enable_key_edge_trim` is true.
-    /// Default: 0.15 (use middle 70%).
-    pub key_edge_trim_fraction: f32,
-
-    /// Enable segment voting for key detection (windowed key detection + score accumulation).
-    ///
-    /// Rationale: long-form DJ tracks can modulate, have breakdowns, or contain beat-only sections.
-    /// Segment voting helps focus on harmonically stable portions without requiring full key-change tracking.
-    ///
-    /// Default: false since 1.3.0 (one global decision scored better on the GiantSteps MTG Key
-    /// development set).
-    pub enable_key_segment_voting: bool,
-
-    /// Segment length in chroma frames for key voting.
-    /// Default: 1024 (~11.9s at 44.1kHz, hop=512).
-    pub key_segment_len_frames: usize,
-
-    /// Segment hop/stride in frames for key voting.
-    /// Default: 512 (~50% overlap).
-    pub key_segment_hop_frames: usize,
-
-    /// Minimum clarity required to include a segment in voting (0..1).
-    /// Default: 0.20.
-    pub key_segment_min_clarity: f32,
-
-    /// Enable a conservative mode heuristic to reduce minor→major mistakes.
-    ///
-    /// Uses the 3rd degree (minor third vs major third) from the aggregated chroma to potentially
-    /// flip parallel mode, gated by a score-ratio threshold.
-    ///
-    /// Default: false.
-    pub enable_key_mode_heuristic: bool,
-
-    /// Required ratio margin for the 3rd-degree test (>=0). If `p(min3) > p(maj3) * (1+margin)`
-    /// we prefer minor (and vice versa for major).
-    /// Default: 0.00.
-    pub key_mode_third_ratio_margin: f32,
-
-    /// Only flip parallel mode if the alternate mode's template score is at least this ratio of
-    /// the best mode's score (0..1).
-    /// Default: 0.60.
-    pub key_mode_flip_min_score_ratio: f32,
+    pub stft_hop_size: usize,
 
     /// Enable HPCP-style pitch-class profile extraction for key detection.
     ///
@@ -553,227 +544,81 @@ pub struct AnalysisConfig {
     /// than raw STFT-bin chroma on real-world mixes.
     ///
     /// Default: true.
-    pub enable_key_hpcp: bool,
+    pub hpcp: bool,
 
     /// Number of spectral peaks per frame used for HPCP extraction.
     /// Default: 24.
-    pub key_hpcp_peaks_per_frame: usize,
+    pub hpcp_peaks_per_frame: usize,
 
     /// Number of harmonics per peak used for HPCP extraction.
     /// Default: 4.
-    pub key_hpcp_num_harmonics: usize,
+    pub hpcp_num_harmonics: usize,
 
     /// Harmonic decay factor applied per harmonic (0..1). Lower values emphasize fundamentals.
     /// Default: 0.60.
-    pub key_hpcp_harmonic_decay: f32,
+    pub hpcp_harmonic_decay: f32,
 
     /// Magnitude compression exponent for peak weights (0..1].
     /// Default: 0.50 (sqrt).
-    pub key_hpcp_mag_power: f32,
-
-    /// Enable spectral whitening (per-frame frequency-domain normalization) for HPCP peak picking.
-    ///
-    /// This suppresses timbral formants and broadband coloration, helping peaks corresponding to
-    /// harmonic partials stand out more consistently across mixes.
-    ///
-    /// Default: false.
-    pub enable_key_hpcp_whitening: bool,
-
-    /// Frequency smoothing window (in FFT bins) for HPCP whitening.
-    /// Larger values whiten more aggressively (more timbre suppression), but can also amplify noise.
-    ///
-    /// Default: 31.
-    pub key_hpcp_whitening_smooth_bins: usize,
-
-    /// Enable a bass-band HPCP blend (tonic reinforcement).
-    ///
-    /// Relative major/minor share pitch classes; bass/tonic emphasis can disambiguate mode in
-    /// dance music where the bassline strongly implies the tonic.
-    ///
-    /// Default: false (experimental).
-    pub enable_key_hpcp_bass_blend: bool,
-
-    /// Bass-band lower cutoff (Hz) for bass HPCP.
-    /// Default: 55.0.
-    pub key_hpcp_bass_fmin_hz: f32,
-
-    /// Bass-band upper cutoff (Hz) for bass HPCP.
-    /// Default: 300.0.
-    pub key_hpcp_bass_fmax_hz: f32,
-
-    /// Blend weight for bass HPCP (0..1). Final PCP = normalize((1-w)*full + w*bass).
-    /// Default: 0.35.
-    pub key_hpcp_bass_weight: f32,
-
-    /// Enable a minor-key harmonic bonus (leading-tone vs flat-7) when scoring templates.
-    ///
-    /// Many dance tracks in minor heavily use harmonic minor gestures (raised 7th). This bonus
-    /// nudges minor candidates whose pitch-class distribution supports a leading-tone.
-    ///
-    /// Default: false (experimental).
-    pub enable_key_minor_harmonic_bonus: bool,
-
-    /// Weight for the minor harmonic bonus. Internally scaled by the sum of frame weights so it
-    /// is comparable to the template-score scale.
-    ///
-    /// Default: 0.2.
-    pub key_minor_leading_tone_bonus_weight: f32,
-
-    // ML refinement
-    /// Enable ML refinement (requires the `ml` feature). Currently has no effect: ML refinement
-    /// is not implemented and the pipeline never reads this field.
-    #[cfg(feature = "ml")]
-    pub enable_ml_refinement: bool,
+    pub hpcp_mag_power: f32,
 }
 
-impl Default for AnalysisConfig {
+impl Default for KeyConfig {
     fn default() -> Self {
         Self {
-            min_amplitude_db: -40.0,
-            normalization: NormalizationMethod::Peak,
-            enable_normalization: true,
-            enable_silence_trimming: true,
-            enable_onset_consensus: true,
-            onset_threshold_percentile: 0.80,
-            onset_consensus_tolerance_ms: 50,
-            onset_consensus_weights: [0.25, 0.25, 0.25, 0.25],
-            enable_hpss_onsets: false,
-            hpss_margin: 10,
-            force_legacy_bpm: false,
-            enable_bpm_fusion: false,
-            enable_legacy_bpm_guardrails: true,
-            enable_tempogram_multi_resolution: true,
-            tempogram_multi_res_top_k: 25,
-            tempogram_multi_res_w512: 0.45,
-            tempogram_multi_res_w256: 0.35,
-            tempogram_multi_res_w1024: 0.20,
-            tempogram_multi_res_structural_discount: 0.85,
-            tempogram_multi_res_double_time_512_factor: 0.92,
-            tempogram_multi_res_margin_threshold: 0.08,
-            tempogram_multi_res_use_human_prior: false,
-            // HPSS percussive fallback is very expensive and (so far) has not shown consistent gains.
-            // Keep it opt-in to avoid multi-second outliers during batch runs.
-            enable_tempogram_percussive_fallback: false,
-            enable_tempogram_band_fusion: true,
-            // Default cutoffs (Hz): ~kick/bass fundamentals, then body/rhythm textures, then attacks.
-            tempogram_band_low_max_hz: 200.0,
-            tempogram_band_mid_max_hz: 2000.0,
-            tempogram_band_high_max_hz: 8000.0,
-            // Default weights: keep full-band as anchor, but allow bands to pull candidates into view.
-            tempogram_band_w_full: 0.40,
-            tempogram_band_w_low: 0.25,
-            tempogram_band_w_mid: 0.20,
-            tempogram_band_w_high: 0.15,
-            tempogram_band_seed_only: true,
-            tempogram_band_support_threshold: 0.25,
-            tempogram_band_consensus_bonus: 0.08,
-            // Novelty weighting defaults (tuned on 200-track validation):
-            // shift weight toward transient-heavy signals (energy/HFC) to reduce octave/subdivision traps.
-            tempogram_novelty_w_spectral: 0.30,
-            tempogram_novelty_w_energy: 0.35,
-            tempogram_novelty_w_hfc: 0.35,
-            tempogram_novelty_local_mean_window: 16,
-            tempogram_novelty_smooth_window: 5,
-            debug_track_id: None,
-            debug_gt_bpm: None,
-            debug_top_n: 5,
-            enable_tempogram_mel_novelty: true,
-            tempogram_mel_n_mels: 40,
-            tempogram_mel_fmin_hz: 30.0,
-            tempogram_mel_fmax_hz: 8000.0,
-            tempogram_mel_max_filter_bins: 2,
-            tempogram_mel_weight: 0.15,
-            tempogram_superflux_max_filter_bins: 4,
-            emit_tempogram_candidates: false,
-            tempogram_candidates_top_n: 10,
-            // Tuned defaults (empirical, small-batch): slightly wider preferred band and
-            // slightly less aggressive down-weighting while keeping a strong extreme penalty.
-            legacy_bpm_preferred_min: 72.0,
-            legacy_bpm_preferred_max: 168.0,
-            legacy_bpm_soft_min: 60.0,
-            legacy_bpm_soft_max: 210.0,
-            legacy_bpm_conf_mul_preferred: 1.30,
-            legacy_bpm_conf_mul_soft: 0.70,
-            legacy_bpm_conf_mul_extreme: 0.01,
-            min_bpm: 40.0, // Lowered from 60.0 to catch slower tracks (ballads, ambient, etc.)
-            max_bpm: 240.0, // Raised from 180.0 to catch high-tempo tracks (drum & bass, etc.)
-            bpm_resolution: 1.0,
-            frame_size: 2048,
-            hop_size: 512,
-            center_frequency: 440.0,
+            templates: TemplateSet::FaraldoBraw,
             soft_chroma_mapping: true,
             soft_mapping_sigma: 0.5,
             chroma_sharpening_power: 1.0, // No sharpening by default (can be enabled with 1.5-2.0)
-            enable_key_spectrogram_time_smoothing: true,
-            key_spectrogram_smooth_margin: 12,
-            enable_key_frame_weighting: false,
-            // Default: do not hard-gate frames by tonalness; use soft weighting instead.
-            key_min_tonalness: 0.0,
-            key_tonalness_power: 2.0,
-            key_energy_power: 0.50,
-            enable_key_harmonic_mask: true,
-            key_harmonic_mask_power: 2.0,
-            // Default: off. HPSS median filtering is more expensive than the cheap harmonic mask.
-            // Enable via CLI/validation when experimenting.
-            enable_key_hpss_harmonic: false,
-            key_hpss_frame_step: 4,
-            key_hpss_time_margin: 8,
-            key_hpss_freq_margin: 8,
-            key_hpss_mask_power: 2.0,
-            enable_key_stft_override: true,
-            key_stft_frame_size: 8192,
-            key_stft_hop_size: 512,
-            enable_key_log_frequency: false,
-            enable_key_beat_synchronous: false,
-            enable_key_multi_scale: false,
-            key_multi_scale_lengths: vec![120, 360, 720], // ~2s, 6s, 12s at typical frame rates
-            key_multi_scale_hop: 60,                      // ~1s
-            key_multi_scale_min_clarity: 0.20,
-            key_multi_scale_weights: vec![], // Equal weights by default
-            key_template_set: TemplateSet::FaraldoBraw,
-            enable_key_ensemble: false,
-            key_ensemble_kk_weight: 0.5,
-            key_ensemble_temperley_weight: 0.5,
-            enable_key_median: false,
-            key_median_segment_length_frames: 480, // ~4 seconds at typical frame rates
-            key_median_segment_hop_frames: 120,    // ~1 second
-            key_median_min_segments: 3,
-            // Default: off. Tuning estimation can be unstable on real-world mixes without a more
-            // peak/partial-aware frontend (HPCP/CQT). Keep available for experimentation.
-            enable_key_tuning_compensation: false,
-            key_tuning_max_abs_semitones: 0.08,
-            key_tuning_frame_step: 20,
-            key_tuning_peak_rel_threshold: 0.35,
-            // Default: off. Hard edge trimming can remove useful harmonic content on some tracks.
-            // Prefer harmonic masking + frame weighting; keep edge-trim available for experimentation.
-            enable_key_edge_trim: false,
-            key_edge_trim_fraction: 0.15,
-            enable_key_segment_voting: false,
-            key_segment_len_frames: 1024,
-            key_segment_hop_frames: 512,
-            key_segment_min_clarity: 0.20,
-            enable_key_mode_heuristic: false,
-            // NOTE: Aggressive defaults for Phase 1F DJ validation: minor keys were frequently
-            // predicted as major. Keep these tunable via CLI/validation.
-            key_mode_third_ratio_margin: 0.00,
-            key_mode_flip_min_score_ratio: 0.60,
-            enable_key_hpcp: true,
-            key_hpcp_peaks_per_frame: 24,
-            key_hpcp_num_harmonics: 4,
-            key_hpcp_harmonic_decay: 0.60,
-            key_hpcp_mag_power: 0.50,
-            enable_key_hpcp_whitening: false,
-            key_hpcp_whitening_smooth_bins: 31,
-            // Experimental: tonic reinforcement can backfire if the bass is not stably pitched.
-            enable_key_hpcp_bass_blend: false,
-            key_hpcp_bass_fmin_hz: 55.0,
-            key_hpcp_bass_fmax_hz: 300.0,
-            key_hpcp_bass_weight: 0.35,
-            // Experimental: can easily over-bias the result on real-world mixes.
-            enable_key_minor_harmonic_bonus: false,
-            key_minor_leading_tone_bonus_weight: 0.2,
-            #[cfg(feature = "ml")]
-            enable_ml_refinement: false,
+            spectrogram_time_smoothing: true,
+            spectrogram_smooth_margin: 12,
+            harmonic_mask: true,
+            harmonic_mask_power: 2.0,
+            stft_override: true,
+            stft_frame_size: 8192,
+            stft_hop_size: 512,
+            hpcp: true,
+            hpcp_peaks_per_frame: 24,
+            hpcp_num_harmonics: 4,
+            hpcp_harmonic_decay: 0.60,
+            hpcp_mag_power: 0.50,
+        }
+    }
+}
+
+/// Debug output for validation and tuning. Off by default; changes no result.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct DiagnosticsConfig {
+    /// If set, the `analyze_file` example passes this track ID through to the
+    /// multi-resolution fusion so it can print detailed scoring diagnostics. Default: `None`.
+    pub track_id: Option<u32>,
+    /// Optional reference (ground-truth) BPM passed alongside `track_id`. Default: `None`.
+    pub reference_bpm: Option<f32>,
+    /// Number of top candidates per hop to print when `track_id` is set. Default: 5.
+    pub top_n: usize,
+
+    /// Emit the tempogram BPM candidate list (top-N) into `AnalysisMetadata` for
+    /// validation/tuning.
+    ///
+    /// Default: false (avoid bloating outputs in normal use).
+    pub emit_tempo_candidates: bool,
+
+    /// Maximum number of tempogram candidates to emit when `emit_tempo_candidates` is enabled:
+    /// the highest-scoring ones, best first. 0 emits an empty list. The list can be shorter
+    /// (at most `tempo.tempogram.multi_res_top_k` when the multi-resolution result is used).
+    /// The analysis doesn't depend on it. Default: 10.
+    pub tempo_candidates_top_n: usize,
+}
+
+impl Default for DiagnosticsConfig {
+    fn default() -> Self {
+        Self {
+            track_id: None,
+            reference_bpm: None,
+            top_n: 5,
+            emit_tempo_candidates: false,
+            tempo_candidates_top_n: 10,
         }
     }
 }

@@ -19,6 +19,7 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::novelty::{spectral_flux_novelty, energy_flux_novelty, hfc_novelty, combined_novelty};
 //!
 //! // magnitude_spec_frames is a spectrogram: Vec<Vec<f32>> where each inner Vec is a frame
@@ -28,6 +29,7 @@
 //! let energy = energy_flux_novelty(&magnitude_spec_frames)?;
 //! let hfc = hfc_novelty(&magnitude_spec_frames, 44100)?;
 //! let combined = combined_novelty(&spectral, &energy, &hfc);
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 

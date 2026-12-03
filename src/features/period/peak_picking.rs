@@ -30,11 +30,13 @@ const EPSILON: f32 = 1e-10;
 /// # Example
 ///
 /// ```
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::period::peak_picking::find_peaks;
 ///
 /// let signal = vec![0.0, 0.5, 1.0, 0.7, 0.3, 0.9, 0.2];
 /// let peaks = find_peaks(&signal, 0.5, 2);
 /// // Returns peaks at indices 2 (value 1.0) and 5 (value 0.9)
+/// # }
 /// ```
 pub fn find_peaks(signal: &[f32], threshold: f32, min_distance: usize) -> Vec<(usize, f32)> {
     log::debug!(

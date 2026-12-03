@@ -1,20 +1,20 @@
 use crate::config::AnalysisConfig;
 use crate::error::AnalysisError;
 
-#[derive(Debug, Default)]
-pub(crate) struct TempoDiagnostics {
-    pub candidates: Option<Vec<crate::analysis::result::TempoCandidateDebug>>,
-    pub multi_res_triggered: Option<bool>,
-    pub multi_res_used: Option<bool>,
-    pub percussive_triggered: Option<bool>,
-    pub percussive_used: Option<bool>,
-}
+use crate::analysis::result::{TempoDiagnostics, TempoEstimator};
 
 pub(crate) struct TempoStage {
     /// BPM after v1.1 refinement; 0.0 when no estimate.
     pub bpm: f32,
     pub bpm_confidence: f32,
     pub diagnostics: TempoDiagnostics,
+    /// The legacy (onset-interval) estimator was called: it had two or more onsets.
+    pub ran_legacy: bool,
+    /// The tempogram estimator was called (the spectrogram was not empty).
+    pub ran_tempogram: bool,
+    /// Fraction of onset clusters confirmed by at least two detectors; `None` when consensus
+    /// is off, fails or finds no clusters.
+    pub onset_consensus: Option<f32>,
 }
 
 pub(crate) fn estimate_tempo(
@@ -34,8 +34,9 @@ pub(crate) fn estimate_tempo(
     // The beat tracker computes its own onset strength (since 1.4.0). Since we will compare
     // or integrate legacy and tempogram estimates, we want the best onsets we can get.
     let mut onsets_for_legacy: Vec<usize> = energy_onsets.clone();
+    let mut onset_consensus: Option<f32> = None;
 
-    if config.enable_onset_consensus && !magnitude_spec_frames.is_empty() {
+    if config.onset.consensus && !magnitude_spec_frames.is_empty() {
         use crate::features::onset::consensus::{vote_onsets, OnsetConsensus};
         use crate::features::onset::hfc::detect_hfc_onsets;
         use crate::features::onset::spectral_flux::detect_spectral_flux_onsets;
@@ -53,7 +54,7 @@ pub(crate) fn estimate_tempo(
 
         let spectral_onsets_frames = match detect_spectral_flux_onsets(
             magnitude_spec_frames,
-            config.onset_threshold_percentile,
+            config.onset.threshold_percentile,
         ) {
             Ok(v) => v,
             Err(e) => {
@@ -70,7 +71,7 @@ pub(crate) fn estimate_tempo(
         let hfc_onsets_frames = match detect_hfc_onsets(
             magnitude_spec_frames,
             sample_rate,
-            config.onset_threshold_percentile,
+            config.onset.threshold_percentile,
         ) {
             Ok(v) => v,
             Err(e) => {
@@ -81,40 +82,27 @@ pub(crate) fn estimate_tempo(
         let hfc_onsets_samples =
             to_samples(hfc_onsets_frames, config.hop_size, trimmed_samples.len());
 
-        let hpss_onsets_samples = if config.enable_hpss_onsets {
-            use crate::features::onset::hpss::{detect_hpss_onsets, hpss_decompose};
-            match hpss_decompose(magnitude_spec_frames, config.hpss_margin)
-                .and_then(|(_, p)| detect_hpss_onsets(&p, config.onset_threshold_percentile))
-            {
-                Ok(hpss_frames) => to_samples(hpss_frames, config.hop_size, trimmed_samples.len()),
-                Err(e) => {
-                    log::warn!("HPSS onset detection failed: {}", e);
-                    Vec::new()
-                }
-            }
-        } else {
-            Vec::new()
-        };
-
         log::debug!(
-            "Onset detectors: energy_flux(samples)={}, spectral_flux(samples)={}, hfc(samples)={}, hpss(samples)={}",
+            "Onset detectors: energy_flux(samples)={}, spectral_flux(samples)={}, hfc(samples)={}",
             energy_onsets.len(),
             spectral_onsets_samples.len(),
-            hfc_onsets_samples.len(),
-            hpss_onsets_samples.len()
+            hfc_onsets_samples.len()
         );
 
         let consensus = OnsetConsensus {
             energy_flux: energy_onsets.clone(),
             spectral_flux: spectral_onsets_samples,
             hfc: hfc_onsets_samples,
-            hpss: hpss_onsets_samples,
+            hpss: Vec::new(),
         };
 
+        // Equal weights. The weights only set each cluster's `confidence`, which this
+        // pipeline doesn't read: it keeps the onsets found by at least 2 methods
+        // (`voted_by`) and sorts them by time. (Slot 4 was the removed HPSS onsets.)
         match vote_onsets(
             consensus,
-            config.onset_consensus_weights,
-            config.onset_consensus_tolerance_ms,
+            [0.25; 4],
+            config.onset.consensus_tolerance_ms,
             sample_rate,
         ) {
             Ok(candidates) => {
@@ -131,6 +119,10 @@ pub(crate) fn estimate_tempo(
                 let mut any: Vec<usize> = candidates.iter().map(|c| c.time_samples).collect();
                 any.sort_unstable();
                 any.dedup();
+
+                if !candidates.is_empty() {
+                    onset_consensus = Some(strong.len() as f32 / candidates.len() as f32);
+                }
 
                 let chosen = if !strong.is_empty() { strong } else { any };
                 if !chosen.is_empty() {
@@ -151,53 +143,20 @@ pub(crate) fn estimate_tempo(
         }
     }
 
-    // BPM estimation: tempogram (Phase 1F) + legacy (Phase 1B), optionally fused
-    let legacy_estimate = {
-        use crate::features::period::{
-            estimate_bpm, estimate_bpm_with_guardrails, LegacyBpmGuardrails,
-        };
-        if onsets_for_legacy.len() >= 2 {
-            if config.enable_legacy_bpm_guardrails {
-                let guardrails = LegacyBpmGuardrails {
-                    preferred_min: config.legacy_bpm_preferred_min,
-                    preferred_max: config.legacy_bpm_preferred_max,
-                    soft_min: config.legacy_bpm_soft_min,
-                    soft_max: config.legacy_bpm_soft_max,
-                    mul_preferred: config.legacy_bpm_conf_mul_preferred,
-                    mul_soft: config.legacy_bpm_conf_mul_soft,
-                    mul_extreme: config.legacy_bpm_conf_mul_extreme,
-                };
-                estimate_bpm_with_guardrails(
-                    &onsets_for_legacy,
-                    sample_rate,
-                    config.hop_size,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
-                    guardrails,
-                )?
-            } else {
-                estimate_bpm(
-                    &onsets_for_legacy,
-                    sample_rate,
-                    config.hop_size,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
-                )?
-            }
-        } else {
-            None
-        }
+    // BPM estimation: tempogram (Phase 1F) + legacy (Phase 1B), the tempogram is preferred
+    let ran_legacy = onsets_for_legacy.len() >= 2;
+    let legacy = if ran_legacy {
+        legacy_estimate(&onsets_for_legacy, sample_rate, config)
+    } else {
+        None
     };
 
     let mut tempogram_candidates: Option<Vec<crate::analysis::result::TempoCandidateDebug>> = None;
     let mut tempogram_multi_res_triggered: Option<bool> = None;
     let mut tempogram_multi_res_used: Option<bool> = None;
-    let mut tempogram_percussive_triggered: Option<bool> = None;
-    let mut tempogram_percussive_used: Option<bool> = None;
 
-    let tempogram_estimate = if !config.force_legacy_bpm && !magnitude_spec_frames.is_empty() {
+    let ran_tempogram = !magnitude_spec_frames.is_empty();
+    let tempogram_estimate = if ran_tempogram {
         use crate::analysis::result::TempoCandidateDebug;
         use crate::features::period::multi_resolution::multi_resolution_tempogram_from_samples;
         use crate::features::period::tempogram::{
@@ -206,55 +165,61 @@ pub(crate) fn estimate_tempo(
             estimate_bpm_tempogram_with_candidates_band_fusion, TempogramBandFusionConfig,
         };
 
+        let t = &config.tempo.tempogram;
         let band_cfg = TempogramBandFusionConfig {
-            enabled: config.enable_tempogram_band_fusion,
-            low_max_hz: config.tempogram_band_low_max_hz,
-            mid_max_hz: config.tempogram_band_mid_max_hz,
-            high_max_hz: config.tempogram_band_high_max_hz,
-            w_full: config.tempogram_band_w_full,
-            w_low: config.tempogram_band_w_low,
-            w_mid: config.tempogram_band_w_mid,
-            w_high: config.tempogram_band_w_high,
-            seed_only: config.tempogram_band_seed_only,
-            support_threshold: config.tempogram_band_support_threshold,
-            consensus_bonus: config.tempogram_band_consensus_bonus,
-            enable_mel: config.enable_tempogram_mel_novelty,
-            mel_n_mels: config.tempogram_mel_n_mels,
-            mel_fmin_hz: config.tempogram_mel_fmin_hz,
-            mel_fmax_hz: config.tempogram_mel_fmax_hz,
-            mel_max_filter_bins: config.tempogram_mel_max_filter_bins,
-            w_mel: config.tempogram_mel_weight,
-            novelty_w_spectral: config.tempogram_novelty_w_spectral,
-            novelty_w_energy: config.tempogram_novelty_w_energy,
-            novelty_w_hfc: config.tempogram_novelty_w_hfc,
-            novelty_local_mean_window: config.tempogram_novelty_local_mean_window,
-            novelty_smooth_window: config.tempogram_novelty_smooth_window,
-            debug_track_id: config.debug_track_id,
-            debug_gt_bpm: config.debug_gt_bpm,
-            debug_top_n: config.debug_top_n,
-            superflux_max_filter_bins: config.tempogram_superflux_max_filter_bins,
+            enabled: t.band_fusion,
+            low_max_hz: t.band_low_max_hz,
+            mid_max_hz: t.band_mid_max_hz,
+            high_max_hz: t.band_high_max_hz,
+            w_full: t.band_w_full,
+            w_low: t.band_w_low,
+            w_mid: t.band_w_mid,
+            w_high: t.band_w_high,
+            seed_only: t.band_seed_only,
+            support_threshold: t.band_support_threshold,
+            consensus_bonus: t.band_consensus_bonus,
+            enable_mel: t.mel_novelty,
+            mel_n_mels: t.mel_n_mels,
+            mel_fmin_hz: t.mel_fmin_hz,
+            mel_fmax_hz: t.mel_fmax_hz,
+            mel_max_filter_bins: t.mel_max_filter_bins,
+            w_mel: t.mel_weight,
+            novelty_w_spectral: t.novelty_w_spectral,
+            novelty_w_energy: t.novelty_w_energy,
+            novelty_w_hfc: t.novelty_w_hfc,
+            novelty_local_mean_window: t.novelty_local_mean_window,
+            novelty_smooth_window: t.novelty_smooth_window,
+            debug_track_id: config.diagnostics.track_id,
+            debug_gt_bpm: config.diagnostics.reference_bpm,
+            debug_top_n: config.diagnostics.top_n,
+            superflux_max_filter_bins: t.superflux_max_filter_bins,
         };
 
-        let use_aux_variants = config.enable_tempogram_band_fusion
-            || config.enable_tempogram_mel_novelty
-            || config.tempogram_band_consensus_bonus > 0.0;
+        let use_aux_variants = config.tempo.tempogram.band_fusion
+            || config.tempo.tempogram.mel_novelty
+            || config.tempo.tempogram.band_consensus_bonus > 0.0;
 
-        if config.enable_tempogram_multi_resolution {
+        if config.tempo.tempogram.multi_resolution {
             // Run single-resolution tempogram first; only escalate to multi-resolution
             // when the result looks ambiguous (prevents global regressions).
-            let base_top_n = config
-                .tempogram_candidates_top_n
-                .max(config.tempogram_multi_res_top_k)
-                .max(10);
+            // The ambiguity check below reads the top `analysis_top_n` base candidates. The
+            // diagnostics limit only sets how many are fetched for the emitted list, so it
+            // can't change the result.
+            let analysis_top_n = config.tempo.tempogram.multi_res_top_k.max(10);
+            let base_top_n = if config.diagnostics.emit_tempo_candidates {
+                analysis_top_n.max(config.diagnostics.tempo_candidates_top_n)
+            } else {
+                analysis_top_n
+            };
 
             let base_call = if use_aux_variants {
                 estimate_bpm_tempogram_with_candidates_band_fusion(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                     base_top_n,
                     band_cfg.clone(),
                 )
@@ -263,9 +228,9 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                     base_top_n,
                 )
             };
@@ -294,16 +259,17 @@ pub(crate) fn estimate_tempo(
                         best
                     }
 
-                    let tol = 2.0f32.max(config.bpm_resolution);
-                    let s_base = cand_support(&base_cands, base_est.bpm, tol);
-                    let s_2x = cand_support(&base_cands, base_est.bpm * 2.0, tol);
-                    let s_half = cand_support(&base_cands, base_est.bpm * 0.5, tol);
+                    let tol = 2.0f32.max(config.tempo.bpm_resolution);
+                    let analysis_cands = &base_cands[..base_cands.len().min(analysis_top_n)];
+                    let s_base = cand_support(analysis_cands, base_est.bpm, tol);
+                    let s_2x = cand_support(analysis_cands, base_est.bpm * 2.0, tol);
+                    let s_half = cand_support(analysis_cands, base_est.bpm * 0.5, tol);
                     let family_competes = (s_2x > 0.0 && s_2x >= s_base * 0.90)
                         || (s_half > 0.0 && s_half >= s_base * 0.90);
 
                     // IMPORTANT: Our tempogram "confidence" is currently conservative and can be low even
                     // for correct tempos. If we use a generic confidence threshold, we end up escalating
-                    // on nearly every track (catastrophic for performance, especially with HPSS).
+                    // on nearly every track (catastrophic for performance).
                     //
                     // For now, only escalate in the known tempo-family trap zones. We'll widen this later
                     // once we have a better uncertainty measure.
@@ -321,9 +287,9 @@ pub(crate) fn estimate_tempo(
                     // Instrumentation: "triggered" means we *considered* escalation, not just "base looks ambiguous".
                     tempogram_multi_res_triggered = Some(ambiguous);
 
-                    if let Some(track_id) = config.debug_track_id {
+                    if let Some(track_id) = config.diagnostics.track_id {
                         eprintln!("\n=== DEBUG base tempogram (track_id={}) ===", track_id);
-                        if let Some(gt) = config.debug_gt_bpm {
+                        if let Some(gt) = config.diagnostics.reference_bpm {
                             eprintln!("GT bpm: {:.3}", gt);
                         }
                         eprintln!(
@@ -354,21 +320,21 @@ pub(crate) fn estimate_tempo(
                     let mut used_mr = false;
 
                     if ambiguous {
+                        let t = &config.tempo.tempogram;
                         match multi_resolution_tempogram_from_samples(
                             trimmed_samples,
                             sample_rate,
                             config.frame_size,
-                            config.min_bpm,
-                            config.max_bpm,
-                            config.bpm_resolution,
-                            config.tempogram_multi_res_top_k,
-                            config.tempogram_multi_res_w512,
-                            config.tempogram_multi_res_w256,
-                            config.tempogram_multi_res_w1024,
-                            config.tempogram_multi_res_structural_discount,
-                            config.tempogram_multi_res_double_time_512_factor,
-                            config.tempogram_multi_res_margin_threshold,
-                            config.tempogram_multi_res_use_human_prior,
+                            config.tempo.min_bpm,
+                            config.tempo.max_bpm,
+                            config.tempo.bpm_resolution,
+                            t.multi_res_top_k,
+                            t.multi_res_w512,
+                            t.multi_res_w256,
+                            t.multi_res_w1024,
+                            t.multi_res_structural_discount,
+                            t.multi_res_double_time_512_factor,
+                            t.multi_res_margin_threshold,
                             Some(band_cfg.clone()),
                         ) {
                             Ok((mr_est, mr_cands_512)) => {
@@ -407,12 +373,12 @@ pub(crate) fn estimate_tempo(
                                     used_mr = true;
                                 }
 
-                                if let Some(track_id) = config.debug_track_id {
+                                if let Some(track_id) = config.diagnostics.track_id {
                                     eprintln!(
                                         "\n=== DEBUG multi-res decision (track_id={}) ===",
                                         track_id
                                     );
-                                    if let Some(gt) = config.debug_gt_bpm {
+                                    if let Some(gt) = config.diagnostics.reference_bpm {
                                         eprintln!("GT bpm: {:.3}", gt);
                                     }
                                     eprintln!(
@@ -442,113 +408,14 @@ pub(crate) fn estimate_tempo(
                     }
                     tempogram_multi_res_used = Some(used_mr);
 
-                    // Percussive-only fallback (HPSS) for ambiguous cases (generation improvement).
-                    //
-                    // Important: HPSS is expensive. We only run it when we are in the classic
-                    // low-tempo ambiguity zone where sustained harmonic content commonly causes
-                    // half/double-time traps.
-                    let percussive_needed = ambiguous && trap_low;
-                    tempogram_percussive_triggered = Some(percussive_needed);
-
-                    if config.enable_tempogram_percussive_fallback && percussive_needed {
-                        use crate::features::onset::hpss::hpss_decompose;
-
-                        // Decompose the already computed spectrogram at the base hop_size.
-                        match hpss_decompose(magnitude_spec_frames, config.hpss_margin) {
-                            Ok((_h, p)) => {
-                                // Re-run tempogram on percussive component.
-                                let p_call = if use_aux_variants {
-                                    estimate_bpm_tempogram_with_candidates_band_fusion(
-                                        &p,
-                                        sample_rate,
-                                        config.hop_size as u32,
-                                        config.min_bpm,
-                                        config.max_bpm,
-                                        config.bpm_resolution,
-                                        base_top_n,
-                                        band_cfg.clone(),
-                                    )
-                                } else {
-                                    estimate_bpm_tempogram_with_candidates(
-                                        &p,
-                                        sample_rate,
-                                        config.hop_size as u32,
-                                        config.min_bpm,
-                                        config.max_bpm,
-                                        config.bpm_resolution,
-                                        base_top_n,
-                                    )
-                                };
-
-                                match p_call {
-                                    Ok((p_est, p_cands)) => {
-                                        // Accept percussive estimate only when it is a tempo-family move
-                                        // and does not promote sane tempos into extremes.
-                                        let rel = if chosen_est.bpm > 1e-6 {
-                                            (p_est.bpm / chosen_est.bpm)
-                                                .max(chosen_est.bpm / p_est.bpm)
-                                        } else {
-                                            1.0
-                                        };
-                                        let family_related = (rel - 2.0).abs() < 0.05
-                                            || (rel - 1.5).abs() < 0.05
-                                            || (rel - (4.0 / 3.0)).abs() < 0.05
-                                            || (rel - (3.0 / 2.0)).abs() < 0.05
-                                            || (rel - (2.0 / 3.0)).abs() < 0.05
-                                            || (rel - (3.0 / 4.0)).abs() < 0.05;
-
-                                        let forbid_promote_high =
-                                            chosen_est.bpm <= 180.0 && p_est.bpm > 180.0;
-
-                                        // Slightly more permissive acceptance in the low-tempo trap region:
-                                        // if percussive yields a coherent 2× tempo in a common range, take it
-                                        // even if confidence is only marginally better.
-                                        let base_low_trap = trap_low || base_est.bpm < 95.0;
-                                        let percussive_in_common =
-                                            p_est.bpm >= 70.0 && p_est.bpm <= 180.0;
-
-                                        let p_better = !forbid_promote_high
-                                            && family_related
-                                            && percussive_in_common
-                                            && (p_est.confidence >= chosen_est.confidence + 0.04
-                                                || (base_low_trap
-                                                    && p_est.confidence
-                                                        >= chosen_est.confidence * 0.85)
-                                                || (p_est.method_agreement
-                                                    > chosen_est.method_agreement
-                                                    && p_est.confidence
-                                                        >= chosen_est.confidence * 0.92));
-
-                                        if p_better {
-                                            chosen_est = p_est;
-                                            chosen_cands = p_cands;
-                                            tempogram_percussive_used = Some(true);
-                                        } else {
-                                            tempogram_percussive_used = Some(false);
-                                        }
-                                    }
-                                    Err(e) => {
-                                        log::debug!("Percussive tempogram fallback failed: {}", e);
-                                        tempogram_percussive_used = Some(false);
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                log::debug!(
-                                    "HPSS decomposition for percussive tempogram failed: {}",
-                                    e
-                                );
-                                tempogram_percussive_used = Some(false);
-                            }
-                        }
-                    } else if config.enable_tempogram_percussive_fallback {
-                        tempogram_percussive_used = Some(false);
-                    }
-
-                    if config.emit_tempogram_candidates {
+                    if config.diagnostics.emit_tempo_candidates {
+                        // Both lists are sorted by score, best first, so this keeps the
+                        // `tempo_candidates_top_n` best (none for 0). The estimate above is
+                        // already made.
                         tempogram_candidates = Some(
                             chosen_cands
                                 .into_iter()
+                                .take(config.diagnostics.tempo_candidates_top_n)
                                 .map(|c| TempoCandidateDebug {
                                     bpm: c.bpm,
                                     score: c.score,
@@ -575,16 +442,16 @@ pub(crate) fn estimate_tempo(
                     None
                 }
             }
-        } else if config.emit_tempogram_candidates {
+        } else if config.diagnostics.emit_tempo_candidates {
             let call = if use_aux_variants {
                 estimate_bpm_tempogram_with_candidates_band_fusion(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
-                    config.tempogram_candidates_top_n,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
+                    config.diagnostics.tempo_candidates_top_n,
                     band_cfg.clone(),
                 )
             } else {
@@ -592,10 +459,10 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
-                    config.tempogram_candidates_top_n,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
+                    config.diagnostics.tempo_candidates_top_n,
                 )
             };
 
@@ -633,9 +500,9 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                     band_cfg.clone(),
                 )
             } else {
@@ -643,9 +510,9 @@ pub(crate) fn estimate_tempo(
                     magnitude_spec_frames,
                     sample_rate,
                     config.hop_size as u32,
-                    config.min_bpm,
-                    config.max_bpm,
-                    config.bpm_resolution,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                    config.tempo.bpm_resolution,
                 )
             };
 
@@ -666,101 +533,19 @@ pub(crate) fn estimate_tempo(
             }
         }
     } else {
-        if config.force_legacy_bpm {
-            log::debug!("Forcing legacy BPM estimation (force_legacy_bpm=true)");
-        } else if magnitude_spec_frames.is_empty() {
-            log::warn!("Could not compute STFT for tempogram");
-        }
+        log::warn!("Could not compute STFT for tempogram");
         None
     };
 
-    let (bpm, bpm_confidence) = if config.force_legacy_bpm {
-        legacy_estimate
-            .as_ref()
-            .map(|e| (e.bpm, e.confidence))
-            .unwrap_or((0.0, 0.0))
-    } else if config.enable_bpm_fusion {
-        // Fusion (safe validator mode):
-        // - **Never** override the tempogram BPM (so fusion cannot regress BPM accuracy).
-        // - Use legacy only to adjust *confidence* and emit diagnostics.
-        let (t_bpm, t_conf, t_agree) = tempogram_estimate
-            .as_ref()
-            .map(|e| (e.bpm, e.confidence, e.method_agreement))
-            .unwrap_or((0.0, 0.0, 0));
-        let (l_bpm, l_conf_raw) = legacy_estimate
-            .as_ref()
-            .map(|e| (e.bpm, e.confidence))
-            .unwrap_or((0.0, 0.0));
-        let l_conf = l_conf_raw.clamp(0.0, 1.0);
-
-        // If tempogram is unavailable, fall back to legacy (guardrailed).
-        if t_bpm <= 0.0 {
-            legacy_estimate
-                .as_ref()
-                .map(|e| (e.bpm, e.confidence))
-                .unwrap_or((0.0, 0.0))
-        } else {
-            let tol = 2.0f32;
-            let mut conf = t_conf.clamp(0.0, 1.0);
-
-            // Agreement / validation scoring between legacy and tempogram BPMs.
-            let agreement = if l_bpm > 0.0 {
-                // Allow common metrical ambiguity relations without forcing an override.
-                let diffs = [
-                    (l_bpm - t_bpm).abs(),
-                    (l_bpm - (t_bpm * 0.5)).abs(),
-                    (l_bpm - (t_bpm * 2.0)).abs(),
-                    (l_bpm - (t_bpm * (2.0 / 3.0))).abs(),
-                    (l_bpm - (t_bpm * (3.0 / 2.0))).abs(),
-                ];
-                diffs.into_iter().any(|d| d <= tol)
-            } else {
-                false
-            };
-
-            if agreement {
-                // Modest boost when legacy is consistent (even if it’s at a different metrical level).
-                let boost = 0.12 * l_conf;
-                conf = (conf + boost).clamp(0.0, 1.0);
-                log::debug!(
-                    "BPM fusion (validator): tempogram {:.2} kept; legacy {:.2} validates (agree≈true); conf {:.3}->{:.3}; temp_agree={}",
-                    t_bpm,
-                    l_bpm,
-                    t_conf,
-                    conf,
-                    t_agree
-                );
-            } else if l_bpm > 0.0 {
-                // If legacy strongly disagrees, slightly down-weight confidence.
-                // This helps downstream beat-tracking avoid over-trusting borderline tempos,
-                // while preserving the tempogram BPM choice.
-                conf = (conf * 0.90).clamp(0.0, 1.0);
-                log::debug!(
-                    "BPM fusion (validator): tempogram {:.2} kept; legacy {:.2} disagrees; conf {:.3}->{:.3}; temp_agree={}",
-                    t_bpm,
-                    l_bpm,
-                    t_conf,
-                    conf,
-                    t_agree
-                );
-            } else {
-                log::debug!(
-                    "BPM fusion (validator): tempogram {:.2} kept; no legacy estimate available; temp_agree={}",
-                    t_bpm,
-                    t_agree
-                );
-            }
-
-            (t_bpm, conf)
-        }
+    // Tempogram first; the legacy estimate only if the tempogram fails.
+    let (bpm, bpm_confidence, selected) = if let Some(e) = tempogram_estimate.as_ref() {
+        (e.bpm, e.confidence, Some(TempoEstimator::Tempogram))
+    } else if let Some(e) = legacy.as_ref() {
+        (e.bpm, e.confidence, Some(TempoEstimator::LegacyTempo))
     } else {
-        // Default behavior: tempogram first; legacy fallback only if tempogram fails.
-        tempogram_estimate
-            .as_ref()
-            .map(|e| (e.bpm, e.confidence))
-            .or_else(|| legacy_estimate.as_ref().map(|e| (e.bpm, e.confidence)))
-            .unwrap_or((0.0, 0.0))
+        (0.0, 0.0, None)
     };
+    let selected = selected.filter(|_| bpm > 0.0);
 
     // v1.1: fine BPM refinement. The estimators above choose the tempo family but are only
     // precise to about one novelty frame (several BPM near 128–175). Refine within ±3 %
@@ -772,7 +557,14 @@ pub(crate) fn estimate_tempo(
         match spectral_flux_novelty(magnitude_spec_frames)
             .ok()
             .and_then(|nov| {
-                refine_bpm_within(&nov, frame_rate, bpm, 0.03, config.min_bpm, config.max_bpm)
+                refine_bpm_within(
+                    &nov,
+                    frame_rate,
+                    bpm,
+                    0.03,
+                    config.tempo.min_bpm,
+                    config.tempo.max_bpm,
+                )
             }) {
             Some(r) => {
                 log::debug!(
@@ -800,11 +592,94 @@ pub(crate) fn estimate_tempo(
             0.0
         },
         diagnostics: TempoDiagnostics {
+            selected,
             candidates: tempogram_candidates,
             multi_res_triggered: tempogram_multi_res_triggered,
             multi_res_used: tempogram_multi_res_used,
-            percussive_triggered: tempogram_percussive_triggered,
-            percussive_used: tempogram_percussive_used,
         },
+        ran_legacy,
+        ran_tempogram,
+        onset_consensus,
     })
+}
+
+/// The legacy (onset-interval) estimate, or `None` when it finds no tempo or its estimators
+/// reject the input. An estimator error is logged and does not fail the analysis: the
+/// tempogram estimate, if any, is used instead.
+fn legacy_estimate(
+    onsets: &[usize],
+    sample_rate: u32,
+    config: &AnalysisConfig,
+) -> Option<crate::features::period::BpmEstimate> {
+    use crate::features::period::{
+        estimate_bpm, estimate_bpm_with_guardrails, LegacyBpmGuardrails,
+    };
+    let result = if config.tempo.legacy.guardrails {
+        let guardrails = LegacyBpmGuardrails {
+            preferred_min: config.tempo.legacy.preferred_min,
+            preferred_max: config.tempo.legacy.preferred_max,
+            soft_min: config.tempo.legacy.soft_min,
+            soft_max: config.tempo.legacy.soft_max,
+            mul_preferred: config.tempo.legacy.conf_mul_preferred,
+            mul_soft: config.tempo.legacy.conf_mul_soft,
+            mul_extreme: config.tempo.legacy.conf_mul_extreme,
+        };
+        estimate_bpm_with_guardrails(
+            onsets,
+            sample_rate,
+            config.hop_size,
+            config.tempo.min_bpm,
+            config.tempo.max_bpm,
+            config.tempo.bpm_resolution,
+            guardrails,
+        )
+    } else {
+        estimate_bpm(
+            onsets,
+            sample_rate,
+            config.hop_size,
+            config.tempo.min_bpm,
+            config.tempo.max_bpm,
+            config.tempo.bpm_resolution,
+        )
+    };
+    match result {
+        Ok(estimate) => estimate,
+        Err(e) => {
+            log::warn!(
+                "Legacy tempo estimation failed, continuing without it: {}",
+                e
+            );
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every onset falls in frame 0, so the autocorrelation signal is one frame long and the
+    /// estimator returns `Err` ("Signal too short"). That must be `None`, not a failure.
+    #[test]
+    fn legacy_estimate_is_none_when_the_estimator_errors() {
+        let config = AnalysisConfig::default();
+        let onsets = [0usize, 10];
+        assert!(onsets[1] / config.hop_size < 1);
+        assert!(legacy_estimate(&onsets, 44100, &config).is_none());
+    }
+
+    /// A BPM range the estimators reject (min >= max) is also `None`, with and without
+    /// guardrails.
+    #[test]
+    fn legacy_estimate_is_none_for_a_rejected_config() {
+        let mut config = AnalysisConfig::default();
+        config.tempo.min_bpm = 200.0;
+        config.tempo.max_bpm = 100.0;
+        let onsets: Vec<usize> = (0..20).map(|i| i * 22050).collect();
+        for guardrails in [true, false] {
+            config.tempo.legacy.guardrails = guardrails;
+            assert!(legacy_estimate(&onsets, 44100, &config).is_none());
+        }
+    }
 }

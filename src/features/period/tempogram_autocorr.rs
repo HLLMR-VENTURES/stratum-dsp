@@ -20,11 +20,13 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::tempogram_autocorr::autocorrelation_tempogram;
 //!
 //! let novelty_curve = vec![0.0f32; 1000];
 //! let tempogram = autocorrelation_tempogram(&novelty_curve, 44100, 512, 40.0, 240.0, 0.5)?;
 //! // tempogram is Vec<(f32, f32)> where each pair is (BPM, strength)
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 

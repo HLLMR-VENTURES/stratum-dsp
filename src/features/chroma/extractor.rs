@@ -17,18 +17,19 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::chroma::extractor::extract_chroma;
 //!
 //! let samples = vec![0.0f32; 44100 * 5]; // 5 seconds of audio
 //! let chroma_vectors = extract_chroma(&samples, 44100, 2048, 512)?;
 //! // chroma_vectors is Vec<Vec<f32>> where each inner Vec is a 12-element chroma vector
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
 use crate::error::AnalysisError;
 use rustfft::num_complex::Complex;
 use rustfft::FftPlanner;
-use std::cmp::Ordering;
 
 /// Numerical stability epsilon
 const EPSILON: f32 = 1e-10;
@@ -52,132 +53,6 @@ const DEFAULT_CHROMA_FMAX_HZ: f32 = 5000.0;
 /// tonic. Chosen on the GiantSteps MTG Key development set (see `benchmarks/giantsteps/`).
 const HPCP_FMIN_HZ: f32 = 25.0;
 const HPCP_FMAX_HZ: f32 = 3500.0;
-
-/// Estimate a global tuning offset (in semitones) from a magnitude spectrogram.
-///
-/// Many real-world mixes are slightly detuned vs. A4=440Hz (playback decks, mastering, vintage samples).
-/// Without compensation, pitch-class mapping can smear and systematically bias key detection.
-///
-/// Method (lightweight, HPSS/HPCP-inspired):
-/// - For each strong spectral bin, compute the fractional semitone deviation relative to the nearest
-///   equal-tempered semitone: \(r = s - round(s)\), where \(s = 12 \log_2(f/440) + 57\).
-/// - Convert residuals to angles on the unit circle and compute the weighted circular mean.
-/// - The resulting mean residual \(\\delta\\in[-0.5,0.5)\) is the detuning (in semitones) that should
-///   be subtracted from semitone positions before pitch-class mapping.
-///
-/// References / background:
-/// - Müller & Ewert (2010): chroma feature variants and robustness considerations (see `docs/literature/mueller_2010_chroma_tutorial.md`).
-/// - Tuning-aware pitch-class profile features (HPCP) are commonly described in the MIR literature
-///   (we keep this implementation intentionally simple to avoid adding a CQT/CQT-like frontend).
-pub fn estimate_tuning_offset_semitones_from_spectrogram(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    fmin_hz: f32,
-    fmax_hz: f32,
-    frame_step: usize,
-    peak_rel_threshold: f32,
-) -> Result<f32, AnalysisError> {
-    if magnitude_spec_frames.is_empty() {
-        return Ok(0.0);
-    }
-    let n_bins = magnitude_spec_frames[0].len();
-    if n_bins == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Empty spectrogram frames".to_string(),
-        ));
-    }
-    for (i, f) in magnitude_spec_frames.iter().enumerate() {
-        if f.len() != n_bins {
-            return Err(AnalysisError::InvalidInput(format!(
-                "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
-                n_bins,
-                i,
-                f.len()
-            )));
-        }
-    }
-
-    if sample_rate == 0 || fft_size == 0 {
-        return Ok(0.0);
-    }
-
-    let freq_resolution = sample_rate as f32 / fft_size as f32;
-    let fmin = fmin_hz.max(20.0);
-    // No band below Nyquist: no tuning estimate (1.3.0 review finding 7: `clamp` panicked).
-    if fmin + 1.0 > sample_rate as f32 / 2.0 {
-        return Ok(0.0);
-    }
-    let fmax = fmax_hz.clamp(fmin + 1.0, sample_rate as f32 / 2.0);
-    let step = frame_step.max(1);
-    let thr = peak_rel_threshold.clamp(0.0, 1.0);
-
-    let mut sum_sin = 0.0f32;
-    let mut sum_cos = 0.0f32;
-    let mut sum_w = 0.0f32;
-
-    for (t, frame) in magnitude_spec_frames.iter().enumerate().step_by(step) {
-        // Find the frame peak in-band to set a relative threshold.
-        let mut peak = 0.0f32;
-        for (bin_idx, &mag) in frame.iter().enumerate() {
-            let freq = bin_idx as f32 * freq_resolution;
-            if freq < fmin {
-                continue;
-            }
-            if freq > fmax {
-                break;
-            }
-            peak = peak.max(mag);
-        }
-        if peak <= 1e-12 {
-            continue;
-        }
-        let abs_thr = peak * thr;
-
-        for (bin_idx, &mag) in frame.iter().enumerate() {
-            if mag < abs_thr {
-                continue;
-            }
-            let freq = bin_idx as f32 * freq_resolution;
-            if freq < fmin {
-                continue;
-            }
-            if freq > fmax {
-                break;
-            }
-            // Compute semitone position, then residual to nearest semitone.
-            let semitone = 12.0 * (freq / A4_FREQ).log2() + SEMITONE_OFFSET;
-            let residual = semitone - semitone.round(); // ≈ [-0.5, 0.5]
-
-            // Weight: mild compression (avoid a few bins dominating).
-            let w = mag.max(0.0).powf(0.5);
-            if w <= 0.0 {
-                continue;
-            }
-            let angle = 2.0 * std::f32::consts::PI * residual;
-            sum_sin += w * angle.sin();
-            sum_cos += w * angle.cos();
-            sum_w += w;
-        }
-
-        // Avoid pathological long loops if something is wrong.
-        let _ = t;
-    }
-
-    if sum_w <= 1e-6 {
-        return Ok(0.0);
-    }
-
-    let r = (sum_sin * sum_sin + sum_cos * sum_cos).sqrt() / sum_w;
-    if r < 0.05 {
-        // Residuals are not concentrated; return no correction.
-        return Ok(0.0);
-    }
-
-    let mean_angle = sum_sin.atan2(sum_cos);
-    let delta = mean_angle / (2.0 * std::f32::consts::PI); // [-0.5, 0.5)
-    Ok(delta)
-}
 
 /// Extract chroma vectors from audio samples
 ///
@@ -206,6 +81,7 @@ pub fn estimate_tuning_offset_semitones_from_spectrogram(
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::chroma::extractor::extract_chroma;
 ///
 /// let samples = vec![0.0f32; 44100 * 5]; // 5 seconds
@@ -213,6 +89,7 @@ pub fn estimate_tuning_offset_semitones_from_spectrogram(
 ///
 /// // Each vector has 12 elements (one per semitone class: C, C#, D, ..., B)
 /// assert_eq!(chroma_vectors[0].len(), 12);
+/// # }
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn extract_chroma(
@@ -397,24 +274,6 @@ fn frame_to_chroma(
     soft_mapping: bool,
     soft_mapping_sigma: f32,
 ) -> Result<Vec<f32>, AnalysisError> {
-    frame_to_chroma_tuned(
-        magnitude_frame,
-        sample_rate,
-        fft_size,
-        soft_mapping,
-        soft_mapping_sigma,
-        0.0,
-    )
-}
-
-fn frame_to_chroma_tuned(
-    magnitude_frame: &[f32],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping: bool,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
-) -> Result<Vec<f32>, AnalysisError> {
     // Initialize chroma vector (12 semitone classes)
     let mut chroma = vec![0.0f32; 12];
 
@@ -439,9 +298,9 @@ fn frame_to_chroma_tuned(
             break;
         }
 
-        // Convert frequency to semitone (and apply optional tuning compensation).
+        // Convert frequency to semitone.
         // Formula: semitone = 12 * log2(freq / 440.0) + 57.0
-        let semitone = 12.0 * (freq / A4_FREQ).log2() + SEMITONE_OFFSET - tuning_offset_semitones;
+        let semitone = 12.0 * (freq / A4_FREQ).log2() + SEMITONE_OFFSET;
 
         // Light magnitude compression to reduce dominance of broadband energy.
         // (Key/chroma benefits from compressing dynamic range in real-world mixes.)
@@ -512,51 +371,15 @@ fn frame_to_chroma_tuned(
 /// This is a lightweight approximation intended for real-world mixes (DJ tracks), while still using
 /// the existing STFT front-end (no CQT required).
 #[allow(clippy::too_many_arguments)]
-fn frame_to_hpcp_tuned(
+fn frame_to_hpcp(
     magnitude_frame: &[f32],
     sample_rate: u32,
     fft_size: usize,
     soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
     peaks_per_frame: usize,
     num_harmonics: usize,
     harmonic_decay: f32,
     mag_power: f32,
-    enable_whitening: bool,
-    whitening_smooth_bins: usize,
-) -> Result<Vec<f32>, AnalysisError> {
-    frame_to_hpcp_tuned_band(
-        magnitude_frame,
-        sample_rate,
-        fft_size,
-        soft_mapping_sigma,
-        tuning_offset_semitones,
-        peaks_per_frame,
-        num_harmonics,
-        harmonic_decay,
-        mag_power,
-        enable_whitening,
-        whitening_smooth_bins,
-        HPCP_FMIN_HZ,
-        HPCP_FMAX_HZ,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn frame_to_hpcp_tuned_band(
-    magnitude_frame: &[f32],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
-    peaks_per_frame: usize,
-    num_harmonics: usize,
-    harmonic_decay: f32,
-    mag_power: f32,
-    enable_whitening: bool,
-    whitening_smooth_bins: usize,
-    fmin_hz: f32,
-    fmax_hz: f32,
 ) -> Result<Vec<f32>, AnalysisError> {
     let mut pc = vec![0.0f32; 12];
     if magnitude_frame.is_empty() || sample_rate == 0 || fft_size == 0 {
@@ -564,36 +387,10 @@ fn frame_to_hpcp_tuned_band(
     }
 
     let freq_resolution = sample_rate as f32 / fft_size as f32;
-    let fmin = fmin_hz.max(20.0);
-    let fmax = fmax_hz.min(sample_rate as f32 / 2.0);
+    let fmin = HPCP_FMIN_HZ.max(20.0);
+    let fmax = HPCP_FMAX_HZ.min(sample_rate as f32 / 2.0);
     if fmax <= fmin {
         return Ok(pc);
-    }
-
-    // Optional per-frame spectral whitening (timbre suppression).
-    //
-    // Uses a simple moving-average smoother over frequency bins, then divides magnitude by the
-    // local mean. This boosts narrowband peaks relative to broadband/timbral coloration and tends
-    // to make peak picking more robust on real-world mixes.
-    let mut whitened: Vec<f32> = Vec::new();
-    let use_whitening = enable_whitening && whitening_smooth_bins >= 3;
-    if use_whitening {
-        let win = whitening_smooth_bins.max(3) | 1; // force odd window
-        let half = win / 2;
-        let mut prefix = vec![0.0f32; magnitude_frame.len() + 1];
-        for (i, &x) in magnitude_frame.iter().enumerate() {
-            prefix[i + 1] = prefix[i] + x.max(0.0);
-        }
-        whitened.resize(magnitude_frame.len(), 0.0);
-        let eps = 1e-12f32;
-        for i in 0..magnitude_frame.len() {
-            let l = i.saturating_sub(half);
-            let r = (i + half).min(magnitude_frame.len().saturating_sub(1));
-            let denom = (r + 1 - l) as f32;
-            let mean = (prefix[r + 1] - prefix[l]) / denom.max(1.0);
-            let v = magnitude_frame[i].max(0.0) / (mean + eps);
-            whitened[i] = v.min(20.0);
-        }
     }
 
     // 1) Collect local maxima as peak candidates (in-band).
@@ -606,21 +403,9 @@ fn frame_to_hpcp_tuned_band(
         if freq > fmax {
             break;
         }
-        let m = if use_whitening {
-            whitened[bin]
-        } else {
-            magnitude_frame[bin]
-        };
-        let m_prev = if use_whitening {
-            whitened[bin - 1]
-        } else {
-            magnitude_frame[bin - 1]
-        };
-        let m_next = if use_whitening {
-            whitened[bin + 1]
-        } else {
-            magnitude_frame[bin + 1]
-        };
+        let m = magnitude_frame[bin];
+        let m_prev = magnitude_frame[bin - 1];
+        let m_next = magnitude_frame[bin + 1];
         if m <= m_prev || m < m_next {
             continue;
         }
@@ -648,10 +433,6 @@ fn frame_to_hpcp_tuned_band(
     // A peak at `f0` may be partial `h` of a note at `f0 / h`, so it is credited there with a
     // weight that decays with `h` (HPCP, Gómez 2006). Crediting `f0 * h` instead would add every
     // note's 3rd harmonic, a fifth above, and bias key detection towards the dominant.
-    //
-    // If whitening is enabled, we only use it to *select* peaks (robust local-max detection and
-    // ranking), but we still weight peak strength using the original magnitudes. This avoids
-    // over-amplifying noise/partials in sparse regions and keeps the weighting tied to actual energy.
     for (bin, _score) in peaks {
         let f0 = bin as f32 * freq_resolution;
         if f0 <= 0.0 {
@@ -667,7 +448,7 @@ fn frame_to_hpcp_tuned_band(
             // chroma folds octaves, so only its pitch class matters.
             let fh = f0 / (h as f32);
 
-            let semitone = 12.0 * (fh / A4_FREQ).log2() + SEMITONE_OFFSET - tuning_offset_semitones;
+            let semitone = 12.0 * (fh / A4_FREQ).log2() + SEMITONE_OFFSET;
             let semitone_pc = semitone.rem_euclid(12.0);
             let primary_pc = semitone_pc.round().rem_euclid(12.0);
             let primary_class = primary_pc as i32;
@@ -696,358 +477,6 @@ fn frame_to_hpcp_tuned_band(
     Ok(pc)
 }
 
-/// Convert a linear STFT magnitude spectrogram to a log-frequency (semitone-aligned) spectrogram.
-///
-/// This resamples the linear frequency bins into semitone-aligned bins, providing better pitch-class
-/// resolution for key detection. Each output bin corresponds to one semitone, and magnitudes are
-/// accumulated using linear interpolation across the frequency range covered by each semitone.
-///
-/// # Arguments
-///
-/// * `linear_spec_frames` - Linear STFT magnitude spectrogram (frames × frequency bins)
-/// * `sample_rate` - Sample rate in Hz
-/// * `fft_size` - FFT size used for the linear STFT
-/// * `fmin_hz` - Minimum frequency to include (Hz)
-/// * `fmax_hz` - Maximum frequency to include (Hz)
-/// * `semitones_per_octave` - Number of semitones per octave (default: 12)
-///
-/// # Returns
-///
-/// Log-frequency spectrogram (frames × semitone bins), where each bin corresponds to one semitone.
-/// The semitone bins are indexed from 0 (lowest semitone in range) to N-1 (highest semitone in range).
-pub fn convert_linear_to_log_frequency_spectrogram(
-    linear_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    fmin_hz: f32,
-    fmax_hz: f32,
-) -> Result<Vec<Vec<f32>>, AnalysisError> {
-    if linear_spec_frames.is_empty() {
-        return Ok(vec![]);
-    }
-
-    let n_frames = linear_spec_frames.len();
-    let n_linear_bins = linear_spec_frames[0].len();
-
-    // Validate all frames have the same length
-    for (i, frame) in linear_spec_frames.iter().enumerate() {
-        if frame.len() != n_linear_bins {
-            return Err(AnalysisError::InvalidInput(format!(
-                "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
-                n_linear_bins,
-                i,
-                frame.len()
-            )));
-        }
-    }
-
-    if sample_rate == 0 || fft_size == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Sample rate and FFT size must be > 0".to_string(),
-        ));
-    }
-
-    let freq_resolution = sample_rate as f32 / fft_size as f32;
-    let nyquist = sample_rate as f32 / 2.0;
-    let fmin = fmin_hz.max(20.0);
-    let fmax = fmax_hz.min(nyquist - 1.0);
-    // 1.3.0 review finding 8: an empty or NaN band made a negative bin count (capacity
-    // overflow panic).
-    if !(fmin.is_finite() && fmax.is_finite() && fmin < fmax) {
-        return Err(AnalysisError::InvalidInput(format!(
-            "Empty frequency band: fmin {fmin_hz} Hz, fmax {fmax_hz} Hz (Nyquist {nyquist} Hz)"
-        )));
-    }
-
-    // Compute semitone range: convert frequency bounds to semitones
-    // semitone = 12 * log2(freq / 440.0) + 57.0
-    let semitone_min = 12.0 * (fmin / A4_FREQ).log2() + SEMITONE_OFFSET;
-    let semitone_max = 12.0 * (fmax / A4_FREQ).log2() + SEMITONE_OFFSET;
-
-    // Round to nearest semitone and create bin range
-    let semitone_bin_min = semitone_min.floor() as i32;
-    let semitone_bin_max = semitone_max.ceil() as i32;
-    let n_semitone_bins = (semitone_bin_max - semitone_bin_min + 1) as usize;
-
-    if n_semitone_bins == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Invalid semitone range: fmin >= fmax".to_string(),
-        ));
-    }
-
-    // Precompute semitone bin frequency bounds (for reference, not used in conversion)
-    // Note: We use direct interpolation in the conversion loop below, so this is just for documentation
-    let _semitone_freqs: Vec<(f32, f32)> = (0..n_semitone_bins)
-        .map(|bin_idx| {
-            let semitone = (semitone_bin_min + bin_idx as i32) as f32;
-            // Semitone bin boundaries: ±0.5 semitones around center
-            let freq_low = A4_FREQ * 2.0_f32.powf((semitone - 0.5 - SEMITONE_OFFSET) / 12.0);
-            let freq_high = A4_FREQ * 2.0_f32.powf((semitone + 0.5 - SEMITONE_OFFSET) / 12.0);
-            (freq_low.max(fmin), freq_high.min(fmax))
-        })
-        .collect();
-
-    // Convert each frame
-    let mut log_freq_spec = Vec::with_capacity(n_frames);
-
-    for linear_frame in linear_spec_frames.iter() {
-        let mut log_frame = vec![0.0f32; n_semitone_bins];
-
-        // For each linear frequency bin, accumulate into semitone bins using linear interpolation
-        for (linear_bin, &magnitude) in linear_frame.iter().enumerate() {
-            if magnitude <= 0.0 {
-                continue;
-            }
-
-            let freq = linear_bin as f32 * freq_resolution;
-            if freq < fmin || freq >= fmax || freq >= nyquist {
-                continue;
-            }
-
-            // Find which semitone bin(s) this frequency belongs to
-            let semitone = 12.0 * (freq / A4_FREQ).log2() + SEMITONE_OFFSET;
-            let semitone_float = semitone - semitone_bin_min as f32;
-
-            // Linear interpolation: distribute magnitude to neighboring semitone bins
-            let bin_idx_float = semitone_float;
-            let bin_idx_low = bin_idx_float.floor() as usize;
-            let bin_idx_high = (bin_idx_float.ceil() as usize).min(n_semitone_bins - 1);
-
-            if bin_idx_low < n_semitone_bins {
-                let weight_high = bin_idx_float - bin_idx_low as f32;
-                let weight_low = 1.0 - weight_high;
-
-                log_frame[bin_idx_low] += magnitude * weight_low;
-                if bin_idx_high != bin_idx_low && bin_idx_high < n_semitone_bins {
-                    log_frame[bin_idx_high] += magnitude * weight_high;
-                }
-            }
-        }
-
-        log_freq_spec.push(log_frame);
-    }
-
-    Ok(log_freq_spec)
-}
-
-/// Extract beat-synchronous chroma vectors from a magnitude spectrogram.
-///
-/// This aligns chroma extraction to beat boundaries instead of fixed-time frames, improving
-/// harmonic coherence by aligning to musical structure. For each beat interval, chroma vectors
-/// from all STFT frames within that interval are averaged.
-///
-/// # Arguments
-///
-/// * `magnitude_spec_frames` - Linear STFT magnitude spectrogram (frames × frequency bins)
-/// * `sample_rate` - Sample rate in Hz
-/// * `fft_size` - FFT size used for the spectrogram
-/// * `hop_size` - Hop size used for the spectrogram (samples between frames)
-/// * `beat_times` - Beat times in seconds (must be sorted, ascending)
-/// * `soft_mapping` - Enable soft mapping (spread to neighboring semitones)
-/// * `soft_mapping_sigma` - Standard deviation for soft mapping (in semitones)
-/// * `tuning_offset_semitones` - Optional tuning offset to apply (in semitones)
-///
-/// # Returns
-///
-/// Chroma vectors (one per beat interval) and per-beat energies
-#[allow(clippy::too_many_arguments)]
-pub fn extract_beat_synchronous_chroma(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    hop_size: usize,
-    beat_times: &[f32],
-    soft_mapping: bool,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
-) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
-    if magnitude_spec_frames.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-
-    if beat_times.is_empty() {
-        return Err(AnalysisError::InvalidInput(
-            "Beat-synchronous chroma requires at least one beat time".to_string(),
-        ));
-    }
-
-    // Compute frame times (in seconds)
-    let frame_duration = hop_size as f32 / sample_rate as f32;
-    let frame_times: Vec<f32> = (0..magnitude_spec_frames.len())
-        .map(|i| i as f32 * frame_duration)
-        .collect();
-
-    // For each beat interval, collect chroma vectors and average them
-    let mut beat_chroma_vectors = Vec::with_capacity(beat_times.len().saturating_sub(1));
-    let mut beat_energies = Vec::with_capacity(beat_times.len().saturating_sub(1));
-
-    for i in 0..beat_times.len().saturating_sub(1) {
-        let beat_start = beat_times[i];
-        let beat_end = beat_times[i + 1];
-
-        // Find all frames that fall within this beat interval
-        let mut interval_chroma = Vec::new();
-        let mut interval_energy = 0.0f32;
-
-        for (frame_idx, &frame_time) in frame_times.iter().enumerate() {
-            // Include frames that start within the beat interval
-            // (frames that start before beat_start but extend into it are also included)
-            if frame_time >= beat_start && frame_time < beat_end {
-                let chroma = frame_to_chroma_tuned(
-                    &magnitude_spec_frames[frame_idx],
-                    sample_rate,
-                    fft_size,
-                    soft_mapping,
-                    soft_mapping_sigma,
-                    tuning_offset_semitones,
-                )?;
-
-                let energy: f32 = magnitude_spec_frames[frame_idx]
-                    .iter()
-                    .map(|&x| x * x)
-                    .sum();
-
-                interval_chroma.push(chroma);
-                interval_energy += energy;
-            }
-        }
-
-        // Average chroma vectors within the beat interval
-        if !interval_chroma.is_empty() {
-            let mut avg_chroma = vec![0.0f32; 12];
-            for chroma in &interval_chroma {
-                for (j, &val) in chroma.iter().enumerate() {
-                    avg_chroma[j] += val;
-                }
-            }
-            let n = interval_chroma.len() as f32;
-            for val in &mut avg_chroma {
-                *val /= n;
-            }
-
-            // Re-normalize to unit L2 norm
-            let norm: f32 = avg_chroma.iter().map(|&x| x * x).sum::<f32>().sqrt();
-            if norm > EPSILON {
-                for val in &mut avg_chroma {
-                    *val /= norm;
-                }
-            }
-
-            beat_chroma_vectors.push(avg_chroma);
-            beat_energies.push(interval_energy);
-        } else {
-            // Empty beat interval - use zero chroma
-            beat_chroma_vectors.push(vec![0.0f32; 12]);
-            beat_energies.push(0.0);
-        }
-    }
-
-    Ok((beat_chroma_vectors, beat_energies))
-}
-
-/// Extract chroma vectors from a log-frequency (semitone-aligned) spectrogram.
-///
-/// This is optimized for log-frequency spectrograms where each bin corresponds to one semitone.
-/// Chroma is computed by summing magnitudes across octaves (mod 12).
-///
-/// # Arguments
-///
-/// * `log_freq_spec_frames` - Log-frequency spectrogram (frames × semitone bins)
-/// * `semitone_offset` - Semitone offset of the first bin (e.g., 0 for C0, 12 for C1, etc.)
-///
-/// # Returns
-///
-/// Chroma vectors (frames × 12 pitch classes)
-pub fn extract_chroma_from_log_frequency_spectrogram(
-    log_freq_spec_frames: &[Vec<f32>],
-    semitone_offset: i32,
-) -> Result<Vec<Vec<f32>>, AnalysisError> {
-    if log_freq_spec_frames.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut chroma_vectors = Vec::with_capacity(log_freq_spec_frames.len());
-
-    for frame in log_freq_spec_frames {
-        let mut chroma = vec![0.0f32; 12];
-
-        // Each bin in the log-frequency spectrogram corresponds to one semitone
-        // Sum across octaves (mod 12) to get chroma
-        for (bin_idx, &magnitude) in frame.iter().enumerate() {
-            if magnitude <= 0.0 {
-                continue;
-            }
-
-            // Compute which pitch class (0-11) this semitone bin belongs to
-            let semitone = semitone_offset + bin_idx as i32;
-            let pitch_class = semitone.rem_euclid(12);
-            let pc_idx = if pitch_class < 0 {
-                pitch_class + 12
-            } else {
-                pitch_class
-            } as usize;
-
-            chroma[pc_idx] += magnitude;
-        }
-
-        // L2 normalize
-        let norm: f32 = chroma.iter().map(|&x| x * x).sum::<f32>().sqrt();
-        if norm > EPSILON {
-            for x in &mut chroma {
-                *x /= norm;
-            }
-        }
-
-        chroma_vectors.push(chroma);
-    }
-
-    Ok(chroma_vectors)
-}
-
-/// Extract chroma vectors from a precomputed magnitude spectrogram.
-///
-/// This is equivalent to `extract_chroma_with_options`, but avoids recomputing the STFT when the
-/// caller already has magnitude frames (e.g., tempogram pipeline).
-pub fn extract_chroma_from_spectrogram_with_options(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping: bool,
-    soft_mapping_sigma: f32,
-) -> Result<Vec<Vec<f32>>, AnalysisError> {
-    if magnitude_spec_frames.is_empty() {
-        return Ok(Vec::new());
-    }
-    let n_bins = magnitude_spec_frames[0].len();
-    if n_bins == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Empty spectrogram frames".to_string(),
-        ));
-    }
-    for (i, f) in magnitude_spec_frames.iter().enumerate() {
-        if f.len() != n_bins {
-            return Err(AnalysisError::InvalidInput(format!(
-                "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
-                n_bins,
-                i,
-                f.len()
-            )));
-        }
-    }
-
-    let mut chroma_vectors = Vec::with_capacity(magnitude_spec_frames.len());
-    for frame in magnitude_spec_frames {
-        chroma_vectors.push(frame_to_chroma(
-            frame,
-            sample_rate,
-            fft_size,
-            soft_mapping,
-            soft_mapping_sigma,
-        )?);
-    }
-    Ok(chroma_vectors)
-}
-
 /// Extract chroma vectors and per-frame energy (sum of squared magnitudes) from a spectrogram.
 pub fn extract_chroma_from_spectrogram_with_options_and_energy(
     magnitude_spec_frames: &[Vec<f32>],
@@ -1055,26 +484,6 @@ pub fn extract_chroma_from_spectrogram_with_options_and_energy(
     fft_size: usize,
     soft_mapping: bool,
     soft_mapping_sigma: f32,
-) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
-    extract_chroma_from_spectrogram_with_options_and_energy_tuned(
-        magnitude_spec_frames,
-        sample_rate,
-        fft_size,
-        soft_mapping,
-        soft_mapping_sigma,
-        0.0,
-    )
-}
-
-/// Like `extract_chroma_from_spectrogram_with_options_and_energy`, but applies a per-track tuning offset
-/// (in semitones) before mapping to pitch classes.
-pub fn extract_chroma_from_spectrogram_with_options_and_energy_tuned(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping: bool,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
 ) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
     if magnitude_spec_frames.is_empty() {
         return Ok((Vec::new(), Vec::new()));
@@ -1102,13 +511,12 @@ pub fn extract_chroma_from_spectrogram_with_options_and_energy_tuned(
     for frame in magnitude_spec_frames {
         let e: f32 = frame.iter().map(|&x| x * x).sum();
         energies.push(e);
-        chroma_vectors.push(frame_to_chroma_tuned(
+        chroma_vectors.push(frame_to_chroma(
             frame,
             sample_rate,
             fft_size,
             soft_mapping,
             soft_mapping_sigma,
-            tuning_offset_semitones,
         )?);
     }
     Ok((chroma_vectors, energies))
@@ -1118,18 +526,15 @@ pub fn extract_chroma_from_spectrogram_with_options_and_energy_tuned(
 ///
 /// This is a key-only feature option (more robust on real-world mixes than raw chroma).
 #[allow(clippy::too_many_arguments)]
-pub fn extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
+pub fn extract_hpcp_from_spectrogram_with_options_and_energy(
     magnitude_spec_frames: &[Vec<f32>],
     sample_rate: u32,
     fft_size: usize,
     soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
     peaks_per_frame: usize,
     num_harmonics: usize,
     harmonic_decay: f32,
     mag_power: f32,
-    enable_whitening: bool,
-    whitening_smooth_bins: usize,
 ) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
     if magnitude_spec_frames.is_empty() {
         return Ok((Vec::new(), Vec::new()));
@@ -1156,108 +561,16 @@ pub fn extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
     for frame in magnitude_spec_frames {
         let e: f32 = frame.iter().map(|&x| x * x).sum();
         energies.push(e);
-        pcs.push(frame_to_hpcp_tuned(
+        pcs.push(frame_to_hpcp(
             frame,
             sample_rate,
             fft_size,
             soft_mapping_sigma,
-            tuning_offset_semitones,
             peaks_per_frame,
             num_harmonics,
             harmonic_decay,
             mag_power,
-            enable_whitening,
-            whitening_smooth_bins,
         )?);
-    }
-    Ok((pcs, energies))
-}
-
-/// Extract blended HPCP profiles: (1-w)*full_band + w*bass_band, normalized per frame.
-#[allow(clippy::too_many_arguments)]
-pub fn extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
-    peaks_per_frame: usize,
-    num_harmonics: usize,
-    harmonic_decay: f32,
-    mag_power: f32,
-    enable_whitening: bool,
-    whitening_smooth_bins: usize,
-    bass_fmin_hz: f32,
-    bass_fmax_hz: f32,
-    bass_weight: f32,
-) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
-    if magnitude_spec_frames.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    let n_bins = magnitude_spec_frames[0].len();
-    if n_bins == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Empty spectrogram frames".to_string(),
-        ));
-    }
-    for (i, f) in magnitude_spec_frames.iter().enumerate() {
-        if f.len() != n_bins {
-            return Err(AnalysisError::InvalidInput(format!(
-                "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
-                n_bins,
-                i,
-                f.len()
-            )));
-        }
-    }
-
-    let w = bass_weight.clamp(0.0, 1.0);
-    let mut pcs = Vec::with_capacity(magnitude_spec_frames.len());
-    let mut energies = Vec::with_capacity(magnitude_spec_frames.len());
-    for frame in magnitude_spec_frames {
-        let e: f32 = frame.iter().map(|&x| x * x).sum();
-        energies.push(e);
-
-        let full = frame_to_hpcp_tuned(
-            frame,
-            sample_rate,
-            fft_size,
-            soft_mapping_sigma,
-            tuning_offset_semitones,
-            peaks_per_frame,
-            num_harmonics,
-            harmonic_decay,
-            mag_power,
-            enable_whitening,
-            whitening_smooth_bins,
-        )?;
-        let bass = frame_to_hpcp_tuned_band(
-            frame,
-            sample_rate,
-            fft_size,
-            soft_mapping_sigma,
-            tuning_offset_semitones,
-            peaks_per_frame.clamp(1, 12),
-            num_harmonics,
-            harmonic_decay,
-            mag_power,
-            enable_whitening,
-            whitening_smooth_bins,
-            bass_fmin_hz,
-            bass_fmax_hz,
-        )?;
-
-        let mut blend = vec![0.0f32; 12];
-        for i in 0..12 {
-            blend[i] = (1.0 - w) * full[i] + w * bass[i];
-        }
-        let norm: f32 = blend.iter().map(|&x| x * x).sum::<f32>().sqrt();
-        if norm > 1e-10 {
-            for x in blend.iter_mut() {
-                *x /= norm;
-            }
-        }
-        pcs.push(blend);
     }
     Ok((pcs, energies))
 }
@@ -1372,162 +685,6 @@ pub fn harmonic_spectrogram_time_mask(
     Ok(out)
 }
 
-/// Compute a harmonic-emphasized spectrogram using median-filter HPSS (time+frequency medians).
-///
-/// This is intended specifically for **key detection** (key-only path) and is designed to be
-/// more "proper HPSS" than `harmonic_spectrogram_time_mask()`, while still being practical:
-/// - We **band-limit** to the chroma/HPCP range (default 100–5000 Hz).
-/// - We compute medians on a **time-downsampled** spectrogram (`frame_step`) to reduce cost.
-/// - We apply the resulting harmonic soft mask back to the full-resolution spectrogram.
-///
-/// Algorithm (single-pass, median-filter HPSS):
-/// 1) Let \(X\) be the magnitude spectrogram (frames × bins).
-/// 2) Compute harmonic estimate \(H\_est\) by median-filtering across **time**.
-/// 3) Compute percussive estimate \(P\_est\) by median-filtering across **frequency**.
-/// 4) Soft mask: \(M\_h = H\_est^p / (H\_est^p + P\_est^p + \epsilon)\).
-/// 5) Output: \(H = X \cdot M\_h\).
-///
-/// Reference:
-/// - Driedger, J., & Müller, M. (2014). Extending Harmonic-Percussive Separation of Audio Signals. ISMIR.
-#[allow(clippy::too_many_arguments)]
-pub fn harmonic_spectrogram_hpss_median_mask(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    fmin_hz: f32,
-    fmax_hz: f32,
-    frame_step: usize,
-    time_margin: usize,
-    freq_margin: usize,
-    mask_power: f32,
-) -> Result<Vec<Vec<f32>>, AnalysisError> {
-    if magnitude_spec_frames.is_empty() {
-        return Ok(Vec::new());
-    }
-    let n_frames = magnitude_spec_frames.len();
-    let n_bins = magnitude_spec_frames[0].len();
-    if n_bins == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Empty spectrogram frames".to_string(),
-        ));
-    }
-    for (i, f) in magnitude_spec_frames.iter().enumerate() {
-        if f.len() != n_bins {
-            return Err(AnalysisError::InvalidInput(format!(
-                "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
-                n_bins,
-                i,
-                f.len()
-            )));
-        }
-    }
-    if sample_rate == 0 || fft_size == 0 {
-        return Ok(magnitude_spec_frames.to_vec());
-    }
-
-    let freq_resolution = sample_rate as f32 / fft_size as f32;
-    let fmin = fmin_hz.max(20.0);
-    // No band below Nyquist: leave the spectrogram unchanged (1.3.0 review finding 7).
-    if fmin + 1.0 > sample_rate as f32 / 2.0 {
-        return Ok(magnitude_spec_frames.to_vec());
-    }
-    let fmax = fmax_hz.clamp(fmin + 1.0, sample_rate as f32 / 2.0);
-    let mut bin_start = (fmin / freq_resolution).floor() as isize;
-    let mut bin_end = (fmax / freq_resolution).ceil() as isize;
-    bin_start = bin_start.clamp(0, n_bins as isize);
-    bin_end = bin_end.clamp(0, n_bins as isize);
-    if bin_end <= bin_start {
-        return Ok(magnitude_spec_frames.to_vec());
-    }
-    let bin_start = bin_start as usize;
-    let bin_end = bin_end as usize;
-    let band_bins = bin_end - bin_start;
-
-    let step = frame_step.max(1);
-    let ds_indices: Vec<usize> = (0..n_frames).step_by(step).collect();
-    let n_ds = ds_indices.len().max(1);
-
-    // Downsampled, band-limited spectrogram used for median estimation.
-    let mut band_ds = vec![vec![0.0f32; band_bins]; n_ds];
-    for (k, &t) in ds_indices.iter().enumerate() {
-        let src = &magnitude_spec_frames[t][bin_start..bin_end];
-        band_ds[k].copy_from_slice(src);
-    }
-
-    #[inline]
-    fn median_in_place(v: &mut [f32]) -> f32 {
-        if v.is_empty() {
-            return 0.0;
-        }
-        let mid = v.len() / 2;
-        let (_, m, _) =
-            v.select_nth_unstable_by(mid, |a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
-        *m
-    }
-
-    // Harmonic estimate: median across time (horizontal median filter).
-    let mut h_est = vec![vec![0.0f32; band_bins]; n_ds];
-    let mut scratch: Vec<f32> = Vec::with_capacity(2 * time_margin + 1);
-    for b in 0..band_bins {
-        #[allow(clippy::needless_range_loop)]
-        for t in 0..n_ds {
-            scratch.clear();
-            let start = t.saturating_sub(time_margin);
-            let end = (t + time_margin + 1).min(n_ds);
-            for frame in band_ds.iter().skip(start).take(end - start) {
-                let x = frame[b];
-                scratch.push(if x.is_finite() { x.max(0.0) } else { 0.0 });
-            }
-            h_est[t][b] = median_in_place(&mut scratch);
-        }
-    }
-
-    // Percussive estimate: median across frequency (vertical median filter).
-    let mut p_est = vec![vec![0.0f32; band_bins]; n_ds];
-    scratch = Vec::with_capacity(2 * freq_margin + 1);
-    #[allow(clippy::needless_range_loop)]
-    for t in 0..n_ds {
-        for b in 0..band_bins {
-            scratch.clear();
-            let start = b.saturating_sub(freq_margin);
-            let end = (b + freq_margin + 1).min(band_bins);
-            for x in band_ds[t].iter().skip(start).take(end - start) {
-                scratch.push(if x.is_finite() { x.max(0.0) } else { 0.0 });
-            }
-            p_est[t][b] = median_in_place(&mut scratch);
-        }
-    }
-
-    // Harmonic soft mask (computed on downsampled band).
-    let p = mask_power.max(1.0);
-    let eps = 1e-12f32;
-    let mut mask_ds = vec![vec![0.0f32; band_bins]; n_ds];
-    for t in 0..n_ds {
-        for b in 0..band_bins {
-            let h = h_est[t][b].max(0.0);
-            let per = p_est[t][b].max(0.0);
-            let hp = h.powf(p);
-            let pp = per.powf(p);
-            mask_ds[t][b] = hp / (hp + pp + eps);
-        }
-    }
-
-    // Apply mask back to the full-resolution spectrogram.
-    let mut out = vec![vec![0.0f32; n_bins]; n_frames];
-    #[allow(clippy::needless_range_loop)]
-    for t in 0..n_frames {
-        let k = (t / step).min(n_ds - 1);
-        for b in 0..band_bins {
-            let bin = bin_start + b;
-            let x = magnitude_spec_frames[t][bin];
-            let x = if x.is_finite() { x.max(0.0) } else { 0.0 };
-            out[t][bin] = x * mask_ds[k][b];
-        }
-    }
-
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1538,19 +695,6 @@ mod tests {
         assert!(compute_stft(&[0.0; 2048], 2048, 0).is_err());
         assert!(compute_stft(&[0.5; 16], 1, 1).is_err());
         assert!(compute_stft(&[0.5; 16], 0, 1).is_err());
-    }
-
-    #[test]
-    fn log_frequency_spectrogram_rejects_empty_band() {
-        let frames = vec![vec![0.0f32; 1025]];
-        assert!(
-            convert_linear_to_log_frequency_spectrogram(&frames, 44100, 2048, 1000.0, 100.0)
-                .is_err()
-        );
-        assert!(convert_linear_to_log_frequency_spectrogram(
-            &frames, 44100, 2048, 30_000.0, 40_000.0
-        )
-        .is_err());
     }
 
     #[test]
@@ -1685,20 +829,7 @@ mod tests {
     }
 
     fn hpcp(frame: &[f32], num_harmonics: usize) -> Vec<f32> {
-        frame_to_hpcp_tuned(
-            frame,
-            44_100,
-            8192,
-            0.5,
-            0.0,
-            24,
-            num_harmonics,
-            0.6,
-            1.0,
-            false,
-            31,
-        )
-        .unwrap()
+        frame_to_hpcp(frame, 44_100, 8192, 0.5, 24, num_harmonics, 0.6, 1.0).unwrap()
     }
 
     #[test]

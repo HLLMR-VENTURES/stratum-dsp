@@ -22,7 +22,7 @@ jobs:
           components: rustfmt, clippy
       
       - name: Cache cargo registry
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
@@ -33,14 +33,47 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       
-      - name: Run clippy
+      - name: Run clippy (default features)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run clippy (all features)
         run: cargo clippy --all-targets --all-features -- -D warnings
-      
-      - name: Run tests
+
+      - name: Run tests (default features)
+        run: cargo test
+
+      - name: Run tests (all features)
         run: cargo test --all-features
-      
+
+      - name: Build docs (all features, warnings are errors)
+        run: cargo doc --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+
       - name: Build
-        run: cargo build --release --all-features
+        run: cargo build --release
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install stable (for dependency resolution)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install the MSRV
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.87"
+
+      - name: Pick dependency versions the MSRV supports
+        run: cargo +stable update
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+
+      - name: Check the library with the MSRV
+        run: cargo +1.87 check --lib --all-features --locked
 
   benchmark:
     name: Benchmark

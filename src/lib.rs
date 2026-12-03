@@ -9,16 +9,16 @@
 //! |---|---|---|
 //! | [`analyze_audio`] | [`AnalysisResult`] | every stage |
 //! | [`analyze_bpm`] | [`TempoResult`] | tempo and beat grid; skips key detection |
-//! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking unless [`AnalysisConfig::enable_key_beat_synchronous`] is set |
+//! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking |
 //!
 //! [`analyze_bpm`] and [`analyze_key`] return the same values as the matching fields of
-//! [`analyze_audio`] for the same input and config. [`compute_confidence`] turns an
-//! [`AnalysisResult`] into an [`AnalysisConfidence`] with an overall score and flags.
+//! [`analyze_audio`] for the same input and config. [`AnalysisResult::confidence`] holds an
+//! overall score and flags, computed by [`compute_confidence`].
 //!
 //! ## Example
 //!
 //! ```
-//! use stratum_dsp::{analyze_audio, compute_confidence, AnalysisConfig};
+//! use stratum_dsp::{analyze_audio, AnalysisConfig};
 //!
 //! // Mono samples in [-1.0, 1.0]. A 120 BPM click track stands in for decoded audio here.
 //! let sample_rate = 44_100;
@@ -26,11 +26,14 @@
 //!     .map(|i| if i % 22_050 < 441 { 0.8 } else { 0.0 })
 //!     .collect();
 //!
-//! let result = analyze_audio(&samples, sample_rate, AnalysisConfig::default())?;
-//! let confidence = compute_confidence(&result);
+//! let result = analyze_audio(&samples, sample_rate, &AnalysisConfig::default())?;
 //!
-//! println!("BPM: {:.2} (confidence {:.2})", result.bpm, confidence.bpm_confidence);
-//! println!("Key: {} / {}", result.key.name(), result.key.alphanumeric());
+//! println!("BPM: {:.2} (confidence {:.2})", result.bpm, result.confidence.bpm_confidence);
+//! println!(
+//!     "Key: {} / {}",
+//!     result.key.map_or("none".to_string(), |k| k.name()),
+//!     result.key.map_or("none".to_string(), |k| k.alphanumeric())
+//! );
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 //!
@@ -46,44 +49,72 @@
 //!
 //! `PIPELINE.md` in the repository describes each stage and its decision points.
 //!
-//! ## Modules
+//! ## Stability
 //!
-//! The entry points above and the types re-exported at the crate root are the main API.
-//! [`features`] and [`preprocessing`] expose the individual algorithms for experimentation;
-//! their signatures follow the implementation and change more often. [`config`] holds
-//! [`AnalysisConfig`], whose many tuning fields may change in a major release.
+//! The config groups, the result types and the enums [`AnalysisError`], [`AnalysisFlag`],
+//! [`TemplateSet`], [`NormalizationMethod`] and [`TempoEstimator`] are `#[non_exhaustive]`, so
+//! later 2.x releases can add fields and variants. Start a config from
+//! [`AnalysisConfig::default`] and change its fields, and give a `match` on those enums a `_`
+//! arm. [`Key`] is exhaustive. `MIGRATION.md` in the repository covers the changes from 1.x.
 //!
 //! ## Cargo features
 //!
-//! - `ml` (off by default): adds the `ml` module, a placeholder for ONNX-based refinement
-//!   that is not implemented. Its functions return [`AnalysisError::NotImplemented`] or an
-//!   empty result, and [`analyze_audio`] does not call it.
-
+//! - `unstable`: makes the internal `features` (onsets, tempo, beats, chroma, key) and
+//!   `preprocessing` (normalization, silence, channel mixing) modules public, for
+//!   experimenting with the individual algorithms. They are outside semver: any 2.x release
+//!   may change them. Without it, the entry points and the types re-exported at the crate root
+//!   are the whole API.
+//!
+// Without `unstable`, an internal path must not resolve (E0603: private module).
+#![cfg_attr(
+    not(feature = "unstable"),
+    doc = "Internal paths do not resolve without `unstable`:\n\n\
+           ```compile_fail,E0603\nuse stratum_dsp::features::key::templates::TemplateSet;\n```"
+)]
 #![warn(missing_docs)]
 #![warn(clippy::all)]
 
-pub mod analysis;
-pub mod config;
-pub mod error;
-pub mod features;
+mod analysis;
+mod config;
+mod error;
 mod pipeline;
+
+/// Internal algorithms (onsets, tempo, beats, chroma, key). Public only with the `unstable`
+/// feature, outside semver: any 2.x release may change them.
+#[cfg(feature = "unstable")]
+pub mod features;
+#[cfg(not(feature = "unstable"))]
+#[allow(dead_code, unused_imports)] // only the pipeline uses them without `unstable`
+mod features;
+
+/// Internal preprocessing (normalization, silence, channel mixing). Public only with the
+/// `unstable` feature, outside semver.
+#[cfg(feature = "unstable")]
 pub mod preprocessing;
+#[cfg(not(feature = "unstable"))]
+#[allow(dead_code, unused_imports)] // only the pipeline uses them without `unstable`
+mod preprocessing;
 
-#[cfg(feature = "ml")]
-pub mod ml;
-
-// Re-export main types
 pub use analysis::confidence::{compute_confidence, AnalysisConfidence};
 pub use analysis::result::{
-    AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyResult, KeyType, TempoResult,
+    AnalysisFlag, AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyResult, KeyType,
+    TempoCandidateDebug, TempoDiagnostics, TempoEstimator, TempoResult,
 };
-pub use config::AnalysisConfig;
+pub use config::{
+    AnalysisConfig, DiagnosticsConfig, KeyConfig, LegacyTempoConfig, NormalizationMethod,
+    OnsetConfig, PreprocessConfig, TemplateSet, TempoConfig, TempogramConfig,
+};
 pub use error::AnalysisError;
 
 // Compiles and runs the Rust code blocks in README.md as doctests.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+
+// Compiles and runs the 2.0 code blocks in MIGRATION.md (its 1.x blocks are `ignore`).
+#[cfg(doctest)]
+#[doc = include_str!("../MIGRATION.md")]
+struct MigrationDoctests;
 
 /// Run the full analysis: tempo, beat grid and key.
 ///
@@ -95,18 +126,15 @@ struct ReadmeDoctests;
 ///
 /// # Returns
 ///
-/// An [`AnalysisResult`] with BPM, key, beat grid, their confidences and metadata.
-/// `bpm` is 0.0 (with an empty beat grid) when no tempo could be estimated, and the key is
-/// `Key::Major(0)` with zero confidence when key detection could not run. Neither case is an
-/// error. The overall [`AnalysisConfidence`] is not part of the result: call
-/// [`compute_confidence`] for it.
+/// An [`AnalysisResult`] with BPM, key, beat grid, their confidences, the overall
+/// [`AnalysisConfidence`] (from [`compute_confidence`]) and metadata.
+/// `bpm` is 0.0 (with an empty beat grid) when no tempo could be estimated, and `key` is
+/// `None` when key detection could not run. Neither case is an error.
 ///
 /// # Errors
 ///
-/// [`AnalysisError::InvalidInput`] for empty input, a zero sample rate or hop size,
-/// non-finite samples, or a config value the analysis cannot use: `frame_size` below 2, a BPM
-/// range that is not finite with `0 < min_bpm < max_bpm`, or a `bpm_resolution` that is not
-/// positive or splits the BPM range into more than 200,000 steps.
+/// [`AnalysisError::InvalidInput`] for a config that fails [`AnalysisConfig::validate`]
+/// (checked first, before any work), empty input, a zero sample rate or non-finite samples.
 /// [`AnalysisError::ProcessingError`] if silence trimming leaves no audio. Errors from later
 /// stages are passed through.
 ///
@@ -117,15 +145,16 @@ struct ReadmeDoctests;
 ///
 /// # let samples: Vec<f32> = vec![];
 /// // `samples`: decoded mono f32 audio at 44.1 kHz
-/// let result = analyze_audio(&samples, 44100, AnalysisConfig::default())?;
-/// println!("{:.2} BPM, key {}", result.bpm, result.key.alphanumeric());
+/// let result = analyze_audio(&samples, 44100, &AnalysisConfig::default())?;
+/// println!("{:.2} BPM, key {}", result.bpm, result.key.map_or("none".to_string(), |k| k.alphanumeric()));
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn analyze_audio(
     samples: &[f32],
     sample_rate: u32,
-    config: AnalysisConfig,
+    config: &AnalysisConfig,
 ) -> Result<AnalysisResult, AnalysisError> {
+    config.validate()?;
     use std::time::Instant;
     let start_time = Instant::now();
 
@@ -138,28 +167,31 @@ pub fn analyze_audio(
     let pipeline::preprocess::Prepared {
         trimmed: trimmed_samples,
         trim_offset_seconds,
-    } = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
+    } = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
 
     // Phase 1A: Onset Detection
-    // Energy-flux onsets. STFT-based onset detectors (spectral flux, HFC, HPSS) run inside
+    // Energy-flux onsets. STFT-based onset detectors (spectral flux, HFC) run inside
     // `pipeline::tempo` for onset consensus.
-    let energy_onsets = pipeline::onsets::detect_onsets(&trimmed_samples, &config)?;
+    let energy_onsets = pipeline::onsets::detect_onsets(&trimmed_samples, config)?;
 
     // Phase 1F: Tempogram-based BPM Detection (replaces Phase 1B period estimation)
     // Compute STFT once (used by tempogram BPM, STFT-based onset detectors and key detection)
     let magnitude_spec_frames =
-        pipeline::spectrogram::magnitude_spectrogram(&trimmed_samples, &config)?;
+        pipeline::spectrogram::magnitude_spectrogram(&trimmed_samples, config)?;
 
     let pipeline::tempo::TempoStage {
         bpm,
         bpm_confidence,
         diagnostics: tempo_diagnostics,
+        ran_legacy,
+        ran_tempogram,
+        onset_consensus,
     } = pipeline::tempo::estimate_tempo(
         &trimmed_samples,
         sample_rate,
         &energy_onsets,
         &magnitude_spec_frames,
-        &config,
+        config,
     )?;
 
     if bpm == 0.0 {
@@ -176,31 +208,61 @@ pub fn analyze_audio(
         bpm,
         grid: beat_grid,
         stability: grid_stability,
-    } = pipeline::beats::track_beats(&trimmed_samples, sample_rate, bpm, config.max_bpm);
+        doubled,
+    } = pipeline::beats::track_beats(&trimmed_samples, sample_rate, bpm, config.tempo.max_bpm);
 
-    let (key, key_confidence, key_clarity) = pipeline::key::detect_key(
+    let pipeline::key::KeyStage {
+        key,
+        confidence: key_confidence,
+        clarity: key_clarity,
+        chroma_extracted,
+    } = pipeline::key::detect_key(
         &trimmed_samples,
         sample_rate,
         &magnitude_spec_frames,
-        &beat_grid,
-        &config,
+        config,
     )?;
+
+    // The stages that ran, in pipeline order (names documented on `methods_used`).
+    use analysis::result::method;
+    let methods_used: Vec<String> = [
+        (method::ONSET_CONSENSUS, onset_consensus.is_some()),
+        (method::LEGACY_TEMPO, ran_legacy),
+        (method::TEMPOGRAM, ran_tempogram),
+        (
+            method::MULTI_RESOLUTION,
+            tempo_diagnostics.multi_res_used == Some(true),
+        ),
+        (method::OCTAVE_DOUBLING, doubled),
+        (method::STATE_SPACE_BEATS, !beat_grid.beats.is_empty()),
+        (
+            if config.key.hpcp {
+                method::HPCP
+            } else {
+                method::CHROMA
+            },
+            chroma_extracted,
+        ),
+        (method::KEY_TEMPLATES, key.is_some()),
+    ]
+    .into_iter()
+    .filter(|&(_, ran)| ran)
+    .map(|(name, _)| name.to_string())
+    .collect();
 
     let processing_time_ms = start_time.elapsed().as_secs_f32() * 1000.0;
 
     let (confidence_warnings, flags) =
         pipeline::report::confidence_warnings(bpm, grid_stability, key_confidence, key_clarity);
 
-    // Phase 1E: Build result and compute comprehensive confidence scores
-    // Shift beat-grid times from trimmed-audio time back to original-audio time. This happens
-    // only here, after key detection, because beat-synchronous chroma uses trimmed-audio time.
+    // Shift beat-grid times from trimmed-audio time back to original-audio time.
     let beat_grid = if trim_offset_seconds > 0.0 {
         pipeline::shift_grid(beat_grid, trim_offset_seconds)
     } else {
         beat_grid
     };
 
-    let result = AnalysisResult {
+    let mut result = AnalysisResult {
         bpm,
         bpm_confidence,
         key,
@@ -208,40 +270,31 @@ pub fn analyze_audio(
         key_clarity,
         beat_grid,
         grid_stability,
+        confidence: AnalysisConfidence::none(),
         metadata: AnalysisMetadata {
             duration_seconds: trimmed_samples.len() as f32 / sample_rate as f32,
             sample_rate,
             processing_time_ms,
             algorithm_version: env!("CARGO_PKG_VERSION").to_string(),
-            onset_method_consensus: if energy_onsets.is_empty() { 0.0 } else { 1.0 },
-            methods_used: vec![
-                "energy_flux".to_string(),
-                "chroma_extraction".to_string(),
-                "key_detection".to_string(),
-            ],
+            onset_method_consensus: onset_consensus,
+            methods_used,
             flags,
             confidence_warnings,
-            tempogram_candidates: tempo_diagnostics.candidates,
-            tempogram_multi_res_triggered: tempo_diagnostics.multi_res_triggered,
-            tempogram_multi_res_used: tempo_diagnostics.multi_res_used,
-            tempogram_percussive_triggered: tempo_diagnostics.percussive_triggered,
-            tempogram_percussive_used: tempo_diagnostics.percussive_used,
+            tempo_diagnostics,
         },
     };
 
-    // Phase 1E: Compute comprehensive confidence scores
-    use analysis::confidence::compute_confidence;
-    let confidence = compute_confidence(&result);
+    // Overall confidence and score-based flags, computed from the result's own fields.
+    result.confidence = compute_confidence(&result);
     log::debug!(
         "Analysis complete: BPM={:.2} (conf={:.3}), Key={:?} (conf={:.3}), Overall confidence={:.3}",
         result.bpm,
-        confidence.bpm_confidence,
+        result.confidence.bpm_confidence,
         result.key,
-        confidence.key_confidence,
-        confidence.overall_confidence
+        result.confidence.key_confidence,
+        result.confidence.overall_confidence
     );
 
-    // Return result with Phase 1E confidence scoring integrated
     Ok(result)
 }
 
@@ -256,20 +309,25 @@ pub fn analyze_audio(
 pub fn analyze_bpm(
     samples: &[f32],
     sample_rate: u32,
-    config: AnalysisConfig,
+    config: &AnalysisConfig,
 ) -> Result<TempoResult, AnalysisError> {
-    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
-    let energy_onsets = pipeline::onsets::detect_onsets(&prepared.trimmed, &config)?;
-    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, &config)?;
+    config.validate()?;
+    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
+    let energy_onsets = pipeline::onsets::detect_onsets(&prepared.trimmed, config)?;
+    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, config)?;
     let tempo = pipeline::tempo::estimate_tempo(
         &prepared.trimmed,
         sample_rate,
         &energy_onsets,
         &spec,
-        &config,
+        config,
     )?;
-    let rhythm =
-        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm, config.max_bpm);
+    let rhythm = pipeline::beats::track_beats(
+        &prepared.trimmed,
+        sample_rate,
+        tempo.bpm,
+        config.tempo.max_bpm,
+    );
     Ok(TempoResult {
         bpm: rhythm.bpm,
         bpm_confidence: tempo.bpm_confidence,
@@ -278,10 +336,8 @@ pub fn analyze_bpm(
     })
 }
 
-/// Key only. Skips tempo estimation and beat tracking unless
-/// `config.enable_key_beat_synchronous` is set (that mode aligns chroma to beats, so it needs
-/// them). Results are identical to the key fields of [`analyze_audio`] for the same input and
-/// config.
+/// Key only. Skips tempo estimation and beat tracking. Results are identical to the key fields
+/// of [`analyze_audio`] for the same input and config.
 ///
 /// # Errors
 ///
@@ -290,32 +346,15 @@ pub fn analyze_bpm(
 pub fn analyze_key(
     samples: &[f32],
     sample_rate: u32,
-    config: AnalysisConfig,
+    config: &AnalysisConfig,
 ) -> Result<KeyResult, AnalysisError> {
-    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, &config)?;
-    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, &config)?;
-    let beat_grid = if config.enable_key_beat_synchronous {
-        let energy_onsets = pipeline::onsets::detect_onsets(&prepared.trimmed, &config)?;
-        let tempo = pipeline::tempo::estimate_tempo(
-            &prepared.trimmed,
-            sample_rate,
-            &energy_onsets,
-            &spec,
-            &config,
-        )?;
-        pipeline::beats::track_beats(&prepared.trimmed, sample_rate, tempo.bpm, config.max_bpm).grid
-    } else {
-        BeatGrid {
-            downbeats: vec![],
-            beats: vec![],
-            bars: vec![],
-        }
-    };
-    let (key, key_confidence, key_clarity) =
-        pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, &beat_grid, &config)?;
+    config.validate()?;
+    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
+    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, config)?;
+    let k = pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, config)?;
     Ok(KeyResult {
-        key,
-        key_confidence,
-        key_clarity,
+        key: k.key,
+        key_confidence: k.confidence,
+        key_clarity: k.clarity,
     })
 }
