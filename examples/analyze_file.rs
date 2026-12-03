@@ -308,24 +308,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             stratum_dsp::features::key::templates::TemplateSet::KrumhanslKessler;
     }
 
-    // Key ensemble detection (combine K-K and Temperley templates)
-    let key_ensemble = args.contains(&"--key-ensemble".to_string());
-    let no_key_ensemble = args.contains(&"--no-key-ensemble".to_string());
-    if no_key_ensemble {
-        config.enable_key_ensemble = false;
-    }
-    if key_ensemble {
-        config.enable_key_ensemble = true;
-    }
-    if let Some(x) = parse_f32(&args, "--key-ensemble-kk-weight") {
-        config.key_ensemble_kk_weight = x.max(0.0);
-        config.enable_key_ensemble = true;
-    }
-    if let Some(x) = parse_f32(&args, "--key-ensemble-temperley-weight") {
-        config.key_ensemble_temperley_weight = x.max(0.0);
-        config.enable_key_ensemble = true;
-    }
-
     if no_key_tuning {
         config.enable_key_tuning_compensation = false;
     }

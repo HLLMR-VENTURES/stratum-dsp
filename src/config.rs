@@ -294,25 +294,6 @@ pub struct AnalysisConfig {
     /// Default: `FaraldoBraw` since 1.3.0 (`KrumhanslKessler` before).
     pub key_template_set: crate::features::key::templates::TemplateSet,
 
-    /// Enable ensemble key detection (combine K-K and Temperley template scores).
-    ///
-    /// This runs key detection with both template sets and combines their scores using
-    /// weighted voting. This ensemble approach can improve robustness by leveraging
-    /// complementary strengths of different template sets.
-    ///
-    /// Default: false (use single template set).
-    pub enable_key_ensemble: bool,
-
-    /// Weight for Krumhansl-Kessler scores in ensemble detection.
-    ///
-    /// Default: 0.5 (equal weight with Temperley).
-    pub key_ensemble_kk_weight: f32,
-
-    /// Weight for Temperley scores in ensemble detection.
-    ///
-    /// Default: 0.5 (equal weight with K-K).
-    pub key_ensemble_temperley_weight: f32,
-
     /// Enable per-track tuning compensation for key detection.
     ///
     /// This estimates a global detuning offset (in semitones, relative to A4=440Hz) from the
@@ -534,9 +515,6 @@ impl Default for AnalysisConfig {
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
             key_template_set: TemplateSet::FaraldoBraw,
-            enable_key_ensemble: false,
-            key_ensemble_kk_weight: 0.5,
-            key_ensemble_temperley_weight: 0.5,
             // Default: off. Tuning estimation can be unstable on real-world mixes without a more
             // peak/partial-aware frontend (HPCP/CQT). Keep available for experimentation.
             enable_key_tuning_compensation: false,

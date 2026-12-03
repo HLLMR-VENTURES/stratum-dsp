@@ -12,10 +12,7 @@
 //! Tonal Organization in a Spatial Representation of Musical Keys. *Psychological Review*,
 //! 89(4), 334-368.
 
-use super::{
-    templates::{KeyTemplates, TemplateSet},
-    KeyDetectionResult,
-};
+use super::{templates::KeyTemplates, KeyDetectionResult};
 use crate::analysis::result::Key;
 use crate::error::AnalysisError;
 
@@ -27,7 +24,7 @@ use crate::error::AnalysisError;
 /// # Arguments
 ///
 /// * `chroma_vectors` - Vector of 12-element chroma vectors (one per frame)
-/// * `templates` - Key templates (any [`TemplateSet`])
+/// * `templates` - Key templates (any [`TemplateSet`](super::templates::TemplateSet))
 ///
 /// # Returns
 ///
@@ -626,119 +623,6 @@ pub fn detect_key_median(
         key: *median_key,
         confidence,
         all_scores: aggregate_scores,
-        top_keys,
-    })
-}
-
-/// Ensemble key detection: combine scores from multiple template sets.
-///
-/// This runs key detection with both Krumhansl-Kessler and Temperley templates,
-/// then combines their scores using weighted voting. This ensemble approach can
-/// improve robustness by leveraging complementary strengths of different template sets.
-///
-/// # Arguments
-///
-/// * `chroma_vectors` - Vector of 12-element chroma vectors (one per frame)
-/// * `frame_weights` - Optional per-frame weights
-/// * `kk_weight` - Weight for Krumhansl-Kessler template scores (default: 0.5)
-/// * `temperley_weight` - Weight for Temperley template scores (default: 0.5)
-///
-/// # Returns
-///
-/// Key detection result with combined scores from both template sets.
-pub fn detect_key_ensemble(
-    chroma_vectors: &[Vec<f32>],
-    frame_weights: Option<&[f32]>,
-    kk_weight: f32,
-    temperley_weight: f32,
-) -> Result<KeyDetectionResult, AnalysisError> {
-    // Normalize weights
-    let total_weight = kk_weight + temperley_weight;
-    let kk_norm = if total_weight > 1e-9 {
-        kk_weight / total_weight
-    } else {
-        0.5
-    };
-    let temp_norm = if total_weight > 1e-9 {
-        temperley_weight / total_weight
-    } else {
-        0.5
-    };
-
-    // Run detection with K-K templates
-    let kk_templates = KeyTemplates::new_with_template_set(TemplateSet::KrumhanslKessler);
-    let kk_result = detect_key_weighted(chroma_vectors, &kk_templates, frame_weights)?;
-
-    // Run detection with Temperley templates
-    let temp_templates = KeyTemplates::new_with_template_set(TemplateSet::Temperley);
-    let temp_result = detect_key_weighted(chroma_vectors, &temp_templates, frame_weights)?;
-
-    // Combine scores: weighted average of both template sets
-    // Build a combined score map
-    let mut combined_scores: Vec<(Key, f32)> = Vec::with_capacity(24);
-
-    // Create score lookup maps
-    let mut kk_scores = std::collections::HashMap::new();
-    for (key, score) in &kk_result.all_scores {
-        kk_scores.insert(*key, *score);
-    }
-
-    let mut temp_scores = std::collections::HashMap::new();
-    for (key, score) in &temp_result.all_scores {
-        temp_scores.insert(*key, *score);
-    }
-
-    // Combine scores for all 24 keys
-    for key_idx in 0..24 {
-        let key = if key_idx < 12 {
-            Key::Major(key_idx as u32)
-        } else {
-            Key::Minor((key_idx - 12) as u32)
-        };
-
-        let kk_score = kk_scores.get(&key).copied().unwrap_or(0.0);
-        let temp_score = temp_scores.get(&key).copied().unwrap_or(0.0);
-
-        // Weighted combination
-        let combined_score = kk_norm * kk_score + temp_norm * temp_score;
-        combined_scores.push((key, combined_score));
-    }
-
-    // Sort by combined score (highest first)
-    combined_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-
-    // Select best key and compute confidence
-    let (best_key, best_score) = combined_scores[0];
-    let second_score = if combined_scores.len() > 1 {
-        combined_scores[1].1
-    } else {
-        0.0
-    };
-
-    // Confidence: (best - second) / best
-    let confidence = if best_score > 0.0 {
-        ((best_score - second_score) / best_score).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-
-    // Extract top N keys
-    let top_n = 3;
-    let top_keys: Vec<(Key, f32)> = combined_scores.iter().take(top_n).cloned().collect();
-
-    log::debug!(
-        "Ensemble detected key: {:?}, score: {:.4}, confidence: {:.4} (KK: {:.4}, Temp: {:.4})",
-        best_key,
-        best_score,
-        confidence,
-        kk_result.confidence,
-        temp_result.confidence
-    );
-
-    Ok(KeyDetectionResult {
-        key: best_key,
-        confidence,
-        all_scores: combined_scores,
         top_keys,
     })
 }

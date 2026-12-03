@@ -222,19 +222,6 @@ def main():
         help="Use Krumhansl-Kessler (1982) templates (default).",
     )
 
-    # Key ensemble detection (pass-through to analyze_file)
-    parser.add_argument(
-        "--key-ensemble",
-        action="store_true",
-        help="Enable ensemble key detection (combine K-K and Temperley template scores).",
-    )
-    parser.add_argument(
-        "--no-key-ensemble",
-        action="store_true",
-        help="Disable ensemble key detection (use single template set).",
-    )
-    parser.add_argument("--key-ensemble-kk-weight", type=float, default=None)
-    parser.add_argument("--key-ensemble-temperley-weight", type=float, default=None)
 
     parser.add_argument(
         "--max-tracks",
@@ -428,15 +415,6 @@ def main():
     if args.key_template_kk:
         extra_args.append("--key-template-kk")
 
-    # Pass-through key ensemble flags (if provided)
-    if args.key_ensemble:
-        extra_args.append("--key-ensemble")
-    if args.no_key_ensemble:
-        extra_args.append("--no-key-ensemble")
-    if args.key_ensemble_kk_weight is not None:
-        extra_args += ["--key-ensemble-kk-weight", str(float(args.key_ensemble_kk_weight))]
-    if args.key_ensemble_temperley_weight is not None:
-        extra_args += ["--key-ensemble-temperley-weight", str(float(args.key_ensemble_temperley_weight))]
 
     # Pass-through multi-resolution tuning flags (if provided)
     if args.multi_res_top_k is not None:

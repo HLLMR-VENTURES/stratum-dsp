@@ -37,8 +37,8 @@ pub(crate) fn detect_key(
         use crate::features::chroma::normalization::sharpen_chroma;
         use crate::features::chroma::smoothing::smooth_chroma;
         use crate::features::key::{
-            compute_key_clarity, detect_key_ensemble, detect_key_weighted,
-            detect_key_weighted_mode_heuristic, KeyDetectionResult, KeyTemplates,
+            compute_key_clarity, detect_key_weighted, detect_key_weighted_mode_heuristic,
+            KeyDetectionResult, KeyTemplates,
         };
 
         let key_hop_size = if config.enable_key_stft_override {
@@ -211,17 +211,7 @@ pub(crate) fn detect_key(
                     (&chroma_vectors[..], &frame_energies[..])
                 };
 
-                // Optional: ensemble key detection (combine K-K and Temperley template scores).
-                let key_call: Result<KeyDetectionResult, AnalysisError> = if config
-                    .enable_key_ensemble
-                {
-                    detect_key_ensemble(
-                        chroma_slice,
-                        None,
-                        config.key_ensemble_kk_weight,
-                        config.key_ensemble_temperley_weight,
-                    )
-                } else {
+                let key_call: Result<KeyDetectionResult, AnalysisError> = {
                     // Detect key using templates (selected template set)
                     let templates = KeyTemplates::new_with_template_set(config.key_template_set);
 
