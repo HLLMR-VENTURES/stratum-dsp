@@ -170,12 +170,6 @@ def main():
     parser.add_argument("--key-hpcp-harmonics", type=int, default=None)
     parser.add_argument("--key-hpcp-harmonic-decay", type=float, default=None)
     parser.add_argument("--key-hpcp-mag-power", type=float, default=None)
-    parser.add_argument(
-        "--key-hpcp-whitening",
-        action="store_true",
-        help="Enable spectral whitening for HPCP peak picking (timbre suppression).",
-    )
-    parser.add_argument("--key-hpcp-whitening-smooth-bins", type=int, default=None)
 
     # Key-only STFT override (pass-through to analyze_file)
     parser.add_argument(
@@ -360,10 +354,6 @@ def main():
         extra_args += ["--key-hpcp-harmonic-decay", str(float(args.key_hpcp_harmonic_decay))]
     if args.key_hpcp_mag_power is not None:
         extra_args += ["--key-hpcp-mag-power", str(float(args.key_hpcp_mag_power))]
-    if args.key_hpcp_whitening:
-        extra_args.append("--key-hpcp-whitening")
-    if args.key_hpcp_whitening_smooth_bins is not None:
-        extra_args += ["--key-hpcp-whitening-smooth-bins", str(int(args.key_hpcp_whitening_smooth_bins))]
 
     # Pass-through key STFT override flags (if provided)
     if args.no_key_stft_override:

@@ -395,8 +395,6 @@ fn frame_to_hpcp_tuned(
     num_harmonics: usize,
     harmonic_decay: f32,
     mag_power: f32,
-    enable_whitening: bool,
-    whitening_smooth_bins: usize,
 ) -> Result<Vec<f32>, AnalysisError> {
     frame_to_hpcp_tuned_band(
         magnitude_frame,
@@ -408,8 +406,6 @@ fn frame_to_hpcp_tuned(
         num_harmonics,
         harmonic_decay,
         mag_power,
-        enable_whitening,
-        whitening_smooth_bins,
         HPCP_FMIN_HZ,
         HPCP_FMAX_HZ,
     )
@@ -426,8 +422,6 @@ fn frame_to_hpcp_tuned_band(
     num_harmonics: usize,
     harmonic_decay: f32,
     mag_power: f32,
-    enable_whitening: bool,
-    whitening_smooth_bins: usize,
     fmin_hz: f32,
     fmax_hz: f32,
 ) -> Result<Vec<f32>, AnalysisError> {
@@ -443,32 +437,6 @@ fn frame_to_hpcp_tuned_band(
         return Ok(pc);
     }
 
-    // Optional per-frame spectral whitening (timbre suppression).
-    //
-    // Uses a simple moving-average smoother over frequency bins, then divides magnitude by the
-    // local mean. This boosts narrowband peaks relative to broadband/timbral coloration and tends
-    // to make peak picking more robust on real-world mixes.
-    let mut whitened: Vec<f32> = Vec::new();
-    let use_whitening = enable_whitening && whitening_smooth_bins >= 3;
-    if use_whitening {
-        let win = whitening_smooth_bins.max(3) | 1; // force odd window
-        let half = win / 2;
-        let mut prefix = vec![0.0f32; magnitude_frame.len() + 1];
-        for (i, &x) in magnitude_frame.iter().enumerate() {
-            prefix[i + 1] = prefix[i] + x.max(0.0);
-        }
-        whitened.resize(magnitude_frame.len(), 0.0);
-        let eps = 1e-12f32;
-        for i in 0..magnitude_frame.len() {
-            let l = i.saturating_sub(half);
-            let r = (i + half).min(magnitude_frame.len().saturating_sub(1));
-            let denom = (r + 1 - l) as f32;
-            let mean = (prefix[r + 1] - prefix[l]) / denom.max(1.0);
-            let v = magnitude_frame[i].max(0.0) / (mean + eps);
-            whitened[i] = v.min(20.0);
-        }
-    }
-
     // 1) Collect local maxima as peak candidates (in-band).
     let mut peaks: Vec<(usize, f32)> = Vec::new();
     for bin in 1..magnitude_frame.len().saturating_sub(1) {
@@ -479,21 +447,9 @@ fn frame_to_hpcp_tuned_band(
         if freq > fmax {
             break;
         }
-        let m = if use_whitening {
-            whitened[bin]
-        } else {
-            magnitude_frame[bin]
-        };
-        let m_prev = if use_whitening {
-            whitened[bin - 1]
-        } else {
-            magnitude_frame[bin - 1]
-        };
-        let m_next = if use_whitening {
-            whitened[bin + 1]
-        } else {
-            magnitude_frame[bin + 1]
-        };
+        let m = magnitude_frame[bin];
+        let m_prev = magnitude_frame[bin - 1];
+        let m_next = magnitude_frame[bin + 1];
         if m <= m_prev || m < m_next {
             continue;
         }
@@ -521,10 +477,6 @@ fn frame_to_hpcp_tuned_band(
     // A peak at `f0` may be partial `h` of a note at `f0 / h`, so it is credited there with a
     // weight that decays with `h` (HPCP, Gómez 2006). Crediting `f0 * h` instead would add every
     // note's 3rd harmonic, a fifth above, and bias key detection towards the dominant.
-    //
-    // If whitening is enabled, we only use it to *select* peaks (robust local-max detection and
-    // ranking), but we still weight peak strength using the original magnitudes. This avoids
-    // over-amplifying noise/partials in sparse regions and keeps the weighting tied to actual energy.
     for (bin, _score) in peaks {
         let f0 = bin as f32 * freq_resolution;
         if f0 <= 0.0 {
@@ -693,8 +645,6 @@ pub fn extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
     num_harmonics: usize,
     harmonic_decay: f32,
     mag_power: f32,
-    enable_whitening: bool,
-    whitening_smooth_bins: usize,
 ) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
     if magnitude_spec_frames.is_empty() {
         return Ok((Vec::new(), Vec::new()));
@@ -731,8 +681,6 @@ pub fn extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
             num_harmonics,
             harmonic_decay,
             mag_power,
-            enable_whitening,
-            whitening_smooth_bins,
         )?);
     }
     Ok((pcs, energies))
@@ -750,8 +698,6 @@ pub fn extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
     num_harmonics: usize,
     harmonic_decay: f32,
     mag_power: f32,
-    enable_whitening: bool,
-    whitening_smooth_bins: usize,
     bass_fmin_hz: f32,
     bass_fmax_hz: f32,
     bass_weight: f32,
@@ -793,8 +739,6 @@ pub fn extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
             num_harmonics,
             harmonic_decay,
             mag_power,
-            enable_whitening,
-            whitening_smooth_bins,
         )?;
         let bass = frame_to_hpcp_tuned_band(
             frame,
@@ -806,8 +750,6 @@ pub fn extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
             num_harmonics,
             harmonic_decay,
             mag_power,
-            enable_whitening,
-            whitening_smooth_bins,
             bass_fmin_hz,
             bass_fmax_hz,
         )?;
@@ -1081,20 +1023,7 @@ mod tests {
     }
 
     fn hpcp(frame: &[f32], num_harmonics: usize) -> Vec<f32> {
-        frame_to_hpcp_tuned(
-            frame,
-            44_100,
-            8192,
-            0.5,
-            0.0,
-            24,
-            num_harmonics,
-            0.6,
-            1.0,
-            false,
-            31,
-        )
-        .unwrap()
+        frame_to_hpcp_tuned(frame, 44_100, 8192, 0.5, 0.0, 24, num_harmonics, 0.6, 1.0).unwrap()
     }
 
     #[test]

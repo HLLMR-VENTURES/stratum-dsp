@@ -107,8 +107,6 @@ pub(crate) fn detect_key(
                     config.key_hpcp_num_harmonics,
                     config.key_hpcp_harmonic_decay,
                     config.key_hpcp_mag_power,
-                    config.enable_key_hpcp_whitening,
-                    config.key_hpcp_whitening_smooth_bins,
                     config.key_hpcp_bass_fmin_hz,
                     config.key_hpcp_bass_fmax_hz,
                     config.key_hpcp_bass_weight,
@@ -124,8 +122,6 @@ pub(crate) fn detect_key(
                     config.key_hpcp_num_harmonics,
                     config.key_hpcp_harmonic_decay,
                     config.key_hpcp_mag_power,
-                    config.enable_key_hpcp_whitening,
-                    config.key_hpcp_whitening_smooth_bins,
                 )
             }
         } else {

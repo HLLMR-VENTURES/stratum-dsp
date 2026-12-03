@@ -318,20 +318,6 @@ pub struct AnalysisConfig {
     /// Default: 0.50 (sqrt).
     pub key_hpcp_mag_power: f32,
 
-    /// Enable spectral whitening (per-frame frequency-domain normalization) for HPCP peak picking.
-    ///
-    /// This suppresses timbral formants and broadband coloration, helping peaks corresponding to
-    /// harmonic partials stand out more consistently across mixes.
-    ///
-    /// Default: false.
-    pub enable_key_hpcp_whitening: bool,
-
-    /// Frequency smoothing window (in FFT bins) for HPCP whitening.
-    /// Larger values whiten more aggressively (more timbre suppression), but can also amplify noise.
-    ///
-    /// Default: 31.
-    pub key_hpcp_whitening_smooth_bins: usize,
-
     /// Enable a bass-band HPCP blend (tonic reinforcement).
     ///
     /// Relative major/minor share pitch classes; bass/tonic emphasis can disambiguate mode in
@@ -449,8 +435,6 @@ impl Default for AnalysisConfig {
             key_hpcp_num_harmonics: 4,
             key_hpcp_harmonic_decay: 0.60,
             key_hpcp_mag_power: 0.50,
-            enable_key_hpcp_whitening: false,
-            key_hpcp_whitening_smooth_bins: 31,
             // Experimental: tonic reinforcement can backfire if the bass is not stably pitched.
             enable_key_hpcp_bass_blend: false,
             key_hpcp_bass_fmin_hz: 55.0,

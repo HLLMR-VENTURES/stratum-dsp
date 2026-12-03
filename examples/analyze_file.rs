@@ -323,15 +323,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.enable_key_hpcp = true;
         config.key_hpcp_mag_power = x;
     }
-    if args.contains(&"--key-hpcp-whitening".to_string()) {
-        config.enable_key_hpcp = true;
-        config.enable_key_hpcp_whitening = true;
-    }
-    if let Some(n) = parse_usize(&args, "--key-hpcp-whitening-smooth-bins") {
-        config.enable_key_hpcp = true;
-        config.enable_key_hpcp_whitening = true;
-        config.key_hpcp_whitening_smooth_bins = n.max(3);
-    }
 
     // Minor harmonic bonus flags
     if args.contains(&"--no-key-minor-harmonic-bonus".to_string()) {
