@@ -49,6 +49,14 @@
 //!
 //! `PIPELINE.md` in the repository describes each stage and its decision points.
 //!
+//! ## Stability
+//!
+//! The config groups, the result types and the enums [`AnalysisError`], [`AnalysisFlag`],
+//! [`TemplateSet`], [`NormalizationMethod`] and [`TempoEstimator`] are `#[non_exhaustive]`, so
+//! later 2.x releases can add fields and variants. Start a config from
+//! [`AnalysisConfig::default`] and change its fields, and give a `match` on those enums a `_`
+//! arm. [`Key`] is exhaustive. `MIGRATION.md` in the repository covers the changes from 1.x.
+//!
 //! ## Cargo features
 //!
 //! - `unstable`: makes the internal `features` (onsets, tempo, beats, chroma, key) and
@@ -102,6 +110,11 @@ pub use error::AnalysisError;
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
+
+// Compiles and runs the 2.0 code blocks in MIGRATION.md (its 1.x blocks are `ignore`).
+#[cfg(doctest)]
+#[doc = include_str!("../MIGRATION.md")]
+struct MigrationDoctests;
 
 /// Run the full analysis: tempo, beat grid and key.
 ///

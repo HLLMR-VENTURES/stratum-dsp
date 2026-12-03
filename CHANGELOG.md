@@ -9,6 +9,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The 2.0 API (v2 phase 6). Breaking: [`MIGRATION.md`](MIGRATION.md) gives the 1.x and 2.0 code
+for each change. Default BPM, key and beat results are unchanged from 1.5.0: on the
+development sets, 0 of 1,159 key estimates and 0 of 1,159 tempo estimates changed. The only
+change to these values is that "no key" is reported as `None` instead of C major with
+confidence 0.0.
+
+### Breaking
+- `analyze_audio`, `analyze_bpm` and `analyze_key` take the config by reference:
+  `analyze_audio(&samples, sr, &AnalysisConfig::default())`.
+  ([section 1](MIGRATION.md#1-the-config-is-passed-by-reference))
+- `AnalysisConfig` is split into `#[non_exhaustive]` groups: `preprocess`, `onset`, `tempo`
+  (with `tempo.tempogram` and `tempo.legacy`), `key` and `diagnostics`; `frame_size` and
+  `hop_size` stay at the top. Defaults are unchanged. Build a config from
+  `AnalysisConfig::default()` and set fields; struct literals no longer compile.
+  `onset.consensus_weights` has 3 weights instead of 4.
+  ([section 2](MIGRATION.md#2-config-fields-are-grouped))
+- `AnalysisResult::key` and `KeyResult::key` are `Option<Key>`; `None` when key detection
+  could not run. ([section 3](MIGRATION.md#3-key-is-an-optionkey))
+- `Key::numerical()` and `Key::from_numerical()` are removed; use `alphanumeric()` or
+  `open_key()`. MIGRATION.md has a function that reproduces the 1.x strings.
+  ([section 4](MIGRATION.md#4-keynumerical-is-removed))
+- Results: the five `metadata.tempogram_*` fields are replaced by `metadata.tempo_diagnostics`
+  (the two percussive fields are gone); `metadata.onset_method_consensus` is an `Option<f32>`.
+  ([section 5](MIGRATION.md#5-results-confidence-tempo-diagnostics-onset-consensus-methods))
+- The `analysis`, `config` and `error` modules are private; every public type is at the crate
+  root (`stratum_dsp::Key`, `stratum_dsp::TemplateSet`, ...). The `features` and
+  `preprocessing` modules need the `unstable` feature.
+  ([section 6](MIGRATION.md#6-import-paths-and-the-unstable-feature))
+- Removed: the `ml` feature, `AnalysisError::NotImplemented`, `generate_beat_grid`,
+  `HmmBeatTracker` and `BayesianBeatTracker`. ([section 7](MIGRATION.md#7-removed-items))
+- `AnalysisError`, `AnalysisFlag`, `TemplateSet` and `NormalizationMethod` are
+  `#[non_exhaustive]`, so a `match` on them needs a `_` arm; so are `AnalysisResult`,
+  `AnalysisMetadata`, `AnalysisConfidence`, `BeatGrid` and `TempoCandidateDebug`, which can no
+  longer be built with a struct literal. `KeyTemplates::get_template` returns `Option`.
+  ([section 8](MIGRATION.md#8-matching-on-enums-needs-a-_-arm))
+
+### Removed
+- 18 experiment switches that were off by default, with their 28 parameters and their code.
+  Each was measured on its own on the development sets (GiantSteps MTG Key, 1,159 tracks,
+  default 64.3 % weighted MIREX score; MTG Tempo, 1,157 tracks, default 83.1 % Accuracy1). A
+  switch had to gain at least 0.5 points to stay; none did.
+  - Tempo: `enable_hpss_onsets` (83.1 %, about 62 times slower per track),
+    `force_legacy_bpm` (53.2 %), `enable_bpm_fusion` (83.1 %),
+    `tempogram_multi_res_use_human_prior` (83.2 %), `enable_tempogram_percussive_fallback`
+    (83.1 %, 5 times the wall time).
+  - Key: `enable_key_frame_weighting` (60.6 %), `enable_key_hpss_harmonic` (64.66 % against
+    64.35 %), `enable_key_log_frequency` (57.6 %), `enable_key_beat_synchronous` (42.5 %),
+    `enable_key_multi_scale` (63.6 %), `enable_key_ensemble` (54.6 %),
+    `enable_key_tuning_compensation` (64.2 %; 60.7 % on major-key tracks against 64.0 %),
+    `enable_key_edge_trim` (62.6 %), `enable_key_segment_voting` (63.7 %),
+    `enable_key_mode_heuristic` (53.3 %), `enable_key_hpcp_whitening` (63.1 %),
+    `enable_key_hpcp_bass_blend` (64.0 %), `enable_key_minor_harmonic_bonus` (63.8 %).
+- 6 config fields the pipeline never read: `center_frequency`, `enable_key_median`,
+  `key_median_segment_length_frames`, `key_median_segment_hop_frames`,
+  `key_median_min_segments`, `enable_ml_refinement`.
+- The `ml` feature, the `ml` module and the `ort` dependency (a placeholder that did nothing),
+  and `AnalysisError::NotImplemented`, which only it returned.
+- The 1.x beat trackers, deprecated in 1.4.0: `generate_beat_grid`, `BeatPosition`,
+  `HmmBeatTracker`, `BayesianBeatTracker`.
+- The unused `analysis::metadata::AnalysisMetadata`.
+- Internal functions left without a caller by the switch removals (listed in
+  [section 7](MIGRATION.md#7-removed-items) of MIGRATION.md).
+
+### Changed
+- Results report what ran. `result.confidence` holds the overall confidence (what
+  `compute_confidence` returns; 1.x computed it, logged it and dropped it).
+  `metadata.methods_used` names the stages that ran; in 1.x it was always the same three
+  names. `metadata.onset_method_consensus` is the fraction of onset clusters found by at least
+  two detectors; in 1.x it was 1.0 whenever any onset was found.
+  `metadata.tempo_diagnostics.selected` records which tempo estimator set the BPM.
+- An error in the legacy tempo estimator no longer fails the analysis. It is logged, and the
+  tempogram estimate is used.
+- Every entry point validates the config before it looks at the samples, so a bad config is
+  reported first. `key.stft_frame_size` below 2 and `key.stft_hop_size` 0 are rejected; 1.x
+  raised them to 256 and 1.
+- `analyze_key` never runs tempo or beat tracking (1.x did with
+  `enable_key_beat_synchronous`).
+- `analyze_batch --json` writes `null` as the key when there is no key and on failed rows
+  (1.x wrote `""` on failed rows).
+
+### Added
+- `AnalysisConfig::validate()`, which every entry point calls first. Besides the 1.4.1
+  checks, it rejects a key STFT size below 2 or hop of 0, `onset.threshold_percentile`
+  outside 0.0–1.0, negative or non-finite weights, and a non-finite
+  `preprocess.silence_threshold_db`. Its errors name the field by its path.
+- The `unstable` feature: makes the `features` and `preprocessing` modules public. They are
+  outside semver.
+- `rust-version = "1.87"` in `Cargo.toml`, the lowest version that builds, checked by a CI job.
+- New root types: the config groups, `TempoDiagnostics`, `TempoEstimator`.
+- `MIGRATION.md`.
+
 ## [1.5.0] - 2026-12-02
 
 Tempo octave choice (v2 phase 5). No breaking API changes.

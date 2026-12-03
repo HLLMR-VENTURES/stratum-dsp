@@ -186,8 +186,8 @@ pub struct BeatGrid {
 
 /// Result of [`crate::analyze_bpm`]: tempo and beat grid without key detection.
 ///
-/// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
-/// still deserializes.
+/// Fields added in later 2.x releases will carry `#[serde(default)]`, so JSON written by older
+/// versions still deserializes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TempoResult {
@@ -204,8 +204,8 @@ pub struct TempoResult {
 
 /// Result of [`crate::analyze_key`]: key detection without tempo or beat tracking.
 ///
-/// Fields added in later 1.x releases will carry `#[serde(default)]`, so JSON written by older versions
-/// still deserializes.
+/// Fields added in later 2.x releases will carry `#[serde(default)]`, so JSON written by older
+/// versions still deserializes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct KeyResult {
@@ -393,9 +393,9 @@ pub struct AnalysisMetadata {
     /// Crate version that produced the result (e.g. `"1.2.0"`).
     pub algorithm_version: String,
 
-    /// Fraction (0.0–1.0) of onset clusters confirmed by at least two of the four detectors;
-    /// `None` when consensus did not run (switched off with `onset.consensus`, failed, or
-    /// found no onsets).
+    /// Fraction (0.0–1.0) of onset clusters confirmed by at least two of the three detectors
+    /// (energy flux, spectral flux, HFC); `None` when consensus did not run (switched off with
+    /// `onset.consensus`, failed, or found no onsets).
     pub onset_method_consensus: Option<f32>,
 
     /// The stages that ran for this result, in pipeline order. The names are:

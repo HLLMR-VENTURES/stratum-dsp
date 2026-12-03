@@ -194,8 +194,8 @@ pub struct OnsetConfig {
     /// Enable multi-detector onset consensus (spectral flux + HFC). Default: true.
     ///
     /// Only the legacy BPM estimator uses this onset list. Tempogram BPM works on novelty
-    /// curves, and since 1.4.0 the beat tracker computes its own onset strength from the audio,
-    /// so this and the onset fields below change the beat grid only through the BPM.
+    /// curves, and the beat tracker computes its own onset strength from the audio, so this and
+    /// the onset fields below change the beat grid only through the BPM.
     pub consensus: bool,
 
     /// Threshold percentile for STFT-based onset detectors (spectral flux / HFC).
@@ -247,8 +247,8 @@ pub struct TempoConfig {
 impl Default for TempoConfig {
     fn default() -> Self {
         Self {
-            min_bpm: 40.0,  // Lowered from 60.0 to catch slower tracks (ballads, ambient, etc.)
-            max_bpm: 240.0, // Raised from 180.0 to catch high-tempo tracks (drum & bass, etc.)
+            min_bpm: 40.0,
+            max_bpm: 240.0,
             bpm_resolution: 1.0,
             tempogram: TempogramConfig::default(),
             legacy: LegacyTempoConfig::default(),
@@ -267,7 +267,7 @@ pub struct TempogramConfig {
     /// candidates using a cross-resolution scoring rule. This is intended to reduce
     /// metrical-level (T vs 2T vs T/2) errors.
     ///
-    /// Default: true (Phase 1F tuning path).
+    /// Default: true.
     pub multi_resolution: bool,
 
     /// Multi-resolution fusion: number of hop=512 candidates to consider as anchors.
@@ -300,7 +300,7 @@ pub struct TempogramConfig {
     /// intended to improve **candidate generation** (getting GT into top-N candidates),
     /// which is currently the limiting factor after metrical selection improvements.
     ///
-    /// Default: true (Phase 1F tuning path).
+    /// Default: true.
     pub band_fusion: bool,
 
     /// Band split cutoffs (Hz). Bands are: low=[~0..low_max], mid=[low_max..mid_max], high=[mid_max..high_max].
@@ -345,14 +345,15 @@ pub struct TempogramConfig {
     /// Score adjustment: `score *= (1 + bonus * max(0, support_bands - 1))`. Default: 0.08.
     pub band_consensus_bonus: f32,
 
-    /// Tempogram novelty weights for combining {spectral, energy, HFC}: this one weights
-    /// spectral flux. Default: 0.30.
+    /// Weight of spectral flux in the tempogram novelty curve, which sums spectral flux,
+    /// energy flux and HFC. Default: 0.30.
     pub novelty_w_spectral: f32,
-    /// Tempogram novelty weight for energy flux. Default: 0.35.
+    /// Weight of energy flux in the tempogram novelty curve. Default: 0.35.
     pub novelty_w_energy: f32,
-    /// Tempogram novelty weight for HFC. Default: 0.35.
+    /// Weight of HFC in the tempogram novelty curve. Default: 0.35.
     pub novelty_w_hfc: f32,
-    /// Tempogram novelty conditioning windows. Default: 16.
+    /// Window (frames) of the local mean subtracted from the tempogram novelty curve before
+    /// half-wave rectification. Use 0/1 to disable. Default: 16.
     pub novelty_local_mean_window: usize,
     /// Tempogram novelty moving-average smoothing window (frames). Use 0/1 to disable.
     /// Default: 5.
@@ -432,15 +433,15 @@ pub struct LegacyTempoConfig {
     /// Enable legacy BPM guardrails (soft confidence caps by tempo range). Default: true.
     pub guardrails: bool,
 
-    /// Preferred BPM range lower bound (default: 72.0; range 72–168).
+    /// Lower bound of the preferred BPM range. Default: 72.0.
     pub preferred_min: f32,
-    /// Preferred BPM range upper bound (default: 168.0).
+    /// Upper bound of the preferred BPM range. Default: 168.0.
     pub preferred_max: f32,
 
-    /// Soft BPM range lower bound (default: 60.0; range 60–210).
-    /// Values in [soft_min, preferred_min) or (preferred_max, soft_max] get a medium cap.
+    /// Lower bound of the soft BPM range. Values in [soft_min, preferred_min) or
+    /// (preferred_max, soft_max] get the soft multiplier. Default: 60.0.
     pub soft_min: f32,
-    /// Soft BPM range upper bound (default: 210.0).
+    /// Upper bound of the soft BPM range. Default: 210.0.
     pub soft_max: f32,
 
     /// Confidence caps by range.
@@ -450,11 +451,11 @@ pub struct LegacyTempoConfig {
     ///
     /// **Multiplier semantics**: these are applied as `confidence *= multiplier` to legacy
     /// candidates/estimates (softly biasing the selection). This field is the preferred-range
-    /// multiplier (default: 1.30).
+    /// multiplier. Default: 1.30.
     pub conf_mul_preferred: f32,
-    /// Confidence multiplier for the soft band (default: 0.70).
+    /// Confidence multiplier for the soft band. Default: 0.70.
     pub conf_mul_soft: f32,
-    /// Confidence multiplier for extremes (default: 0.01).
+    /// Confidence multiplier for extremes. Default: 0.01.
     pub conf_mul_extreme: f32,
 }
 
@@ -486,7 +487,7 @@ pub struct KeyConfig {
     /// - `FaraldoBraw`: Faraldo (2017) profiles measured on electronic dance music, scored by
     ///   correlation
     ///
-    /// Default: `FaraldoBraw` since 1.3.0 (`KrumhanslKessler` before).
+    /// Default: `FaraldoBraw`.
     pub templates: TemplateSet,
 
     /// Enable soft chroma mapping (default: true).
@@ -519,8 +520,8 @@ pub struct KeyConfig {
     /// Enable a harmonic-emphasized spectrogram for key detection via a time-smoothing-derived
     /// soft mask (cheap HPSS-inspired).
     ///
-    /// If enabled, key detection uses `harmonic_spectrogram_time_mask()` instead of raw/time-smoothed
-    /// magnitudes when extracting chroma.
+    /// If enabled, key detection extracts chroma from the magnitudes weighted by this soft mask,
+    /// instead of the raw or time-smoothed magnitudes.
     ///
     /// Default: true.
     pub harmonic_mask: bool,

@@ -364,7 +364,7 @@ fn run_key(
                     let outcome = (
                         rel,
                         minor(reference),
-                        k.key.map(minor).unwrap_or(false),
+                        k.key.is_some_and(minor),
                         k.key_confidence as f64,
                     );
                     (row, Some(outcome), t.timing)

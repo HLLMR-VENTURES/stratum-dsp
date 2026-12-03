@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn test_compute_confidence_key_failed() {
-        let result = create_test_result(
+        let mut result = create_test_result(
             120.0,
             0.9,
             Key::Major(0),
@@ -363,6 +363,7 @@ mod tests {
             0.0, // No key clarity when key failed
             0.85,
         );
+        result.key = None; // what analyze_audio reports when key detection could not run
 
         let confidence = compute_confidence(&result);
 
