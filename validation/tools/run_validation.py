@@ -321,7 +321,6 @@ def main():
     parser.add_argument("--multi-res-structural-discount", type=float, default=None)
     parser.add_argument("--multi-res-double-time-512-factor", type=float, default=None)
     parser.add_argument("--multi-res-margin-threshold", type=float, default=None)
-    parser.add_argument("--multi-res-human-prior", action="store_true")
     parser.add_argument("--legacy-preferred-min", type=float, default=None)
     parser.add_argument("--legacy-preferred-max", type=float, default=None)
     parser.add_argument("--legacy-soft-min", type=float, default=None)
@@ -549,8 +548,6 @@ def main():
         extra_args += ["--multi-res-double-time-512-factor", str(args.multi_res_double_time_512_factor)]
     if args.multi_res_margin_threshold is not None:
         extra_args += ["--multi-res-margin-threshold", str(args.multi_res_margin_threshold)]
-    if args.multi_res_human_prior:
-        extra_args.append("--multi-res-human-prior")
 
     # Pass-through band-fusion tuning flags (if provided)
     if args.band_low_max_hz is not None:

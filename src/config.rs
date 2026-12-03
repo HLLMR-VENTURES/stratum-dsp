@@ -90,10 +90,6 @@ pub struct AnalysisConfig {
     /// Minimum score margin (absolute) required to switch between T / 2T / T/2 hypotheses.
     pub tempogram_multi_res_margin_threshold: f32,
 
-    /// Enable a gentle human-tempo prior as a tie-breaker (only when scores are very close).
-    /// Default: false.
-    pub tempogram_multi_res_use_human_prior: bool,
-
     /// Enable HPSS percussive-only tempogram fallback (ambiguous-only).
     ///
     /// This computes an HPSS decomposition on the (already computed) STFT magnitudes and re-runs
@@ -589,7 +585,6 @@ impl Default for AnalysisConfig {
             tempogram_multi_res_structural_discount: 0.85,
             tempogram_multi_res_double_time_512_factor: 0.92,
             tempogram_multi_res_margin_threshold: 0.08,
-            tempogram_multi_res_use_human_prior: false,
             // HPSS percussive fallback is very expensive and (so far) has not shown consistent gains.
             // Keep it opt-in to avoid multi-second outliers during batch runs.
             enable_tempogram_percussive_fallback: false,

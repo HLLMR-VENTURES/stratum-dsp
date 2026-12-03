@@ -352,7 +352,6 @@ pub(crate) fn estimate_tempo(
                             config.tempogram_multi_res_structural_discount,
                             config.tempogram_multi_res_double_time_512_factor,
                             config.tempogram_multi_res_margin_threshold,
-                            config.tempogram_multi_res_use_human_prior,
                             Some(band_cfg.clone()),
                         ) {
                             Ok((mr_est, mr_cands_512)) => {

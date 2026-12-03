@@ -219,7 +219,6 @@ pub fn multi_resolution_tempogram_from_samples(
     structural_discount: f32,
     double_time_512_factor: f32,
     margin_threshold: f32,
-    use_human_prior: bool,
     band_cfg: Option<TempogramBandFusionConfig>,
 ) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
     if samples.len() < frame_size {
@@ -508,15 +507,6 @@ pub fn multi_resolution_tempogram_from_samples(
         if (chosen_bpm - t_bpm).abs() > 1e-3 && margin < margin_threshold {
             chosen_bpm = t_bpm;
             chosen_score = h_t;
-        }
-
-        // If the choice is not clearly separated, apply an optional gentle prior as tie-break.
-        if margin < margin_threshold
-            && use_human_prior
-            && (70.0..=180.0).contains(&chosen_bpm)
-            && margin < 0.05
-        {
-            chosen_score += 0.05;
         }
 
         hyps.push(Hyp {
