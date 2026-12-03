@@ -372,9 +372,23 @@ pub fn analyze_key(
 /// [`BeatGrid::beats`] reports them. The result keeps them as they are; the downbeats and
 /// bars are found from the audio (4/4 or 3/4). `bpm` is 60 / the median beat interval.
 /// `grid_stability` says how well the beats fit the audio: steady intervals, and beats that
-/// land on onsets. A grid half a beat off scores low. `bpm_confidence` is the same value.
+/// land on onsets. `bpm_confidence` is the same value.
 /// Key detection runs as in [`analyze_audio`], with identical results.
 /// [`TempoDiagnostics::selected`] is [`TempoEstimator::CallerBeats`].
+///
+/// Limits:
+///
+/// - "The audio" here is `samples` with leading and trailing silence trimmed.
+/// - Beats outside the audio are kept in the result but not scored. With fewer than 3 beats
+///   inside the audio, `grid_stability` is 0.
+/// - Downbeats are found when at least 8 beats fall inside the audio. Otherwise, or when
+///   the low band has no onsets at the beats, the first beat inside the audio is taken as
+///   beat 1 of a 4/4 bar. With fewer than 2 beats inside, the first beat is.
+/// - `grid_stability` does not tell a grid at half or double the tempo from the right one.
+/// - It does not catch an offset of a few tens of milliseconds. On click tracks, a grid
+///   30 ms off still scored 1, and a grid a quarter beat off scored 0.
+/// - A grid half a beat off scores low, unless the music has notes between the beats (such
+///   as eighth-note hi-hats). Then it can score as high as the right grid.
 ///
 /// ```no_run
 /// use stratum_dsp::{analyze_with_beats, AnalysisConfig};
@@ -390,7 +404,8 @@ pub fn analyze_key(
 /// # Errors
 ///
 /// [`AnalysisError::InvalidInput`] when `beats` has fewer than 2 times, or a time that is
-/// negative, not finite or not later than the one before it; otherwise as [`analyze_audio`].
+/// negative, not finite or not later than the one before it. Also when the beats give a
+/// BPM above 1000 or not finite (beats too close together). Otherwise as [`analyze_audio`].
 pub fn analyze_with_beats(
     samples: &[f32],
     sample_rate: u32,
@@ -418,6 +433,21 @@ pub fn analyze_with_beats(
             beats[i]
         )));
     }
+    const MAX_BPM: f32 = 1000.0;
+    let mut intervals: Vec<f32> = beats.windows(2).map(|w| w[1] - w[0]).collect();
+    intervals.sort_by(f32::total_cmp);
+    let mid = intervals.len() / 2;
+    let median = if intervals.len().is_multiple_of(2) {
+        (intervals[mid - 1] + intervals[mid]) / 2.0
+    } else {
+        intervals[mid]
+    };
+    let bpm = 60.0 / median;
+    if !bpm.is_finite() || bpm > MAX_BPM {
+        return Err(AnalysisError::InvalidInput(format!(
+            "The beats give {bpm} BPM; at most {MAX_BPM} is accepted"
+        )));
+    }
     let start_time = std::time::Instant::now();
 
     let prepared = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
@@ -425,10 +455,6 @@ pub fn analyze_with_beats(
     let offset = f64::from(prepared.trim_offset_seconds);
     let trimmed_beats: Vec<f64> = beats.iter().map(|&b| f64::from(b) - offset).collect();
     let fitted = pipeline::beats::fit_beats(&prepared.trimmed, sample_rate, &trimmed_beats);
-
-    let mut intervals: Vec<f32> = beats.windows(2).map(|w| w[1] - w[0]).collect();
-    intervals.sort_by(f32::total_cmp);
-    let bpm = 60.0 / intervals[intervals.len() / 2];
 
     let pipeline::key::KeyStage {
         key,
