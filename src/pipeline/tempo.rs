@@ -96,11 +96,12 @@ pub(crate) fn estimate_tempo(
             hpss: Vec::new(),
         };
 
-        // Slot 4 was HPSS (removed); vote_onsets divides by all 4 weights, so 0.25 keeps 1.x.
-        let w = config.onset.consensus_weights;
+        // Equal weights. The weights only set each cluster's `confidence`, which this
+        // pipeline doesn't read: it keeps the onsets found by at least 2 methods
+        // (`voted_by`) and sorts them by time. (Slot 4 was the removed HPSS onsets.)
         match vote_onsets(
             consensus,
-            [w[0], w[1], w[2], 0.25],
+            [0.25; 4],
             config.onset.consensus_tolerance_ms,
             sample_rate,
         ) {

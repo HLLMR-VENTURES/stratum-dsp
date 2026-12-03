@@ -66,10 +66,10 @@ impl AnalysisConfig {
     /// - `tempo.bpm_resolution` that isn't finite and positive, is too small to change
     ///   `tempo.max_bpm` in `f32`, or splits the BPM range into more than 200,000 steps;
     /// - `onset.threshold_percentile` outside 0.0–1.0;
-    /// - a weight that isn't finite and non-negative: `onset.consensus_weights[0..3]`,
-    ///   `tempo.tempogram.multi_res_w512`, `multi_res_w256`, `multi_res_w1024`,
-    ///   `band_w_full`, `band_w_low`, `band_w_mid`, `band_w_high`, `novelty_w_spectral`,
-    ///   `novelty_w_energy`, `novelty_w_hfc` or `mel_weight`;
+    /// - a weight that isn't finite and non-negative: `tempo.tempogram.multi_res_w512`,
+    ///   `multi_res_w256`, `multi_res_w1024`, `band_w_full`, `band_w_low`, `band_w_mid`,
+    ///   `band_w_high`, `novelty_w_spectral`, `novelty_w_energy`, `novelty_w_hfc` or
+    ///   `mel_weight`;
     /// - `preprocess.silence_threshold_db` that isn't finite.
     pub fn validate(&self) -> Result<(), AnalysisError> {
         let bad = |msg: String| Err(AnalysisError::InvalidInput(msg));
@@ -124,12 +124,8 @@ impl AnalysisConfig {
             ));
         }
 
-        let w = &self.onset.consensus_weights;
         let t = &self.tempo.tempogram;
         let weights = [
-            ("onset.consensus_weights[0]", w[0]),
-            ("onset.consensus_weights[1]", w[1]),
-            ("onset.consensus_weights[2]", w[2]),
             ("tempo.tempogram.multi_res_w512", t.multi_res_w512),
             ("tempo.tempogram.multi_res_w256", t.multi_res_w256),
             ("tempo.tempogram.multi_res_w1024", t.multi_res_w1024),
@@ -205,10 +201,6 @@ pub struct OnsetConfig {
     /// Onset clustering tolerance window in milliseconds for consensus voting.
     /// Default: 50 ms.
     pub consensus_tolerance_ms: u32,
-
-    /// Consensus method weights `[energy_flux, spectral_flux, hfc]`.
-    /// Default: `[0.25, 0.25, 0.25]`.
-    pub consensus_weights: [f32; 3],
 }
 
 impl Default for OnsetConfig {
@@ -217,7 +209,6 @@ impl Default for OnsetConfig {
             consensus: true,
             threshold_percentile: 0.80,
             consensus_tolerance_ms: 50,
-            consensus_weights: [0.25, 0.25, 0.25],
         }
     }
 }

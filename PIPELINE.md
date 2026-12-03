@@ -85,7 +85,7 @@ Every entry point calls `config.validate()` first, before it looks at the sample
 - a `tempo.bpm_resolution` that is not finite and positive, is too small to change
   `tempo.max_bpm` in `f32`, or splits the range into more than 200,000 steps
 - `onset.threshold_percentile` outside 0.0–1.0
-- a negative or non-finite weight (`onset.consensus_weights` and the `tempo.tempogram` weights)
+- a negative or non-finite `tempo.tempogram` weight
 - a non-finite `preprocess.silence_threshold_db`
 
 ### 0.2 Samples
@@ -140,8 +140,10 @@ Onsets are computed in two layers:
    - spectral flux (STFT): `src/features/onset/spectral_flux.rs`
    - HFC (STFT): `src/features/onset/hfc.rs`
 
-   Voting: `vote_onsets(...)` in `src/features/onset/consensus.rs`, with
-   `onset.consensus_weights` (default `[0.25, 0.25, 0.25]`).
+   Voting: `vote_onsets(...)` in `src/features/onset/consensus.rs`, with equal weights.
+   The pipeline keeps the onsets found by at least 2 detectors (`voted_by >= 2`), or all
+   clustered onsets when none are, sorted by time. The weights only set each cluster's
+   `confidence`, which the pipeline doesn't read, so they are not configurable.
 
 **Output** (inside the tempo stage):
 - `onsets_for_legacy: Vec<usize>` (sample indices)

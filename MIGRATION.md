@@ -110,7 +110,6 @@ Defaults are the same as in 1.5.0.
 | `enable_onset_consensus` | `onset.consensus` | `true` |
 | `onset_threshold_percentile` | `onset.threshold_percentile` | `0.80` |
 | `onset_consensus_tolerance_ms` | `onset.consensus_tolerance_ms` | `50` |
-| `onset_consensus_weights` (`[f32; 4]`) | `onset.consensus_weights` (`[f32; 3]`: energy flux, spectral flux, HFC; the fourth slot was the removed HPSS onsets) | `[0.25, 0.25, 0.25]` |
 | `min_bpm` | `tempo.min_bpm` | `40.0` |
 | `max_bpm` | `tempo.max_bpm` | `240.0` |
 | `bpm_resolution` | `tempo.bpm_resolution` | `1.0` |
@@ -216,9 +215,12 @@ ran when the switch was off.
 timings, are in the
 [phase 6 plan](https://github.com/HLLMR-VENTURES/stratum-dsp/blob/main/docs/superpowers/plans/2026-12-02-v2-phase6-api-2.0.md#task-1-results).
 
-**Fields the pipeline never read.** These had no effect in 1.x and are removed:
-`center_frequency`, `enable_key_median`, `key_median_segment_length_frames`,
-`key_median_segment_hop_frames`, `key_median_min_segments`, `enable_ml_refinement`.
+**Fields with no effect.** These are removed. Delete the line if you set one:
+
+| 1.x field | Why it is removed |
+|---|---|
+| `center_frequency`, `enable_key_median`, `key_median_segment_length_frames`, `key_median_segment_hop_frames`, `key_median_min_segments`, `enable_ml_refinement` | the pipeline never read them |
+| `onset_consensus_weights` | had no effect: the weights only set a per-cluster confidence that the pipeline never read |
 
 ## 3. `key` is an `Option<Key>`
 
@@ -499,8 +501,8 @@ can read their fields but can't build them with a struct literal. For an empty g
   error. `hop_size` 0 is caught there too; 1.x found it only after silence trimming.
 - **`validate()` rejects more values**, as `AnalysisError::InvalidInput` naming the field:
   `key.stft_frame_size` 0 or 1 and `key.stft_hop_size` 0 (1.x raised them silently to 256
-  and 1; a `key.stft_frame_size` of 2–255 is still raised to 256); `onset.threshold_percentile` outside 0.0–1.0; a negative or non-finite weight
-  (`onset.consensus_weights` and the `tempo.tempogram` weights); a non-finite
+  and 1; a `key.stft_frame_size` of 2–255 is still raised to 256); `onset.threshold_percentile` outside 0.0–1.0; a negative or non-finite
+  `tempo.tempogram` weight; a non-finite
   `preprocess.silence_threshold_db`. The 1.4.1 checks (`frame_size`, the BPM range,
   `bpm_resolution`) are unchanged.
 - **Legacy tempo errors don't fail the analysis.** In 1.x, an error from the legacy

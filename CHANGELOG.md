@@ -25,7 +25,6 @@ confidence 0.0.
   (with `tempo.tempogram` and `tempo.legacy`), `key` and `diagnostics`; `frame_size` and
   `hop_size` stay at the top. Defaults are unchanged. Build a config from
   `AnalysisConfig::default()` and set fields; struct literals no longer compile.
-  `onset.consensus_weights` has 3 weights instead of 4.
   ([section 2](MIGRATION.md#2-config-fields-are-grouped))
 - `AnalysisResult::key` and `KeyResult::key` are `Option<Key>`; `None` when key detection
   could not run. ([section 3](MIGRATION.md#3-key-is-an-optionkey))
@@ -68,6 +67,9 @@ confidence 0.0.
 - 6 config fields the pipeline never read: `center_frequency`, `enable_key_median`,
   `key_median_segment_length_frames`, `key_median_segment_hop_frames`,
   `key_median_min_segments`, `enable_ml_refinement`.
+- `onset_consensus_weights`. It had no effect: the weights only set a per-cluster confidence
+  that the pipeline never read. The consensus keeps the onsets found by at least 2 of the 3
+  detectors, whatever the weights.
 - The `ml` feature, the `ml` module and the `ort` dependency (a placeholder that did nothing),
   and `AnalysisError::NotImplemented`, which only it returned.
 - The 1.x beat trackers, deprecated in 1.4.0: `generate_beat_grid`, `HmmBeatTracker`,

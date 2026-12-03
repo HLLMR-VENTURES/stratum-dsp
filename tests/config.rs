@@ -45,14 +45,6 @@ fn bad_values_are_rejected_naming_the_field() {
             "onset.threshold_percentile",
         ),
         (
-            |c| c.onset.consensus_weights[0] = f32::NAN,
-            "onset.consensus_weights[0]",
-        ),
-        (
-            |c| c.onset.consensus_weights[1] = -1.0,
-            "onset.consensus_weights[1]",
-        ),
-        (
             |c| c.tempo.tempogram.band_w_low = f32::NAN,
             "tempo.tempogram.band_w_low",
         ),
