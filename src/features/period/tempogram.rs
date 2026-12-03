@@ -116,7 +116,8 @@ pub struct TempogramCandidateDebug {
     pub fft_norm: f32,
     /// Autocorrelation-method normalized support in [0, 1].
     pub autocorr_norm: f32,
-    /// True if this candidate was selected as the final BPM.
+    /// True if this candidate is within 0.75 BPM of the tempo this estimator picked. The
+    /// pipeline refines and octave-corrects that tempo afterwards, so the final BPM can differ.
     pub selected: bool,
 }
 /// Estimate BPM using tempogram approach (dual method: FFT + Autocorrelation)

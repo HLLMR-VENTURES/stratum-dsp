@@ -282,7 +282,11 @@ pub struct TempoCandidateDebug {
     pub fft_norm: f32,
     /// Autocorrelation-method normalized support in [0, 1].
     pub autocorr_norm: f32,
-    /// True if this candidate was selected as the final BPM.
+    /// True if this candidate is within 0.75 BPM of the tempo the tempogram estimator picked.
+    /// That pick is made before BPM refinement and octave correction, so the reported
+    /// [`AnalysisResult::bpm`] can differ from it: on a 128 BPM track the 126.0 BPM candidate
+    /// can be the selected one. When the pick is not among the emitted candidates, none is
+    /// marked.
     pub selected: bool,
 }
 
