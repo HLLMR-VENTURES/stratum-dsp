@@ -318,26 +318,6 @@ pub struct AnalysisConfig {
     /// Default: 0.50 (sqrt).
     pub key_hpcp_mag_power: f32,
 
-    /// Enable a bass-band HPCP blend (tonic reinforcement).
-    ///
-    /// Relative major/minor share pitch classes; bass/tonic emphasis can disambiguate mode in
-    /// dance music where the bassline strongly implies the tonic.
-    ///
-    /// Default: false (experimental).
-    pub enable_key_hpcp_bass_blend: bool,
-
-    /// Bass-band lower cutoff (Hz) for bass HPCP.
-    /// Default: 55.0.
-    pub key_hpcp_bass_fmin_hz: f32,
-
-    /// Bass-band upper cutoff (Hz) for bass HPCP.
-    /// Default: 300.0.
-    pub key_hpcp_bass_fmax_hz: f32,
-
-    /// Blend weight for bass HPCP (0..1). Final PCP = normalize((1-w)*full + w*bass).
-    /// Default: 0.35.
-    pub key_hpcp_bass_weight: f32,
-
     /// Enable a minor-key harmonic bonus (leading-tone vs flat-7) when scoring templates.
     ///
     /// Many dance tracks in minor heavily use harmonic minor gestures (raised 7th). This bonus
@@ -435,11 +415,6 @@ impl Default for AnalysisConfig {
             key_hpcp_num_harmonics: 4,
             key_hpcp_harmonic_decay: 0.60,
             key_hpcp_mag_power: 0.50,
-            // Experimental: tonic reinforcement can backfire if the bass is not stably pitched.
-            enable_key_hpcp_bass_blend: false,
-            key_hpcp_bass_fmin_hz: 55.0,
-            key_hpcp_bass_fmax_hz: 300.0,
-            key_hpcp_bass_weight: 0.35,
             // Experimental: can easily over-bias the result on real-world mixes.
             enable_key_minor_harmonic_bonus: false,
             key_minor_leading_tone_bonus_weight: 0.2,

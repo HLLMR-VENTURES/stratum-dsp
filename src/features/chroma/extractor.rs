@@ -396,43 +396,14 @@ fn frame_to_hpcp_tuned(
     harmonic_decay: f32,
     mag_power: f32,
 ) -> Result<Vec<f32>, AnalysisError> {
-    frame_to_hpcp_tuned_band(
-        magnitude_frame,
-        sample_rate,
-        fft_size,
-        soft_mapping_sigma,
-        tuning_offset_semitones,
-        peaks_per_frame,
-        num_harmonics,
-        harmonic_decay,
-        mag_power,
-        HPCP_FMIN_HZ,
-        HPCP_FMAX_HZ,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn frame_to_hpcp_tuned_band(
-    magnitude_frame: &[f32],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
-    peaks_per_frame: usize,
-    num_harmonics: usize,
-    harmonic_decay: f32,
-    mag_power: f32,
-    fmin_hz: f32,
-    fmax_hz: f32,
-) -> Result<Vec<f32>, AnalysisError> {
     let mut pc = vec![0.0f32; 12];
     if magnitude_frame.is_empty() || sample_rate == 0 || fft_size == 0 {
         return Ok(pc);
     }
 
     let freq_resolution = sample_rate as f32 / fft_size as f32;
-    let fmin = fmin_hz.max(20.0);
-    let fmax = fmax_hz.min(sample_rate as f32 / 2.0);
+    let fmin = HPCP_FMIN_HZ.max(20.0);
+    let fmax = HPCP_FMAX_HZ.min(sample_rate as f32 / 2.0);
     if fmax <= fmin {
         return Ok(pc);
     }
@@ -682,89 +653,6 @@ pub fn extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
             harmonic_decay,
             mag_power,
         )?);
-    }
-    Ok((pcs, energies))
-}
-
-/// Extract blended HPCP profiles: (1-w)*full_band + w*bass_band, normalized per frame.
-#[allow(clippy::too_many_arguments)]
-pub fn extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
-    magnitude_spec_frames: &[Vec<f32>],
-    sample_rate: u32,
-    fft_size: usize,
-    soft_mapping_sigma: f32,
-    tuning_offset_semitones: f32,
-    peaks_per_frame: usize,
-    num_harmonics: usize,
-    harmonic_decay: f32,
-    mag_power: f32,
-    bass_fmin_hz: f32,
-    bass_fmax_hz: f32,
-    bass_weight: f32,
-) -> Result<(Vec<Vec<f32>>, Vec<f32>), AnalysisError> {
-    if magnitude_spec_frames.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    let n_bins = magnitude_spec_frames[0].len();
-    if n_bins == 0 {
-        return Err(AnalysisError::InvalidInput(
-            "Empty spectrogram frames".to_string(),
-        ));
-    }
-    for (i, f) in magnitude_spec_frames.iter().enumerate() {
-        if f.len() != n_bins {
-            return Err(AnalysisError::InvalidInput(format!(
-                "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
-                n_bins,
-                i,
-                f.len()
-            )));
-        }
-    }
-
-    let w = bass_weight.clamp(0.0, 1.0);
-    let mut pcs = Vec::with_capacity(magnitude_spec_frames.len());
-    let mut energies = Vec::with_capacity(magnitude_spec_frames.len());
-    for frame in magnitude_spec_frames {
-        let e: f32 = frame.iter().map(|&x| x * x).sum();
-        energies.push(e);
-
-        let full = frame_to_hpcp_tuned(
-            frame,
-            sample_rate,
-            fft_size,
-            soft_mapping_sigma,
-            tuning_offset_semitones,
-            peaks_per_frame,
-            num_harmonics,
-            harmonic_decay,
-            mag_power,
-        )?;
-        let bass = frame_to_hpcp_tuned_band(
-            frame,
-            sample_rate,
-            fft_size,
-            soft_mapping_sigma,
-            tuning_offset_semitones,
-            peaks_per_frame.clamp(1, 12),
-            num_harmonics,
-            harmonic_decay,
-            mag_power,
-            bass_fmin_hz,
-            bass_fmax_hz,
-        )?;
-
-        let mut blend = vec![0.0f32; 12];
-        for i in 0..12 {
-            blend[i] = (1.0 - w) * full[i] + w * bass[i];
-        }
-        let norm: f32 = blend.iter().map(|&x| x * x).sum::<f32>().sqrt();
-        if norm > 1e-10 {
-            for x in blend.iter_mut() {
-                *x /= norm;
-            }
-        }
-        pcs.push(blend);
     }
     Ok((pcs, energies))
 }

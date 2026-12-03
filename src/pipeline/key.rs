@@ -28,7 +28,6 @@ pub(crate) fn detect_key(
         use crate::features::chroma::extractor::compute_stft;
         use crate::features::chroma::extractor::{
             extract_chroma_from_spectrogram_with_options_and_energy,
-            extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned,
             extract_hpcp_from_spectrogram_with_options_and_energy_tuned,
             harmonic_spectrogram_time_mask, smooth_spectrogram_time,
         };
@@ -96,34 +95,17 @@ pub(crate) fn detect_key(
         };
 
         let chroma_call = if config.enable_key_hpcp {
-            if config.enable_key_hpcp_bass_blend {
-                extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    config.soft_mapping_sigma,
-                    0.0,
-                    config.key_hpcp_peaks_per_frame,
-                    config.key_hpcp_num_harmonics,
-                    config.key_hpcp_harmonic_decay,
-                    config.key_hpcp_mag_power,
-                    config.key_hpcp_bass_fmin_hz,
-                    config.key_hpcp_bass_fmax_hz,
-                    config.key_hpcp_bass_weight,
-                )
-            } else {
-                extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    config.soft_mapping_sigma,
-                    0.0,
-                    config.key_hpcp_peaks_per_frame,
-                    config.key_hpcp_num_harmonics,
-                    config.key_hpcp_harmonic_decay,
-                    config.key_hpcp_mag_power,
-                )
-            }
+            extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
+                &spec_for_key,
+                sample_rate,
+                key_fft_size,
+                config.soft_mapping_sigma,
+                0.0,
+                config.key_hpcp_peaks_per_frame,
+                config.key_hpcp_num_harmonics,
+                config.key_hpcp_harmonic_decay,
+                config.key_hpcp_mag_power,
+            )
         } else {
             extract_chroma_from_spectrogram_with_options_and_energy(
                 &spec_for_key,
