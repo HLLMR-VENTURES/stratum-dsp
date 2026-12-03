@@ -207,17 +207,6 @@ def main():
     parser.add_argument("--key-stft-frame-size", type=int, default=None)
     parser.add_argument("--key-stft-hop-size", type=int, default=None)
 
-    # Key log-frequency spectrogram (pass-through to analyze_file)
-    parser.add_argument(
-        "--key-log-freq",
-        action="store_true",
-        help="Enable log-frequency (semitone-aligned) spectrogram for key detection.",
-    )
-    parser.add_argument(
-        "--no-key-log-freq",
-        action="store_true",
-        help="Disable log-frequency spectrogram (use linear STFT with frequency-to-semitone mapping).",
-    )
 
     # Key beat-synchronous chroma (pass-through to analyze_file)
     parser.add_argument(
@@ -456,11 +445,6 @@ def main():
     if args.key_stft_hop_size is not None:
         extra_args += ["--key-stft-hop-size", str(int(args.key_stft_hop_size))]
 
-    # Pass-through key log-frequency flags (if provided)
-    if args.key_log_freq:
-        extra_args.append("--key-log-freq")
-    if args.no_key_log_freq:
-        extra_args.append("--no-key-log-freq")
 
     # Pass-through key beat-synchronous flags (if provided)
     if args.key_beat_sync:

@@ -302,16 +302,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.key_stft_hop_size = n.max(1);
     }
 
-    // Key log-frequency spectrogram (semitone-aligned bins)
-    let key_log_freq = args.contains(&"--key-log-freq".to_string());
-    let no_key_log_freq = args.contains(&"--no-key-log-freq".to_string());
-    if no_key_log_freq {
-        config.enable_key_log_frequency = false;
-    }
-    if key_log_freq {
-        config.enable_key_log_frequency = true;
-    }
-
     // Key beat-synchronous chroma (align chroma windows to beat boundaries)
     let key_beat_sync = args.contains(&"--key-beat-sync".to_string());
     let no_key_beat_sync = args.contains(&"--no-key-beat-sync".to_string());

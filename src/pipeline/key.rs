@@ -29,9 +29,7 @@ pub(crate) fn detect_key(
         // to avoid a second STFT pass (and to enable spectrogram-domain conditioning for key).
         use crate::features::chroma::extractor::compute_stft;
         use crate::features::chroma::extractor::{
-            convert_linear_to_log_frequency_spectrogram,
             estimate_tuning_offset_semitones_from_spectrogram, extract_beat_synchronous_chroma,
-            extract_chroma_from_log_frequency_spectrogram,
             extract_chroma_from_spectrogram_with_options_and_energy,
             extract_chroma_from_spectrogram_with_options_and_energy_tuned,
             extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned,
@@ -101,138 +99,93 @@ pub(crate) fn detect_key(
             key_spec_frames.clone()
         };
 
-        // Optional: convert to log-frequency (semitone-aligned) spectrogram for key detection.
-        // When enabled, HPCP is disabled (HPCP requires frequency information for harmonic summation).
-        let (use_log_freq, log_freq_spec, semitone_offset) =
-            if config.enable_key_log_frequency && !spec_for_key.is_empty() {
-                match convert_linear_to_log_frequency_spectrogram(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    100.0,
-                    5000.0,
-                ) {
-                    Ok(log_spec) => {
-                        // Compute semitone offset of first bin
-                        let fmin: f32 = 100.0;
-                        let semitone_min: f32 = 12.0 * (fmin / 440.0).log2() + 57.0;
-                        let semitone_bin_min = semitone_min.floor() as i32;
-                        (true, log_spec, semitone_bin_min)
-                    }
-                    Err(e) => {
-                        log::warn!(
-                            "Key log-frequency conversion failed: {}, falling back to linear",
-                            e
-                        );
-                        (false, vec![], 0)
-                    }
-                }
-            } else {
-                (false, vec![], 0)
-            };
-
         // Optional: estimate tuning offset (in semitones) and apply during chroma mapping.
-        // Note: tuning estimation still uses linear spectrogram (before log-freq conversion).
-        let tuning_offset =
-            if config.enable_key_tuning_compensation && !spec_for_key.is_empty() && !use_log_freq {
-                match estimate_tuning_offset_semitones_from_spectrogram(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    80.0,
-                    2000.0,
-                    config.key_tuning_frame_step,
-                    config.key_tuning_peak_rel_threshold,
-                ) {
-                    Ok(d) => d.clamp(
-                        -config.key_tuning_max_abs_semitones.abs(),
-                        config.key_tuning_max_abs_semitones.abs(),
-                    ),
-                    Err(e) => {
-                        log::warn!("Key tuning estimation failed: {}", e);
-                        0.0
-                    }
+        let tuning_offset = if config.enable_key_tuning_compensation && !spec_for_key.is_empty() {
+            match estimate_tuning_offset_semitones_from_spectrogram(
+                &spec_for_key,
+                sample_rate,
+                key_fft_size,
+                80.0,
+                2000.0,
+                config.key_tuning_frame_step,
+                config.key_tuning_peak_rel_threshold,
+            ) {
+                Ok(d) => d.clamp(
+                    -config.key_tuning_max_abs_semitones.abs(),
+                    config.key_tuning_max_abs_semitones.abs(),
+                ),
+                Err(e) => {
+                    log::warn!("Key tuning estimation failed: {}", e);
+                    0.0
                 }
-            } else {
-                0.0
-            };
+            }
+        } else {
+            0.0
+        };
 
-        let chroma_call =
-            if config.enable_key_beat_synchronous && !beat_grid.beats.is_empty() && !use_log_freq {
-                // Beat-synchronous chroma: align chroma windows to beat boundaries
-                extract_beat_synchronous_chroma(
+        let chroma_call = if config.enable_key_beat_synchronous && !beat_grid.beats.is_empty() {
+            // Beat-synchronous chroma: align chroma windows to beat boundaries
+            extract_beat_synchronous_chroma(
+                &spec_for_key,
+                sample_rate,
+                key_fft_size,
+                key_hop_size,
+                &beat_grid.beats,
+                config.soft_chroma_mapping,
+                config.soft_mapping_sigma,
+                tuning_offset,
+            )
+        } else if config.enable_key_hpcp {
+            if config.enable_key_hpcp_bass_blend {
+                extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
                     &spec_for_key,
                     sample_rate,
                     key_fft_size,
-                    key_hop_size,
-                    &beat_grid.beats,
-                    config.soft_chroma_mapping,
                     config.soft_mapping_sigma,
                     tuning_offset,
-                )
-            } else if use_log_freq {
-                // Extract chroma from log-frequency spectrogram (each bin is already a semitone)
-                extract_chroma_from_log_frequency_spectrogram(&log_freq_spec, semitone_offset).map(
-                    |chroma_vecs| {
-                        // Compute frame energies from log-frequency spectrogram
-                        let energies: Vec<f32> = log_freq_spec
-                            .iter()
-                            .map(|frame| frame.iter().map(|&x| x * x).sum())
-                            .collect();
-                        (chroma_vecs, energies)
-                    },
-                )
-            } else if config.enable_key_hpcp {
-                if config.enable_key_hpcp_bass_blend {
-                    extract_hpcp_bass_blend_from_spectrogram_with_options_and_energy_tuned(
-                        &spec_for_key,
-                        sample_rate,
-                        key_fft_size,
-                        config.soft_mapping_sigma,
-                        tuning_offset,
-                        config.key_hpcp_peaks_per_frame,
-                        config.key_hpcp_num_harmonics,
-                        config.key_hpcp_harmonic_decay,
-                        config.key_hpcp_mag_power,
-                        config.enable_key_hpcp_whitening,
-                        config.key_hpcp_whitening_smooth_bins,
-                        config.key_hpcp_bass_fmin_hz,
-                        config.key_hpcp_bass_fmax_hz,
-                        config.key_hpcp_bass_weight,
-                    )
-                } else {
-                    extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
-                        &spec_for_key,
-                        sample_rate,
-                        key_fft_size,
-                        config.soft_mapping_sigma,
-                        tuning_offset,
-                        config.key_hpcp_peaks_per_frame,
-                        config.key_hpcp_num_harmonics,
-                        config.key_hpcp_harmonic_decay,
-                        config.key_hpcp_mag_power,
-                        config.enable_key_hpcp_whitening,
-                        config.key_hpcp_whitening_smooth_bins,
-                    )
-                }
-            } else if config.enable_key_tuning_compensation && tuning_offset.abs() > 1e-6 {
-                extract_chroma_from_spectrogram_with_options_and_energy_tuned(
-                    &spec_for_key,
-                    sample_rate,
-                    key_fft_size,
-                    config.soft_chroma_mapping,
-                    config.soft_mapping_sigma,
-                    tuning_offset,
+                    config.key_hpcp_peaks_per_frame,
+                    config.key_hpcp_num_harmonics,
+                    config.key_hpcp_harmonic_decay,
+                    config.key_hpcp_mag_power,
+                    config.enable_key_hpcp_whitening,
+                    config.key_hpcp_whitening_smooth_bins,
+                    config.key_hpcp_bass_fmin_hz,
+                    config.key_hpcp_bass_fmax_hz,
+                    config.key_hpcp_bass_weight,
                 )
             } else {
-                extract_chroma_from_spectrogram_with_options_and_energy(
+                extract_hpcp_from_spectrogram_with_options_and_energy_tuned(
                     &spec_for_key,
                     sample_rate,
                     key_fft_size,
-                    config.soft_chroma_mapping,
                     config.soft_mapping_sigma,
+                    tuning_offset,
+                    config.key_hpcp_peaks_per_frame,
+                    config.key_hpcp_num_harmonics,
+                    config.key_hpcp_harmonic_decay,
+                    config.key_hpcp_mag_power,
+                    config.enable_key_hpcp_whitening,
+                    config.key_hpcp_whitening_smooth_bins,
                 )
-            };
+            }
+        } else if config.enable_key_tuning_compensation && tuning_offset.abs() > 1e-6 {
+            extract_chroma_from_spectrogram_with_options_and_energy_tuned(
+                &spec_for_key,
+                sample_rate,
+                key_fft_size,
+                config.soft_chroma_mapping,
+                config.soft_mapping_sigma,
+                tuning_offset,
+            )
+        } else {
+            extract_chroma_from_spectrogram_with_options_and_energy(
+                &spec_for_key,
+                sample_rate,
+                key_fft_size,
+                config.soft_chroma_mapping,
+                config.soft_mapping_sigma,
+            )
+        };
 
         match chroma_call {
             Ok((mut chroma_vectors, frame_energies)) => {

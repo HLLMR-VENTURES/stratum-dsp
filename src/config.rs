@@ -284,19 +284,6 @@ pub struct AnalysisConfig {
     /// Default: 512.
     pub key_stft_hop_size: usize,
 
-    /// Enable log-frequency (semitone-aligned) spectrogram for key detection.
-    ///
-    /// This converts the linear STFT magnitude spectrogram into a log-frequency representation
-    /// where each bin corresponds to one semitone. This provides better pitch-class resolution
-    /// than mapping linear FFT bins to semitones, especially at low frequencies.
-    ///
-    /// When enabled, chroma extraction works directly on semitone bins (no frequency-to-semitone
-    /// mapping needed). HPCP is disabled when log-frequency is enabled (HPCP requires frequency
-    /// information for harmonic summation).
-    ///
-    /// Default: false (use linear STFT with frequency-to-semitone mapping).
-    pub enable_key_log_frequency: bool,
-
     /// Enable beat-synchronous chroma extraction for key detection.
     ///
     /// This aligns chroma windows to beat boundaries instead of fixed-time frames, improving
@@ -584,7 +571,6 @@ impl Default for AnalysisConfig {
             enable_key_stft_override: true,
             key_stft_frame_size: 8192,
             key_stft_hop_size: 512,
-            enable_key_log_frequency: false,
             enable_key_beat_synchronous: false,
             enable_key_multi_scale: false,
             key_multi_scale_lengths: vec![120, 360, 720], // ~2s, 6s, 12s at typical frame rates
