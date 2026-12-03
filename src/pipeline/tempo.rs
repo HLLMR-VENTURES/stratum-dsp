@@ -191,33 +191,34 @@ pub(crate) fn estimate_tempo(
             estimate_bpm_tempogram_with_candidates_band_fusion, TempogramBandFusionConfig,
         };
 
+        let t = &config.tempo.tempogram;
         let band_cfg = TempogramBandFusionConfig {
-            enabled: config.tempo.tempogram.band_fusion,
-            low_max_hz: config.tempo.tempogram.band_low_max_hz,
-            mid_max_hz: config.tempo.tempogram.band_mid_max_hz,
-            high_max_hz: config.tempo.tempogram.band_high_max_hz,
-            w_full: config.tempo.tempogram.band_w_full,
-            w_low: config.tempo.tempogram.band_w_low,
-            w_mid: config.tempo.tempogram.band_w_mid,
-            w_high: config.tempo.tempogram.band_w_high,
-            seed_only: config.tempo.tempogram.band_seed_only,
-            support_threshold: config.tempo.tempogram.band_support_threshold,
-            consensus_bonus: config.tempo.tempogram.band_consensus_bonus,
-            enable_mel: config.tempo.tempogram.mel_novelty,
-            mel_n_mels: config.tempo.tempogram.mel_n_mels,
-            mel_fmin_hz: config.tempo.tempogram.mel_fmin_hz,
-            mel_fmax_hz: config.tempo.tempogram.mel_fmax_hz,
-            mel_max_filter_bins: config.tempo.tempogram.mel_max_filter_bins,
-            w_mel: config.tempo.tempogram.mel_weight,
-            novelty_w_spectral: config.tempo.tempogram.novelty_w_spectral,
-            novelty_w_energy: config.tempo.tempogram.novelty_w_energy,
-            novelty_w_hfc: config.tempo.tempogram.novelty_w_hfc,
-            novelty_local_mean_window: config.tempo.tempogram.novelty_local_mean_window,
-            novelty_smooth_window: config.tempo.tempogram.novelty_smooth_window,
+            enabled: t.band_fusion,
+            low_max_hz: t.band_low_max_hz,
+            mid_max_hz: t.band_mid_max_hz,
+            high_max_hz: t.band_high_max_hz,
+            w_full: t.band_w_full,
+            w_low: t.band_w_low,
+            w_mid: t.band_w_mid,
+            w_high: t.band_w_high,
+            seed_only: t.band_seed_only,
+            support_threshold: t.band_support_threshold,
+            consensus_bonus: t.band_consensus_bonus,
+            enable_mel: t.mel_novelty,
+            mel_n_mels: t.mel_n_mels,
+            mel_fmin_hz: t.mel_fmin_hz,
+            mel_fmax_hz: t.mel_fmax_hz,
+            mel_max_filter_bins: t.mel_max_filter_bins,
+            w_mel: t.mel_weight,
+            novelty_w_spectral: t.novelty_w_spectral,
+            novelty_w_energy: t.novelty_w_energy,
+            novelty_w_hfc: t.novelty_w_hfc,
+            novelty_local_mean_window: t.novelty_local_mean_window,
+            novelty_smooth_window: t.novelty_smooth_window,
             debug_track_id: config.diagnostics.track_id,
             debug_gt_bpm: config.diagnostics.reference_bpm,
             debug_top_n: config.diagnostics.top_n,
-            superflux_max_filter_bins: config.tempo.tempogram.superflux_max_filter_bins,
+            superflux_max_filter_bins: t.superflux_max_filter_bins,
         };
 
         let use_aux_variants = config.tempo.tempogram.band_fusion
@@ -340,6 +341,7 @@ pub(crate) fn estimate_tempo(
                     let mut used_mr = false;
 
                     if ambiguous {
+                        let t = &config.tempo.tempogram;
                         match multi_resolution_tempogram_from_samples(
                             trimmed_samples,
                             sample_rate,
@@ -347,13 +349,13 @@ pub(crate) fn estimate_tempo(
                             config.tempo.min_bpm,
                             config.tempo.max_bpm,
                             config.tempo.bpm_resolution,
-                            config.tempo.tempogram.multi_res_top_k,
-                            config.tempo.tempogram.multi_res_w512,
-                            config.tempo.tempogram.multi_res_w256,
-                            config.tempo.tempogram.multi_res_w1024,
-                            config.tempo.tempogram.multi_res_structural_discount,
-                            config.tempo.tempogram.multi_res_double_time_512_factor,
-                            config.tempo.tempogram.multi_res_margin_threshold,
+                            t.multi_res_top_k,
+                            t.multi_res_w512,
+                            t.multi_res_w256,
+                            t.multi_res_w1024,
+                            t.multi_res_structural_discount,
+                            t.multi_res_double_time_512_factor,
+                            t.multi_res_margin_threshold,
                             Some(band_cfg.clone()),
                         ) {
                             Ok((mr_est, mr_cands_512)) => {

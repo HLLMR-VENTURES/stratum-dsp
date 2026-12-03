@@ -121,12 +121,12 @@ for tempo and key detection. The ones you are most likely to change are:
 
 | Field | Default | Effect |
 |---|---|---|
-| `min_bpm`, `max_bpm` | `40.0`, `240.0` | Tempo search range |
-| `normalization` | `NormalizationMethod::Peak` | Peak, RMS or LUFS normalization |
-| `enable_normalization` | `true` | Set to `false` to skip normalization |
-| `enable_silence_trimming` | `true` | Set to `false` to skip silence trimming |
-| `min_amplitude_db` | `-40.0` | Level below which a frame counts as silent |
-| `emit_tempogram_candidates` | `false` | Put the top tempo candidates in `metadata.tempogram_candidates` |
+| `tempo.min_bpm`, `tempo.max_bpm` | `40.0`, `240.0` | Tempo search range |
+| `preprocess.normalization` | `NormalizationMethod::Peak` | Peak, RMS or LUFS normalization |
+| `preprocess.normalize` | `true` | Set to `false` to skip normalization |
+| `preprocess.trim_silence` | `true` | Set to `false` to skip silence trimming |
+| `preprocess.silence_threshold_db` | `-40.0` | Level below which a frame counts as silent |
+| `diagnostics.emit_tempo_candidates` | `false` | Put the top tempo candidates in `metadata.tempogram_candidates` |
 
 The full list, with defaults, is in the
 [`AnalysisConfig` docs](https://docs.rs/stratum-dsp/latest/stratum_dsp/config/struct.AnalysisConfig.html).

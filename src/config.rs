@@ -24,7 +24,7 @@ pub struct AnalysisConfig {
     /// Normalization and silence trimming.
     pub preprocess: PreprocessConfig,
     /// STFT frame size in samples, used by onsets, tempo and (unless
-    /// [`KeyConfig::stft_override`]) key. Default: 2048.
+    /// [`KeyConfig::stft_override`]) key. Must be at least 2. Default: 2048.
     pub frame_size: usize,
     /// STFT hop size in samples. Default: 512.
     pub hop_size: usize,
@@ -58,15 +58,18 @@ impl AnalysisConfig {
     ///
     /// # Errors
     ///
-    /// [`AnalysisError::InvalidInput`], naming the field, for:
-    /// - `frame_size` below 2, `hop_size` 0, or `key.stft_frame_size` below 2 or
+    /// [`AnalysisError::InvalidInput`], with a message naming the field by its path, for:
+    /// - `frame_size` below 2, `hop_size` 0, `key.stft_frame_size` below 2 or
     ///   `key.stft_hop_size` 0;
-    /// - a BPM range that isn't finite with `0 < min_bpm < max_bpm`, or a `bpm_resolution`
-    ///   that isn't positive, is too small to change `max_bpm` in `f32`, or splits the range
-    ///   into more than 200,000 steps;
+    /// - `tempo.min_bpm` that isn't finite and above 0, or `tempo.max_bpm` that isn't finite
+    ///   and above `tempo.min_bpm`;
+    /// - `tempo.bpm_resolution` that isn't finite and positive, is too small to change
+    ///   `tempo.max_bpm` in `f32`, or splits the BPM range into more than 200,000 steps;
     /// - `onset.threshold_percentile` outside 0.0–1.0;
-    /// - a weight that isn't finite and non-negative (`onset.consensus_weights`, the tempogram
-    ///   band, novelty and multi-resolution weights);
+    /// - a weight that isn't finite and non-negative: `onset.consensus_weights[0..3]`,
+    ///   `tempo.tempogram.multi_res_w512`, `multi_res_w256`, `multi_res_w1024`,
+    ///   `band_w_full`, `band_w_low`, `band_w_mid`, `band_w_high`, `novelty_w_spectral`,
+    ///   `novelty_w_energy`, `novelty_w_hfc` or `mel_weight`;
     /// - `preprocess.silence_threshold_db` that isn't finite.
     pub fn validate(&self) -> Result<(), AnalysisError> {
         let bad = |msg: String| Err(AnalysisError::InvalidInput(msg));
@@ -74,51 +77,82 @@ impl AnalysisConfig {
             return bad(format!("frame_size must be >= 2, got {}", self.frame_size));
         }
         if self.hop_size == 0 {
-            return bad("hop_size must be >= 1".to_string());
+            return bad("hop_size must be >= 1, got 0".to_string());
         }
-        if self.key.stft_frame_size < 2 || self.key.stft_hop_size == 0 {
+        if self.key.stft_frame_size < 2 {
             return bad(format!(
-                "key.stft_frame_size must be >= 2 and key.stft_hop_size >= 1, got {} and {}",
-                self.key.stft_frame_size, self.key.stft_hop_size
+                "key.stft_frame_size must be >= 2, got {}",
+                self.key.stft_frame_size
             ));
         }
-        crate::features::period::bpm_grid_len(
+        if self.key.stft_hop_size == 0 {
+            return bad("key.stft_hop_size must be >= 1, got 0".to_string());
+        }
+
+        let (min, max, res) = (
             self.tempo.min_bpm,
             self.tempo.max_bpm,
             self.tempo.bpm_resolution,
-        )?;
+        );
+        if !(min.is_finite() && min > 0.0) {
+            return bad(format!("tempo.min_bpm must be finite and > 0, got {min}"));
+        }
+        if !(max.is_finite() && max > min) {
+            return bad(format!(
+                "tempo.max_bpm must be finite and > tempo.min_bpm ({min}), got {max}"
+            ));
+        }
+        if !(res.is_finite() && res > 0.0) {
+            return bad(format!(
+                "tempo.bpm_resolution must be finite and > 0, got {res}"
+            ));
+        }
+        // The range and sign are checked above, so what is left here is the step itself:
+        // below f32 precision at max_bpm, or more than 200,000 steps.
+        if let Err(e) = crate::features::period::bpm_grid_len(min, max, res) {
+            let detail = match e {
+                AnalysisError::InvalidInput(m) => m,
+                other => other.to_string(),
+            };
+            return bad(format!("tempo.bpm_resolution is invalid: {detail}"));
+        }
+
         let p = self.onset.threshold_percentile;
         if !(0.0..=1.0).contains(&p) {
             return bad(format!(
                 "onset.threshold_percentile must be in 0.0-1.0, got {p}"
             ));
         }
+
+        let w = &self.onset.consensus_weights;
         let t = &self.tempo.tempogram;
-        let tempogram_weights = [
-            t.multi_res_w512,
-            t.multi_res_w256,
-            t.multi_res_w1024,
-            t.band_w_full,
-            t.band_w_low,
-            t.band_w_mid,
-            t.band_w_high,
-            t.novelty_w_spectral,
-            t.novelty_w_energy,
-            t.novelty_w_hfc,
-            t.mel_weight,
+        let weights = [
+            ("onset.consensus_weights[0]", w[0]),
+            ("onset.consensus_weights[1]", w[1]),
+            ("onset.consensus_weights[2]", w[2]),
+            ("tempo.tempogram.multi_res_w512", t.multi_res_w512),
+            ("tempo.tempogram.multi_res_w256", t.multi_res_w256),
+            ("tempo.tempogram.multi_res_w1024", t.multi_res_w1024),
+            ("tempo.tempogram.band_w_full", t.band_w_full),
+            ("tempo.tempogram.band_w_low", t.band_w_low),
+            ("tempo.tempogram.band_w_mid", t.band_w_mid),
+            ("tempo.tempogram.band_w_high", t.band_w_high),
+            ("tempo.tempogram.novelty_w_spectral", t.novelty_w_spectral),
+            ("tempo.tempogram.novelty_w_energy", t.novelty_w_energy),
+            ("tempo.tempogram.novelty_w_hfc", t.novelty_w_hfc),
+            ("tempo.tempogram.mel_weight", t.mel_weight),
         ];
-        for w in self
-            .onset
-            .consensus_weights
-            .iter()
-            .chain(tempogram_weights.iter())
-        {
-            if !(w.is_finite() && *w >= 0.0) {
-                return bad(format!("weights must be finite and >= 0, got {w}"));
+        for (name, value) in weights {
+            if !(value.is_finite() && value >= 0.0) {
+                return bad(format!("{name} must be finite and >= 0, got {value}"));
             }
         }
-        if !self.preprocess.silence_threshold_db.is_finite() {
-            return bad("preprocess.silence_threshold_db must be finite".to_string());
+
+        let db = self.preprocess.silence_threshold_db;
+        if !db.is_finite() {
+            return bad(format!(
+                "preprocess.silence_threshold_db must be finite, got {db}"
+            ));
         }
         Ok(())
     }
