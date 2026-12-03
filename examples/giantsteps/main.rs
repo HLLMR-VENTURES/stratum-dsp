@@ -39,7 +39,6 @@ struct Args {
     limit: Option<usize>,
     jobs: usize,
     out: Option<PathBuf>,
-    experiment: Option<String>,
 }
 
 fn repo_root() -> PathBuf {
@@ -58,7 +57,6 @@ fn parse_args() -> Result<Args, String> {
             .map(|n| n.get().saturating_sub(1).max(1))
             .unwrap_or(1),
         out: None,
-        experiment: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
@@ -98,7 +96,6 @@ fn parse_args() -> Result<Args, String> {
                     .map_err(|e| format!("--jobs: {e}"))?
             }
             "--out" => args.out = Some(PathBuf::from(value("--out")?)),
-            "--experiment" => args.experiment = Some(value("--experiment")?),
             "-h" | "--help" => {
                 println!("{}", include_str!("usage.txt"));
                 std::process::exit(0);
@@ -107,34 +104,6 @@ fn parse_args() -> Result<Args, String> {
         }
     }
     Ok(args)
-}
-
-/// The default config with one off-by-default switch turned on (phase 6, task 1).
-fn experiment_config(name: Option<&str>) -> Result<AnalysisConfig, String> {
-    let mut c = AnalysisConfig::default();
-    match name {
-        None => {}
-        Some("hpss_onsets") => c.enable_hpss_onsets = true,
-        Some("force_legacy") => c.force_legacy_bpm = true,
-        Some("bpm_fusion") => c.enable_bpm_fusion = true,
-        Some("human_prior") => c.tempogram_multi_res_use_human_prior = true,
-        Some("percussive_fallback") => c.enable_tempogram_percussive_fallback = true,
-        Some("key_frame_weighting") => c.enable_key_frame_weighting = true,
-        Some("key_hpss_harmonic") => c.enable_key_hpss_harmonic = true,
-        Some("key_log_frequency") => c.enable_key_log_frequency = true,
-        Some("key_beat_synchronous") => c.enable_key_beat_synchronous = true,
-        Some("key_multi_scale") => c.enable_key_multi_scale = true,
-        Some("key_ensemble") => c.enable_key_ensemble = true,
-        Some("key_tuning_compensation") => c.enable_key_tuning_compensation = true,
-        Some("key_edge_trim") => c.enable_key_edge_trim = true,
-        Some("key_segment_voting") => c.enable_key_segment_voting = true,
-        Some("key_mode_heuristic") => c.enable_key_mode_heuristic = true,
-        Some("key_hpcp_whitening") => c.enable_key_hpcp_whitening = true,
-        Some("key_hpcp_bass_blend") => c.enable_key_hpcp_bass_blend = true,
-        Some("key_minor_harmonic_bonus") => c.enable_key_minor_harmonic_bonus = true,
-        Some(other) => return Err(format!("unknown experiment {other:?}")),
-    }
-    Ok(c)
 }
 
 /// Decodes an audio file to mono f32 (channels averaged).
@@ -364,7 +333,6 @@ fn run_key(
     dir: &Path,
     mut entries: Vec<(String, String)>,
     limit: Option<usize>,
-    config: &AnalysisConfig,
     timings: &mut Vec<Timing>,
 ) -> Result<Value, String> {
     if let Some(n) = limit {
@@ -379,7 +347,7 @@ fn run_key(
                 return (row, None, (0.0, 0.0));
             };
             let t = timed(&audio_path(dir, &id), |s, sr| {
-                analyze_key(s, sr, config.clone()).map_err(|e| e.to_string())
+                analyze_key(s, sr, AnalysisConfig::default()).map_err(|e| e.to_string())
             });
             match t.value {
                 Ok(k) => {
@@ -541,7 +509,6 @@ fn run_tempo(
     dir: &Path,
     mut entries: Vec<TempoEntry>,
     limit: Option<usize>,
-    config: &AnalysisConfig,
     timings: &mut Vec<Timing>,
 ) -> Result<Value, String> {
     if let Some(n) = limit {
@@ -552,7 +519,7 @@ fn run_tempo(
         .map(|(id, v2, v1)| {
             let (id, v2, v1) = (id.clone(), *v2, *v1);
             let t = timed(&audio_path(dir, &id), |s, sr| {
-                analyze_bpm(s, sr, config.clone()).map_err(|e| e.to_string())
+                analyze_bpm(s, sr, AnalysisConfig::default()).map_err(|e| e.to_string())
             });
             match t.value {
                 Ok(r) => {
@@ -885,13 +852,6 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let config = match experiment_config(args.experiment.as_deref()) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("error: {e}");
-            std::process::exit(2);
-        }
-    };
     rayon::ThreadPoolBuilder::new()
         .num_threads(args.jobs)
         .build_global()
@@ -907,10 +867,7 @@ fn main() {
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
             "jobs": args.jobs,
-            "config": match &args.experiment {
-                None => "AnalysisConfig::default()".to_string(),
-                Some(n) => format!("AnalysisConfig::default() + {n}"),
-            },
+            "config": "AnalysisConfig::default()",
         }
     });
     let mut datasets = Vec::new();
@@ -933,15 +890,13 @@ fn main() {
             .join(if ds == "mtg-tempo" { "mtg-key" } else { ds });
         eprintln!("running {ds} ...");
         let out = match ds {
-            "key" => {
-                key_entries(&dir).and_then(|e| run_key(&dir, e, args.limit, &config, &mut timings))
+            "key" => key_entries(&dir).and_then(|e| run_key(&dir, e, args.limit, &mut timings)),
+            "mtg-key" => {
+                mtg_key_entries(&dir).and_then(|e| run_key(&dir, e, args.limit, &mut timings))
             }
-            "mtg-key" => mtg_key_entries(&dir)
-                .and_then(|e| run_key(&dir, e, args.limit, &config, &mut timings)),
             "mtg-tempo" => mtg_tempo_entries(&args.data)
-                .and_then(|e| run_tempo(&dir, e, args.limit, &config, &mut timings)),
-            _ => tempo_entries(&dir)
-                .and_then(|e| run_tempo(&dir, e, args.limit, &config, &mut timings)),
+                .and_then(|e| run_tempo(&dir, e, args.limit, &mut timings)),
+            _ => tempo_entries(&dir).and_then(|e| run_tempo(&dir, e, args.limit, &mut timings)),
         };
         let name = ds.replace('-', "_");
         match out {
@@ -1008,17 +963,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn experiment_names_map_to_configs() {
-        assert!(experiment_config(None).is_ok());
-        assert!(
-            experiment_config(Some("key_ensemble"))
-                .unwrap()
-                .enable_key_ensemble
-        );
-        assert!(experiment_config(Some("nope")).is_err());
-    }
 
     #[test]
     fn non_finite_annotations_are_rejected() {
