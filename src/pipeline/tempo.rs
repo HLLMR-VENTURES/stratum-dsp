@@ -81,34 +81,18 @@ pub(crate) fn estimate_tempo(
         let hfc_onsets_samples =
             to_samples(hfc_onsets_frames, config.hop_size, trimmed_samples.len());
 
-        let hpss_onsets_samples = if config.enable_hpss_onsets {
-            use crate::features::onset::hpss::{detect_hpss_onsets, hpss_decompose};
-            match hpss_decompose(magnitude_spec_frames, config.hpss_margin)
-                .and_then(|(_, p)| detect_hpss_onsets(&p, config.onset_threshold_percentile))
-            {
-                Ok(hpss_frames) => to_samples(hpss_frames, config.hop_size, trimmed_samples.len()),
-                Err(e) => {
-                    log::warn!("HPSS onset detection failed: {}", e);
-                    Vec::new()
-                }
-            }
-        } else {
-            Vec::new()
-        };
-
         log::debug!(
-            "Onset detectors: energy_flux(samples)={}, spectral_flux(samples)={}, hfc(samples)={}, hpss(samples)={}",
+            "Onset detectors: energy_flux(samples)={}, spectral_flux(samples)={}, hfc(samples)={}",
             energy_onsets.len(),
             spectral_onsets_samples.len(),
-            hfc_onsets_samples.len(),
-            hpss_onsets_samples.len()
+            hfc_onsets_samples.len()
         );
 
         let consensus = OnsetConsensus {
             energy_flux: energy_onsets.clone(),
             spectral_flux: spectral_onsets_samples,
             hfc: hfc_onsets_samples,
-            hpss: hpss_onsets_samples,
+            hpss: Vec::new(),
         };
 
         match vote_onsets(

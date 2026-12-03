@@ -36,14 +36,14 @@ pub struct AnalysisConfig {
     pub enable_silence_trimming: bool,
 
     // Onset detection (used by the legacy BPM fallback)
-    /// Enable multi-detector onset consensus (spectral flux + HFC + optional HPSS) (default: true)
+    /// Enable multi-detector onset consensus (spectral flux + HFC) (default: true)
     ///
     /// Only the legacy BPM estimator uses this onset list. Tempogram BPM works on novelty
     /// curves, and since 1.4.0 the beat tracker computes its own onset strength from the audio,
     /// so this and the onset fields below change the beat grid only through the BPM.
     pub enable_onset_consensus: bool,
 
-    /// Threshold percentile for STFT-based onset detectors (spectral flux / HFC / HPSS) (default: 0.80)
+    /// Threshold percentile for STFT-based onset detectors (spectral flux / HFC) (default: 0.80)
     /// Range: [0.0, 1.0]
     pub onset_threshold_percentile: f32,
 
@@ -52,9 +52,6 @@ pub struct AnalysisConfig {
 
     /// Consensus method weights [energy_flux, spectral_flux, hfc, hpss] (default: equal weights)
     pub onset_consensus_weights: [f32; 4],
-
-    /// Enable HPSS-based onset detector inside consensus (default: false; more expensive)
-    pub enable_hpss_onsets: bool,
 
     /// HPSS median-filter margin (default: 10). Typical values: 5–20.
     pub hpss_margin: usize,
@@ -592,7 +589,6 @@ impl Default for AnalysisConfig {
             onset_threshold_percentile: 0.80,
             onset_consensus_tolerance_ms: 50,
             onset_consensus_weights: [0.25, 0.25, 0.25, 0.25],
-            enable_hpss_onsets: false,
             hpss_margin: 10,
             force_legacy_bpm: false,
             enable_bpm_fusion: false,
