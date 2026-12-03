@@ -142,9 +142,9 @@ pub(crate) fn estimate_tempo(
         }
     }
 
-    // BPM estimation: tempogram (Phase 1F) + legacy (Phase 1B), optionally fused
+    // BPM estimation: tempogram (Phase 1F) + legacy (Phase 1B), the tempogram is preferred
     let ran_legacy = onsets_for_legacy.len() >= 2;
-    let legacy_estimate = if ran_legacy {
+    let legacy = if ran_legacy {
         legacy_estimate(&onsets_for_legacy, sample_rate, config)
     } else {
         None
@@ -530,7 +530,7 @@ pub(crate) fn estimate_tempo(
     // Tempogram first; the legacy estimate only if the tempogram fails.
     let (bpm, bpm_confidence, selected) = if let Some(e) = tempogram_estimate.as_ref() {
         (e.bpm, e.confidence, Some(TempoEstimator::Tempogram))
-    } else if let Some(e) = legacy_estimate.as_ref() {
+    } else if let Some(e) = legacy.as_ref() {
         (e.bpm, e.confidence, Some(TempoEstimator::LegacyTempo))
     } else {
         (0.0, 0.0, None)
