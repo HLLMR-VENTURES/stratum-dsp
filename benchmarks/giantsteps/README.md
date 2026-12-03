@@ -86,7 +86,7 @@ On Linux or macOS, clone the two repositories into `.bench-data/key` and `.bench
 **2. Run the benchmark.**
 
 ```powershell
-cargo run --release --example giantsteps -- --jobs 1
+cargo run --release --features decode --example giantsteps -- --jobs 1
 ```
 
 A full run writes `benchmarks/giantsteps/results.json` and `RESULTS.md`. A run with `--dataset key`, `--dataset tempo` or `--limit N` only prints its results, unless you pass `--out DIR`. Run with `--help` for all options.

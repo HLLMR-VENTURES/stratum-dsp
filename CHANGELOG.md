@@ -9,6 +9,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
+New features (v2 phase 7). No breaking API changes. `analyze_audio`, `analyze_bpm` and
+`analyze_key` are not changed.
+
+### Added
+- `waveform_overview(samples, sample_rate, points)` returns a `WaveformOverview` for drawing a
+  track: per point, the peak, the RMS and the RMS of three bands, split by 4th-order
+  Linkwitz–Riley crossovers at 200 Hz and 2 kHz (`LOW_MID_CROSSOVER_HZ`,
+  `MID_HIGH_CROSSOVER_HZ`).
+- `analyze_with_beats(samples, sample_rate, beats, config)`: full analysis with the caller's
+  beat times instead of the built-in tempo estimation and beat tracking. The beats are kept as
+  given; `bpm` is 60 / the median beat interval; `grid_stability` (and `bpm_confidence`) scores
+  how well the beats fit the audio; downbeats and bars are found from the audio; key detection
+  runs as in `analyze_audio`. Its docs list the limits.
+- `TempoEstimator::CallerBeats`, and the method name `caller_beats` in
+  `metadata.methods_used`, for results from `analyze_with_beats`.
+- The `decode` feature, off by default: `decode_file(path)` decodes an audio file to mono `f32`
+  samples and their sample rate (`DecodedAudio`), and `analyze_file(path, config)` decodes and
+  runs `analyze_audio`. It uses Symphonia 0.6.1. Formats: MP3, AAC-LC (M4A/MP4 or ADTS), ALAC,
+  FLAC, WAV, AIFF, OGG Vorbis, and MKV/WebM with those codecs. A packet that can't be decoded is
+  replaced with silence of the same length; a packet with no length in the file (in an MKV
+  track with no default frame duration, say) gets the length of a packet that decoded. The
+  sample rate is the decoder's, even if the file's header gives another; a stream whose rate
+  changes partway through is an error. `analyze_file` checks the config before it opens the
+  file. Encoder delay and padding are not trimmed.
+- CI checks the library for `wasm32-unknown-unknown` with default features. This is why
+  `decode` is off by default.
+
+### Changed
+- The examples (`analyze_file`, `analyze_batch` and the `giantsteps` and `beats` benchmark
+  runners) decode with `decode_file` (Symphonia 0.6) and need `--features decode`, for example
+  `cargo run --release --features decode --example giantsteps`. The Symphonia 0.5
+  dev-dependency is removed.
+- Benchmark figures do not change. With gapless trimming off and MP3/Vorbis output clamped to
+  [-1, 1], `decode_file` gives the same samples, bit for bit, as the 2.0 examples' Symphonia 0.5
+  decoding on every benchmark file that decodes: GiantSteps Key 604/604, GiantSteps Tempo
+  664/664, MTG Key 1,486/1,486, Ballroom 698/698 and GTZAN 999/1,000 (`jazz.00054.wav` has no
+  RIFF header and fails with both versions).
+
 ## [2.0.0] - 2026-12-03
 
 The 2.0 API (v2 phase 6). Breaking: [`MIGRATION.md`](MIGRATION.md) gives the 1.x and 2.0 code
@@ -432,7 +472,8 @@ println!("BPM: {:.1} | Key: {} ({})",
 - Unused dependencies: `ndarray`, `ndarray-linalg`
 - Unimplemented public IO stubs moved out of the crate (archived under `archive/`)
 
-[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.5.0...v2.0.0
 [1.5.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.0...v1.4.1

@@ -10,6 +10,24 @@
 //! | [`analyze_audio`] | [`AnalysisResult`] | every stage |
 //! | [`analyze_bpm`] | [`TempoResult`] | tempo and beat grid; skips key detection |
 //! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking |
+//! | [`analyze_with_beats`] | [`AnalysisResult`] | beat grid from the caller; skips tempo estimation and beat tracking |
+//! | [`waveform_overview`] | [`WaveformOverview`] | no analysis: peak, RMS and low/mid/high band RMS per point, for drawing a track |
+#![cfg_attr(
+    feature = "decode",
+    doc = "| [`analyze_file`] | [`AnalysisResult`] | decodes a file, then [`analyze_audio`] (feature `decode`) |"
+)]
+#![cfg_attr(
+    feature = "decode",
+    doc = "| [`decode_file`] | [`DecodedAudio`] | decoding only: mono samples and sample rate (feature `decode`) |"
+)]
+#![cfg_attr(
+    not(feature = "decode"),
+    doc = "| `analyze_file` | `AnalysisResult` | decodes a file, then `analyze_audio` (feature `decode`) |"
+)]
+#![cfg_attr(
+    not(feature = "decode"),
+    doc = "| `decode_file` | `DecodedAudio` | decoding only: mono samples and sample rate (feature `decode`) |"
+)]
 //!
 //! [`analyze_bpm`] and [`analyze_key`] return the same values as the matching fields of
 //! [`analyze_audio`] for the same input and config. [`AnalysisResult::confidence`] holds an
@@ -59,6 +77,9 @@
 //!
 //! ## Cargo features
 //!
+//! - `decode`: `decode_file` and `analyze_file`, which decode audio files with Symphonia.
+//!   `decode_file`'s docs list the formats. It is off by default so that WebAssembly builds
+//!   work and the dependency tree stays small.
 //! - `unstable`: makes the internal `features` (onsets, tempo, beats, chroma, key) and
 //!   `preprocessing` (normalization, silence, channel mixing) modules public, for
 //!   experimenting with the individual algorithms. They are outside semver: any 2.x release
@@ -76,8 +97,11 @@
 
 mod analysis;
 mod config;
+#[cfg(feature = "decode")]
+mod decode;
 mod error;
 mod pipeline;
+mod waveform;
 
 /// Internal algorithms (onsets, tempo, beats, chroma, key). Public only with the `unstable`
 /// feature, outside semver: any 2.x release may change them.
@@ -104,7 +128,12 @@ pub use config::{
     AnalysisConfig, DiagnosticsConfig, KeyConfig, LegacyTempoConfig, NormalizationMethod,
     OnsetConfig, PreprocessConfig, TemplateSet, TempoConfig, TempogramConfig,
 };
+#[cfg(feature = "decode")]
+pub use decode::{analyze_file, decode_file, DecodedAudio};
 pub use error::AnalysisError;
+pub use waveform::{
+    waveform_overview, WaveformOverview, LOW_MID_CROSSOVER_HZ, MID_HIGH_CROSSOVER_HZ,
+};
 
 // Compiles and runs the Rust code blocks in README.md as doctests.
 #[cfg(doctest)]
@@ -357,4 +386,156 @@ pub fn analyze_key(
         key_confidence: k.confidence,
         key_clarity: k.clarity,
     })
+}
+
+/// Full analysis with the caller's beat grid instead of the built-in tempo estimation and
+/// beat tracking, for when the beats are already known (set by hand in DJ software, or from
+/// another analyzer).
+///
+/// `beats` are beat times in seconds from the start of `samples`, as
+/// [`BeatGrid::beats`] reports them. The result keeps them as they are; the downbeats and
+/// bars are found from the audio (4/4 or 3/4). `bpm` is 60 / the median beat interval.
+/// `grid_stability` says how well the beats fit the audio: steady intervals, and beats that
+/// land on onsets. `bpm_confidence` is the same value.
+/// Key detection runs as in [`analyze_audio`], with identical results.
+/// [`TempoDiagnostics::selected`] is [`TempoEstimator::CallerBeats`].
+///
+/// Limits:
+///
+/// - "The audio" here is `samples` with leading and trailing silence trimmed.
+/// - Beats outside the audio are kept in the result but not scored. With fewer than 3 beats
+///   inside the audio, `grid_stability` is 0.
+/// - Downbeats are found when at least 8 beats fall inside the audio. Otherwise, or when
+///   the low band has no onsets at the beats, the first beat inside the audio is taken as
+///   beat 1 of a 4/4 bar. With fewer than 2 beats inside, the first beat is.
+/// - `grid_stability` does not tell a grid at half or double the tempo from the right one.
+/// - It does not catch an offset of a few tens of milliseconds. On click tracks, a grid
+///   30 ms off still scored 1, and a grid a quarter beat off scored 0.
+/// - A grid half a beat off scores low, unless the music has notes between the beats (such
+///   as eighth-note hi-hats). Then it can score as high as the right grid.
+///
+/// ```no_run
+/// use stratum_dsp::{analyze_with_beats, AnalysisConfig};
+///
+/// # let samples: Vec<f32> = vec![];
+/// // A 128 BPM grid starting at 0.25 s, for a 3-minute track.
+/// let beats: Vec<f32> = (0..384).map(|i| 0.25 + i as f32 * 60.0 / 128.0).collect();
+/// let result = analyze_with_beats(&samples, 44100, &beats, &AnalysisConfig::default())?;
+/// println!("downbeats: {:?}", &result.beat_grid.downbeats[..4]);
+/// # Ok::<(), stratum_dsp::AnalysisError>(())
+/// ```
+///
+/// # Errors
+///
+/// [`AnalysisError::InvalidInput`] when `beats` has fewer than 2 times, or a time that is
+/// negative, not finite or not later than the one before it. Also when the beats give a
+/// BPM above 1000 or not finite (beats too close together). Otherwise as [`analyze_audio`].
+pub fn analyze_with_beats(
+    samples: &[f32],
+    sample_rate: u32,
+    beats: &[f32],
+    config: &AnalysisConfig,
+) -> Result<AnalysisResult, AnalysisError> {
+    config.validate()?;
+    if beats.len() < 2 {
+        return Err(AnalysisError::InvalidInput(format!(
+            "At least 2 beats are needed, got {}",
+            beats.len()
+        )));
+    }
+    if let Some(i) = beats.iter().position(|b| !b.is_finite() || *b < 0.0) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Beat {i} ({}) is negative or not finite",
+            beats[i]
+        )));
+    }
+    if let Some(i) = beats.windows(2).position(|w| w[1] <= w[0]) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Beat {} ({}) is not later than beat {i} ({})",
+            i + 1,
+            beats[i + 1],
+            beats[i]
+        )));
+    }
+    const MAX_BPM: f32 = 1000.0;
+    let mut intervals: Vec<f32> = beats.windows(2).map(|w| w[1] - w[0]).collect();
+    intervals.sort_by(f32::total_cmp);
+    let mid = intervals.len() / 2;
+    let median = if intervals.len().is_multiple_of(2) {
+        (intervals[mid - 1] + intervals[mid]) / 2.0
+    } else {
+        intervals[mid]
+    };
+    let bpm = 60.0 / median;
+    if !bpm.is_finite() || bpm > MAX_BPM {
+        return Err(AnalysisError::InvalidInput(format!(
+            "The beats give {bpm} BPM; at most {MAX_BPM} is accepted"
+        )));
+    }
+    let start_time = std::time::Instant::now();
+
+    let prepared = pipeline::preprocess::preprocess(samples, sample_rate, config)?;
+    let spec = pipeline::spectrogram::magnitude_spectrogram(&prepared.trimmed, config)?;
+    let offset = f64::from(prepared.trim_offset_seconds);
+    let trimmed_beats: Vec<f64> = beats.iter().map(|&b| f64::from(b) - offset).collect();
+    let fitted = pipeline::beats::fit_beats(&prepared.trimmed, sample_rate, &trimmed_beats);
+
+    let pipeline::key::KeyStage {
+        key,
+        confidence: key_confidence,
+        clarity: key_clarity,
+        chroma_extracted,
+    } = pipeline::key::detect_key(&prepared.trimmed, sample_rate, &spec, config)?;
+
+    let beat_grid =
+        features::beat_tracking::grid_from_beat_times(beats, fitted.meter, fitted.phase)
+            .unwrap_or_default();
+
+    use analysis::result::method;
+    let methods_used: Vec<String> = [
+        (method::CALLER_BEATS, true),
+        (
+            if config.key.hpcp {
+                method::HPCP
+            } else {
+                method::CHROMA
+            },
+            chroma_extracted,
+        ),
+        (method::KEY_TEMPLATES, key.is_some()),
+    ]
+    .into_iter()
+    .filter(|&(_, ran)| ran)
+    .map(|(name, _)| name.to_string())
+    .collect();
+
+    let (confidence_warnings, flags) =
+        pipeline::report::confidence_warnings(bpm, fitted.stability, key_confidence, key_clarity);
+
+    let mut result = AnalysisResult {
+        bpm,
+        bpm_confidence: fitted.stability,
+        key,
+        key_confidence,
+        key_clarity,
+        beat_grid,
+        grid_stability: fitted.stability,
+        confidence: AnalysisConfidence::none(),
+        metadata: AnalysisMetadata {
+            duration_seconds: prepared.trimmed.len() as f32 / sample_rate as f32,
+            sample_rate,
+            processing_time_ms: start_time.elapsed().as_secs_f32() * 1000.0,
+            algorithm_version: env!("CARGO_PKG_VERSION").to_string(),
+            onset_method_consensus: None,
+            methods_used,
+            flags,
+            confidence_warnings,
+            tempo_diagnostics: TempoDiagnostics {
+                selected: Some(TempoEstimator::CallerBeats),
+                ..TempoDiagnostics::default()
+            },
+        },
+    };
+    result.confidence = compute_confidence(&result);
+    Ok(result)
 }

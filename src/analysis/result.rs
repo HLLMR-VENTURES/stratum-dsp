@@ -406,6 +406,7 @@ pub struct AnalysisMetadata {
     ///
     /// | Name | When |
     /// |---|---|
+    /// | `caller_beats` | the beat grid came from the caller ([`crate::analyze_with_beats`]) |
     /// | `onset_consensus` | onset consensus produced a value (see `onset_method_consensus`) |
     /// | `legacy_tempo` | the legacy (onset-interval) tempo estimator ran |
     /// | `tempogram` | the tempogram tempo estimator ran |
@@ -464,9 +465,9 @@ pub struct TempoDiagnostics {
 
 /// A tempo estimator, as recorded in [`TempoDiagnostics::selected`].
 ///
-/// Serialized as `"tempogram"` / `"legacy_tempo"`, the same names [`TempoEstimator::as_str`]
-/// returns and [`AnalysisMetadata::methods_used`] lists. Later releases may add estimators, so
-/// matching needs a wildcard arm (`_ =>`):
+/// Serialized as `"tempogram"` / `"legacy_tempo"` / `"caller_beats"`, the same names
+/// [`TempoEstimator::as_str`] returns and [`AnalysisMetadata::methods_used`] lists. Later
+/// releases may add estimators, so matching needs a wildcard arm (`_ =>`):
 ///
 /// ```compile_fail,E0004
 /// use stratum_dsp::TempoEstimator;
@@ -486,10 +487,12 @@ pub enum TempoEstimator {
     Tempogram,
     /// The legacy onset-interval estimator, used when the tempogram gives no estimate.
     LegacyTempo,
+    /// The caller's beat grid, given to [`crate::analyze_with_beats`].
+    CallerBeats,
 }
 
 impl TempoEstimator {
-    /// The estimator's name: `"tempogram"` or `"legacy_tempo"`, as in
+    /// The estimator's name: `"tempogram"`, `"legacy_tempo"` or `"caller_beats"`, as in
     /// [`AnalysisMetadata::methods_used`].
     ///
     /// ```
@@ -501,6 +504,7 @@ impl TempoEstimator {
         match self {
             TempoEstimator::Tempogram => method::TEMPOGRAM,
             TempoEstimator::LegacyTempo => method::LEGACY_TEMPO,
+            TempoEstimator::CallerBeats => method::CALLER_BEATS,
         }
     }
 }
@@ -516,6 +520,7 @@ pub(crate) mod method {
     pub(crate) const HPCP: &str = "hpcp";
     pub(crate) const CHROMA: &str = "chroma";
     pub(crate) const KEY_TEMPLATES: &str = "key_templates";
+    pub(crate) const CALLER_BEATS: &str = "caller_beats";
 }
 
 /// Alias of [`Key`].

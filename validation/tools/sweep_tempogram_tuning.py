@@ -134,7 +134,7 @@ def main() -> None:
         binary = next((p for p in candidates if p.exists()), candidates[0])
 
     if not binary.exists():
-        raise SystemExit(f"Binary not found at {binary}. Build with: cargo build --release --example analyze_file")
+        raise SystemExit(f"Binary not found at {binary}. Build with: cargo build --release --features decode --example analyze_file")
 
     support_thresholds = [float(x) for x in args.support_thresholds.split(",") if x.strip()]
     consensus_bonuses = [float(x) for x in args.consensus_bonuses.split(",") if x.strip()]

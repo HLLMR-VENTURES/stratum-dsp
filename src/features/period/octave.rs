@@ -222,74 +222,23 @@ mod tests {
 }
 
 /// Feature dump for fitting and checking the octave decision on a dataset. Not part of the
-/// test suite: run it with `--ignored`. See `docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md`.
+/// test suite: run it with `--features decode` and `--ignored`. See
+/// `docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md`.
 ///
 /// `STRATUM_OCTAVE_DUMP_IN` names a TSV of `id, audio path, bpm estimate, reference bpm`;
 /// the features go to `STRATUM_OCTAVE_DUMP_OUT` as a TSV with the same first four columns.
-#[cfg(test)]
+#[cfg(all(test, feature = "decode"))]
 mod dump {
     use super::*;
     use crate::config::AnalysisConfig;
     use crate::features::beat_tracking::state_space::{onset_strength, Params};
     use rayon::prelude::*;
     use std::fmt::Write as _;
-    use symphonia::core::audio::SampleBuffer;
-    use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
-    use symphonia::core::errors::Error as SymError;
-    use symphonia::core::formats::FormatOptions;
-    use symphonia::core::io::MediaSourceStream;
-    use symphonia::core::meta::MetadataOptions;
-    use symphonia::core::probe::Hint;
 
     fn decode_mono(path: &str) -> Result<(Vec<f32>, u32), String> {
-        let file = std::fs::File::open(path).map_err(|e| format!("open {path}: {e}"))?;
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
-        let probed = symphonia::default::get_probe()
-            .format(
-                &Hint::new(),
-                mss,
-                &FormatOptions::default(),
-                &MetadataOptions::default(),
-            )
-            .map_err(|e| format!("probe {path}: {e}"))?;
-        let mut format = probed.format;
-        let track = format
-            .tracks()
-            .iter()
-            .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-            .ok_or("no audio track")?;
-        let track_id = track.id;
-        let mut sample_rate = track.codec_params.sample_rate;
-        let mut decoder = symphonia::default::get_codecs()
-            .make(&track.codec_params, &DecoderOptions::default())
-            .map_err(|e| format!("codec: {e}"))?;
-        let mut mono = Vec::new();
-        loop {
-            let packet = match format.next_packet() {
-                Ok(p) => p,
-                Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-                Err(e) => return Err(format!("read: {e}")),
-            };
-            if packet.track_id() != track_id {
-                continue;
-            }
-            let decoded = match decoder.decode(&packet) {
-                Ok(d) => d,
-                Err(SymError::DecodeError(_)) => continue,
-                Err(e) => return Err(format!("decode: {e}")),
-            };
-            let spec = *decoded.spec();
-            sample_rate.get_or_insert(spec.rate);
-            let channels = spec.channels.count().max(1);
-            let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-            buf.copy_interleaved_ref(decoded);
-            mono.extend(
-                buf.samples()
-                    .chunks(channels)
-                    .map(|fr| fr.iter().sum::<f32>() / channels as f32),
-            );
-        }
-        Ok((mono, sample_rate.ok_or("unknown sample rate")?))
+        crate::decode_file(path)
+            .map(|a| (a.samples, a.sample_rate))
+            .map_err(|e| e.to_string())
     }
 
     #[test]

@@ -75,6 +75,21 @@ jobs:
       - name: Check the library with the MSRV
         run: cargo +1.87 check --lib --all-features --locked
 
+  wasm:
+    name: WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust with the WebAssembly target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      # Default features only: `decode` is off by default so that this builds.
+      - name: Check the library for wasm32-unknown-unknown
+        run: cargo check --lib --target wasm32-unknown-unknown
+
   benchmark:
     name: Benchmark
     runs-on: ubuntu-latest

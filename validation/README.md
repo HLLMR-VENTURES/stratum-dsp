@@ -38,7 +38,7 @@ The `fma_metadata` directory should contain `tracks.csv` with metadata including
 Build the release version with the example binary:
 
 ```bash
-cargo build --release --example analyze_file
+cargo build --release --features decode --example analyze_file
 ```
 
 This will create the `analyze_file` example binary at:

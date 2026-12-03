@@ -110,7 +110,7 @@ is git-ignored.
 **2. Run it.**
 
 ```powershell
-cargo run --release --example beats -- --dataset all --jobs 1
+cargo run --release --features decode --example beats -- --dataset all --jobs 1
 ```
 
 `--out DIR` also writes per-track scores and beat times to `DIR/beats.json`. Keep that outside

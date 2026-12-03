@@ -1,7 +1,7 @@
 GiantSteps benchmark for stratum-dsp (key: analyze_key, tempo: analyze_bpm)
 
 USAGE:
-    cargo run --release --example giantsteps -- [OPTIONS]
+    cargo run --release --features decode --example giantsteps -- [OPTIONS]
 
 OPTIONS:
     --data DIR        Dataset folder (default: .bench-data in the repo root)
