@@ -22,7 +22,22 @@ use serde::{Deserialize, Serialize};
 
 /// Confidence scores computed by [`compute_confidence`], held in
 /// [`AnalysisResult::confidence`].
+///
+/// Built only by the library (see [`compute_confidence`]):
+///
+/// ```compile_fail
+/// use stratum_dsp::AnalysisConfidence;
+///
+/// let confidence = AnalysisConfidence {
+///     bpm_confidence: 1.0,
+///     key_confidence: 1.0,
+///     grid_stability: 1.0,
+///     overall_confidence: 1.0,
+///     flags: vec![],
+/// };
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AnalysisConfidence {
     /// BPM confidence (0.0-1.0): the result's `bpm_confidence`, reduced by 30% when a
     /// metadata warning mentions BPM; 0.0 when `bpm` is 0.
@@ -278,11 +293,7 @@ mod tests {
             key: Some(key),
             key_confidence,
             key_clarity,
-            beat_grid: BeatGrid {
-                downbeats: vec![],
-                beats: vec![],
-                bars: vec![],
-            },
+            beat_grid: BeatGrid::default(),
             grid_stability,
             confidence: AnalysisConfidence::none(),
             metadata: AnalysisMetadata {

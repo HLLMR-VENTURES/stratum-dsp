@@ -26,7 +26,22 @@
 use crate::error::AnalysisError;
 
 /// Normalization method
+///
+/// Later releases may add methods, so matching needs a wildcard arm (`_ =>`):
+///
+/// ```compile_fail
+/// use stratum_dsp::preprocessing::normalization::NormalizationMethod;
+///
+/// fn name(method: NormalizationMethod) -> &'static str {
+///     match method {
+///         NormalizationMethod::Peak => "peak",
+///         NormalizationMethod::RMS => "rms",
+///         NormalizationMethod::Loudness => "loudness",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NormalizationMethod {
     /// Simple peak normalization (fast, scales to max peak)
     Peak,

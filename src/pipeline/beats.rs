@@ -31,11 +31,7 @@ pub(crate) struct Rhythm {
 }
 
 fn empty_grid() -> BeatGrid {
-    BeatGrid {
-        downbeats: vec![],
-        beats: vec![],
-        bars: vec![],
-    }
+    BeatGrid::default()
 }
 
 /// Tempo octave choice (v2 phase 5) and state-space beat tracking (v2 phase 4) on the trimmed

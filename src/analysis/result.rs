@@ -161,7 +161,18 @@ fn split_wheel_notation(notation: &str) -> Option<(u32, char)> {
 
 /// Beat grid: beat, downbeat and bar times. All three lists are empty when no tempo could be
 /// estimated.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// Built only by the library:
+///
+/// ```compile_fail
+/// let grid = stratum_dsp::BeatGrid {
+///     downbeats: vec![],
+///     beats: vec![],
+///     bars: vec![],
+/// };
+/// ```
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct BeatGrid {
     /// Downbeat times (beat 1) in seconds from the start of the input audio
     pub downbeats: Vec<f32>,
@@ -215,9 +226,22 @@ pub struct KeyResult {
 /// flags are added by [`compute_confidence`](crate::compute_confidence) from its scores, and
 /// appear in [`AnalysisResult::confidence`].
 ///
-/// Later releases may add variants. Keep a wildcard arm (`_ =>`) when matching. (It will be
-/// `#[non_exhaustive]` from 2.0; adding that attribute now would itself be a breaking change.)
+/// Later releases may add variants, so matching needs a wildcard arm (`_ =>`):
+///
+/// ```compile_fail
+/// use stratum_dsp::AnalysisFlag;
+///
+/// fn name(flag: AnalysisFlag) -> &'static str {
+///     match flag {
+///         AnalysisFlag::MultimodalBpm => "multimodal_bpm",
+///         AnalysisFlag::WeakTonality => "weak_tonality",
+///         AnalysisFlag::TempoVariation => "tempo_variation",
+///         AnalysisFlag::OnsetDetectionAmbiguous => "onset_detection_ambiguous",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum AnalysisFlag {
     /// Low BPM confidence. Set by `compute_confidence` when BPM confidence is below 0.3; the
     /// name reflects the usual cause (several competing tempo candidates).
@@ -233,7 +257,22 @@ pub enum AnalysisFlag {
 }
 
 /// Tempogram candidate diagnostics (for validation/tuning)
+///
+/// Built only by the library:
+///
+/// ```compile_fail
+/// use stratum_dsp::analysis::result::TempoCandidateDebug;
+///
+/// let candidate = TempoCandidateDebug {
+///     bpm: 120.0,
+///     score: 1.0,
+///     fft_norm: 1.0,
+///     autocorr_norm: 1.0,
+///     selected: true,
+/// };
+/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TempoCandidateDebug {
     /// Candidate tempo in BPM.
     pub bpm: f32,
@@ -249,10 +288,33 @@ pub struct TempoCandidateDebug {
 
 /// Complete analysis result, returned by [`analyze_audio`](crate::analyze_audio).
 ///
-/// Later releases may add fields. Read the fields you need rather than building this type
-/// with a struct literal or destructuring it exhaustively. (It will be `#[non_exhaustive]`
-/// from 2.0; adding that attribute now would itself be a breaking change.)
+/// Later releases may add fields. Read the fields you need; this type cannot be built with a
+/// struct literal outside the crate:
+///
+/// ```compile_fail
+/// use stratum_dsp::{AnalysisConfidence, AnalysisMetadata, AnalysisResult, BeatGrid, Key};
+///
+/// fn build(
+///     key: Key,
+///     beat_grid: BeatGrid,
+///     confidence: AnalysisConfidence,
+///     metadata: AnalysisMetadata,
+/// ) -> AnalysisResult {
+///     AnalysisResult {
+///         bpm: 120.0,
+///         bpm_confidence: 1.0,
+///         key: Some(key),
+///         key_confidence: 1.0,
+///         key_clarity: 1.0,
+///         beat_grid,
+///         grid_stability: 1.0,
+///         confidence,
+///         metadata,
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AnalysisResult {
     /// BPM estimate (0.0 when no tempo could be estimated).
     pub bpm: f32,
@@ -294,10 +356,28 @@ pub struct AnalysisResult {
 
 /// Analysis metadata, part of [`AnalysisResult`].
 ///
-/// Later releases may add fields. Read the fields you need rather than building this type
-/// with a struct literal or destructuring it exhaustively. (It will be `#[non_exhaustive]`
-/// from 2.0; adding that attribute now would itself be a breaking change.)
+/// Later releases may add fields. Read the fields you need; this type cannot be built with a
+/// struct literal outside the crate:
+///
+/// ```compile_fail
+/// use stratum_dsp::{AnalysisFlag, AnalysisMetadata, TempoDiagnostics};
+///
+/// fn build(flags: Vec<AnalysisFlag>, tempo_diagnostics: TempoDiagnostics) -> AnalysisMetadata {
+///     AnalysisMetadata {
+///         duration_seconds: 30.0,
+///         sample_rate: 44100,
+///         processing_time_ms: 1.0,
+///         algorithm_version: String::new(),
+///         onset_method_consensus: None,
+///         methods_used: vec![],
+///         flags,
+///         confidence_warnings: vec![],
+///         tempo_diagnostics,
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AnalysisMetadata {
     /// Duration in seconds of the audio that was analyzed, i.e. *after* leading/trailing
     /// silence trimming when `preprocess.trim_silence` is on. Beat-grid times are always
@@ -347,6 +427,19 @@ pub struct AnalysisMetadata {
 
 /// Tempo-stage diagnostics, for debugging and benchmarks. Candidates are filled only with
 /// [`DiagnosticsConfig::emit_tempo_candidates`](crate::config::DiagnosticsConfig).
+///
+/// Built only by the library:
+///
+/// ```compile_fail
+/// use stratum_dsp::TempoDiagnostics;
+///
+/// let diagnostics = TempoDiagnostics {
+///     selected: None,
+///     candidates: None,
+///     multi_res_triggered: None,
+///     multi_res_used: None,
+/// };
+/// ```
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TempoDiagnostics {
@@ -366,7 +459,19 @@ pub struct TempoDiagnostics {
 /// A tempo estimator, as recorded in [`TempoDiagnostics::selected`].
 ///
 /// Serialized as `"tempogram"` / `"legacy_tempo"`, the same names [`TempoEstimator::as_str`]
-/// returns and [`AnalysisMetadata::methods_used`] lists.
+/// returns and [`AnalysisMetadata::methods_used`] lists. Later releases may add estimators, so
+/// matching needs a wildcard arm (`_ =>`):
+///
+/// ```compile_fail
+/// use stratum_dsp::TempoEstimator;
+///
+/// fn is_default_path(estimator: TempoEstimator) -> bool {
+///     match estimator {
+///         TempoEstimator::Tempogram => true,
+///         TempoEstimator::LegacyTempo => false,
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 #[serde(rename_all = "snake_case")]

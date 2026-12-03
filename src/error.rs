@@ -4,9 +4,22 @@ use std::fmt;
 
 /// Errors that can occur during audio analysis
 ///
-/// Later releases may add variants. Keep a wildcard arm (`_ =>`) when matching. (It will be
-/// `#[non_exhaustive]` from 2.0; adding that attribute now would itself be a breaking change.)
+/// Later releases may add variants, so matching needs a wildcard arm (`_ =>`):
+///
+/// ```compile_fail
+/// use stratum_dsp::AnalysisError;
+///
+/// fn kind(error: AnalysisError) -> &'static str {
+///     match error {
+///         AnalysisError::InvalidInput(_) => "invalid input",
+///         AnalysisError::DecodingError(_) => "decoding",
+///         AnalysisError::ProcessingError(_) => "processing",
+///         AnalysisError::NumericalError(_) => "numerical",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum AnalysisError {
     /// Invalid input parameters
     InvalidInput(String),
