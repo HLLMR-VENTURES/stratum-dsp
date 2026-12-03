@@ -202,11 +202,15 @@ pub(crate) fn estimate_tempo(
         if config.tempo.tempogram.multi_resolution {
             // Run single-resolution tempogram first; only escalate to multi-resolution
             // when the result looks ambiguous (prevents global regressions).
-            let base_top_n = config
-                .diagnostics
-                .tempo_candidates_top_n
-                .max(config.tempo.tempogram.multi_res_top_k)
-                .max(10);
+            // The ambiguity check below reads the top `analysis_top_n` base candidates. The
+            // diagnostics limit only sets how many are fetched for the emitted list, so it
+            // can't change the result.
+            let analysis_top_n = config.tempo.tempogram.multi_res_top_k.max(10);
+            let base_top_n = if config.diagnostics.emit_tempo_candidates {
+                analysis_top_n.max(config.diagnostics.tempo_candidates_top_n)
+            } else {
+                analysis_top_n
+            };
 
             let base_call = if use_aux_variants {
                 estimate_bpm_tempogram_with_candidates_band_fusion(
@@ -256,9 +260,10 @@ pub(crate) fn estimate_tempo(
                     }
 
                     let tol = 2.0f32.max(config.tempo.bpm_resolution);
-                    let s_base = cand_support(&base_cands, base_est.bpm, tol);
-                    let s_2x = cand_support(&base_cands, base_est.bpm * 2.0, tol);
-                    let s_half = cand_support(&base_cands, base_est.bpm * 0.5, tol);
+                    let analysis_cands = &base_cands[..base_cands.len().min(analysis_top_n)];
+                    let s_base = cand_support(analysis_cands, base_est.bpm, tol);
+                    let s_2x = cand_support(analysis_cands, base_est.bpm * 2.0, tol);
+                    let s_half = cand_support(analysis_cands, base_est.bpm * 0.5, tol);
                     let family_competes = (s_2x > 0.0 && s_2x >= s_base * 0.90)
                         || (s_half > 0.0 && s_half >= s_base * 0.90);
 
@@ -404,9 +409,13 @@ pub(crate) fn estimate_tempo(
                     tempogram_multi_res_used = Some(used_mr);
 
                     if config.diagnostics.emit_tempo_candidates {
+                        // Both lists are sorted by score, best first, so this keeps the
+                        // `tempo_candidates_top_n` best (none for 0). The estimate above is
+                        // already made.
                         tempogram_candidates = Some(
                             chosen_cands
                                 .into_iter()
+                                .take(config.diagnostics.tempo_candidates_top_n)
                                 .map(|c| TempoCandidateDebug {
                                     bpm: c.bpm,
                                     score: c.score,

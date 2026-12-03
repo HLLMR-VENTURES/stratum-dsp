@@ -604,8 +604,10 @@ pub struct DiagnosticsConfig {
     /// Default: false (avoid bloating outputs in normal use).
     pub emit_tempo_candidates: bool,
 
-    /// Number of tempogram candidates to emit when `emit_tempo_candidates` is enabled.
-    /// Default: 10.
+    /// Maximum number of tempogram candidates to emit when `emit_tempo_candidates` is enabled:
+    /// the highest-scoring ones, best first. 0 emits an empty list. The list can be shorter
+    /// (at most `tempo.tempogram.multi_res_top_k` when the multi-resolution result is used).
+    /// The analysis doesn't depend on it. Default: 10.
     pub tempo_candidates_top_n: usize,
 }
 

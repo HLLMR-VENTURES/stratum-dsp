@@ -445,7 +445,9 @@ pub struct AnalysisMetadata {
 pub struct TempoDiagnostics {
     /// Which estimate set the BPM; `None` when there is no tempo.
     pub selected: Option<TempoEstimator>,
-    /// Top tempogram candidates, best first.
+    /// Top tempogram candidates, best first (by `score`): at most
+    /// `diagnostics.tempo_candidates_top_n` of them. Set only when
+    /// `diagnostics.emit_tempo_candidates` is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates: Option<Vec<TempoCandidateDebug>>,
     /// Whether the multi-resolution check was triggered.

@@ -505,6 +505,10 @@ can read their fields but can't build them with a struct literal. For an empty g
   `tempo.tempogram` weight; a non-finite
   `preprocess.silence_threshold_db`. The 1.4.1 checks (`frame_size`, the BPM range,
   `bpm_resolution`) are unchanged.
+- **`diagnostics.tempo_candidates_top_n` is applied.** With
+  `diagnostics.emit_tempo_candidates` on, `tempo_diagnostics.candidates` holds at most
+  `tempo_candidates_top_n` candidates (default 10), best first; 0 gives an empty list. 1.x
+  ignored the limit on the default (multi-resolution) path: 25 candidates at the defaults.
 - **Legacy tempo errors don't fail the analysis.** In 1.x, an error from the legacy
   (onset-interval) tempo estimator failed the whole call, even when the tempogram had an
   estimate. In 2.0 the error is logged as a warning and the tempogram estimate is used. With no

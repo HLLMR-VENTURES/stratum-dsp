@@ -315,7 +315,9 @@ The estimate that set the BPM is recorded in `metadata.tempo_diagnostics.selecte
 - **Skip multi-resolution**: `tempo.tempogram.multi_resolution = false`
   (CLI: `--no-tempogram-multi-res`)
 - **Emit tempo candidates**: `diagnostics.emit_tempo_candidates = true` (CLI:
-  `--bpm-candidates`) fills `metadata.tempo_diagnostics.candidates`.
+  `--bpm-candidates`) fills `metadata.tempo_diagnostics.candidates` with the
+  `diagnostics.tempo_candidates_top_n` (default 10) highest-scoring tempogram candidates,
+  best first.
 
 2.0 removed the tempo switches that were off by default (HPSS onsets, forced legacy BPM, BPM
 fusion, the multi-resolution human prior and the HPSS percussive fallback). None raised

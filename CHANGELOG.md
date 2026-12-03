@@ -108,6 +108,14 @@ confidence 0.0.
   `AnalysisFlag`, `TempoCandidateDebug`, `TemplateSet` and `NormalizationMethod`.
 - `MIGRATION.md`.
 
+### Fixed
+- `diagnostics.tempo_candidates_top_n` limits the emitted candidate list on the default path.
+  With `tempo.tempogram.multi_resolution` on (the default), 1.x emitted every candidate it had
+  fetched (25 at the defaults) whatever the limit. A limit above 25 could also change the BPM,
+  because the ambiguity check read the longer list. The check now reads
+  `max(tempo.tempogram.multi_res_top_k, 10)` candidates (25 at the defaults) whatever the
+  limit.
+
 ## [1.5.0] - 2026-12-02
 
 Tempo octave choice (v2 phase 5). No breaking API changes.
