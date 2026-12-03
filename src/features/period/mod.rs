@@ -7,8 +7,8 @@
 //!   - Autocorrelation tempogram (direct hypothesis testing)
 //!   - Multi-resolution validation
 //!   - Final BPM refinement ([`refine`])
-//! - **Legacy onset-list methods**: used only as a fallback when the tempogram fails, or when
-//!   `AnalysisConfig::force_legacy_bpm` is set. Much less accurate than the tempogram.
+//! - **Legacy onset-list methods**: used only as a fallback when the tempogram fails. Much less
+//!   accurate than the tempogram.
 //!   - Autocorrelation
 //!   - Comb filterbank
 //!   - Candidate filtering and merging

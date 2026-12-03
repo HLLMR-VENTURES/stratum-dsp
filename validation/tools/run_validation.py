@@ -110,11 +110,6 @@ def main():
         help="Disable onset consensus (use energy-flux-only onset list) in the analyze_file binary",
     )
     parser.add_argument(
-        "--force-legacy-bpm",
-        action="store_true",
-        help="Force legacy BPM estimation (Phase 1B) in the analyze_file binary (skip tempogram)",
-    )
-    parser.add_argument(
         "--bpm-fusion",
         action="store_true",
         help="Enable BPM fusion (compute tempogram + legacy in parallel) in the analyze_file binary",
@@ -422,8 +417,6 @@ def main():
         print("Preprocessing: DISABLED (--no-preprocess)")
     if args.no_onset_consensus:
         print("Onset consensus: DISABLED (--no-onset-consensus)")
-    if args.force_legacy_bpm:
-        print("BPM mode: LEGACY ONLY (--force-legacy-bpm)")
     if args.bpm_fusion:
         print("BPM mode: FUSION (--bpm-fusion)")
     print()
@@ -433,8 +426,6 @@ def main():
         extra_args.append("--no-preprocess")
     if args.no_onset_consensus:
         extra_args.append("--no-onset-consensus")
-    if args.force_legacy_bpm:
-        extra_args.append("--force-legacy-bpm")
     if args.bpm_fusion:
         extra_args.append("--bpm-fusion")
     if args.no_tempogram_multi_res:

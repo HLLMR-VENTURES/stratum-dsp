@@ -181,7 +181,7 @@ pub(crate) fn estimate_tempo(
     let mut tempogram_percussive_triggered: Option<bool> = None;
     let mut tempogram_percussive_used: Option<bool> = None;
 
-    let tempogram_estimate = if !config.force_legacy_bpm && !magnitude_spec_frames.is_empty() {
+    let tempogram_estimate = if !magnitude_spec_frames.is_empty() {
         use crate::analysis::result::TempoCandidateDebug;
         use crate::features::period::multi_resolution::multi_resolution_tempogram_from_samples;
         use crate::features::period::tempogram::{
@@ -650,20 +650,11 @@ pub(crate) fn estimate_tempo(
             }
         }
     } else {
-        if config.force_legacy_bpm {
-            log::debug!("Forcing legacy BPM estimation (force_legacy_bpm=true)");
-        } else if magnitude_spec_frames.is_empty() {
-            log::warn!("Could not compute STFT for tempogram");
-        }
+        log::warn!("Could not compute STFT for tempogram");
         None
     };
 
-    let (bpm, bpm_confidence) = if config.force_legacy_bpm {
-        legacy_estimate
-            .as_ref()
-            .map(|e| (e.bpm, e.confidence))
-            .unwrap_or((0.0, 0.0))
-    } else if config.enable_bpm_fusion {
+    let (bpm, bpm_confidence) = if config.enable_bpm_fusion {
         // Fusion (safe validator mode):
         // - **Never** override the tempogram BPM (so fusion cannot regress BPM accuracy).
         // - Use legacy only to adjust *confidence* and emit diagnostics.

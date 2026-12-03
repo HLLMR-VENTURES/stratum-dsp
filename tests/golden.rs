@@ -86,15 +86,6 @@ fn cases() -> Vec<(&'static str, Vec<f32>, u32, AnalysisConfig)> {
     };
     v.push(("128bpm_4bar_candidates", x, sr, cfg));
     v.push((
-        "click_128_force_legacy",
-        click_track(128.0, 0.0, 30.0),
-        SR,
-        AnalysisConfig {
-            force_legacy_bpm: true,
-            ..AnalysisConfig::default()
-        },
-    ));
-    v.push((
         "click_128_bpm_fusion",
         click_track(128.0, 0.0, 30.0),
         SR,
@@ -128,7 +119,7 @@ fn cases() -> Vec<(&'static str, Vec<f32>, u32, AnalysisConfig)> {
 fn result_json(samples: &[f32], sr: u32, cfg: AnalysisConfig) -> Value {
     let r = analyze_audio(samples, sr, cfg).unwrap();
     // Documented ranges; the golden files must never pin a value outside them (1.3.0 review
-    // finding 2: `click_128_force_legacy` used to record bpm_confidence 2.73).
+    // finding 2: the legacy BPM path used to record bpm_confidence 2.73).
     for (field, v) in [
         ("bpm_confidence", r.bpm_confidence),
         ("key_confidence", r.key_confidence),

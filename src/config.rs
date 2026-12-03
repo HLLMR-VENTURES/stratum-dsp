@@ -57,12 +57,6 @@ pub struct AnalysisConfig {
     pub hpss_margin: usize,
 
     // BPM detection
-    /// Force legacy BPM estimation (Phase 1B autocorrelation + comb filter) and skip tempogram.
-    /// Default: false.
-    ///
-    /// Intended for A/B validation and hybrid/consensus experimentation.
-    pub force_legacy_bpm: bool,
-
     /// Enable BPM fusion (compute tempogram + legacy in parallel, then choose using consensus logic).
     /// Default: false (tempogram-only unless it fails, then legacy fallback).
     pub enable_bpm_fusion: bool,
@@ -590,7 +584,6 @@ impl Default for AnalysisConfig {
             onset_consensus_tolerance_ms: 50,
             onset_consensus_weights: [0.25, 0.25, 0.25, 0.25],
             hpss_margin: 10,
-            force_legacy_bpm: false,
             enable_bpm_fusion: false,
             enable_legacy_bpm_guardrails: true,
             enable_tempogram_multi_resolution: true,
