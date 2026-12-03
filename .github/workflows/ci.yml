@@ -48,6 +48,28 @@ jobs:
       - name: Build
         run: cargo build --release
 
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install stable (for dependency resolution)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install the MSRV
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.87"
+
+      - name: Pick dependency versions the MSRV supports
+        run: cargo +stable update
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+
+      - name: Check the library with the MSRV
+        run: cargo +1.87 check --lib --all-features --locked
+
   benchmark:
     name: Benchmark
     runs-on: ubuntu-latest

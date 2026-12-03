@@ -37,6 +37,8 @@ runtime dependencies are `rustfft`, `serde` and `log`.
 stratum-dsp = "1.5"
 ```
 
+Needs Rust 1.87 or later.
+
 ## Usage
 
 `analyze_audio` takes mono `f32` samples in `[-1.0, 1.0]` and a sample rate. Decoding files
