@@ -50,11 +50,9 @@ pub struct AnalysisConfig {
     /// Onset clustering tolerance window in milliseconds for consensus voting (default: 50 ms)
     pub onset_consensus_tolerance_ms: u32,
 
-    /// Consensus method weights [energy_flux, spectral_flux, hfc, hpss] (default: equal weights)
+    /// Consensus method weights [energy_flux, spectral_flux, hfc, hpss] (default: equal weights).
+    /// The HPSS detector no longer exists, so its weight (last entry) has no effect.
     pub onset_consensus_weights: [f32; 4],
-
-    /// HPSS median-filter margin (default: 10). Typical values: 5–20.
-    pub hpss_margin: usize,
 
     // BPM detection
     /// Enable legacy BPM guardrails (soft confidence caps by tempo range).
@@ -89,15 +87,6 @@ pub struct AnalysisConfig {
 
     /// Minimum score margin (absolute) required to switch between T / 2T / T/2 hypotheses.
     pub tempogram_multi_res_margin_threshold: f32,
-
-    /// Enable HPSS percussive-only tempogram fallback (ambiguous-only).
-    ///
-    /// This computes an HPSS decomposition on the (already computed) STFT magnitudes and re-runs
-    /// tempogram on the percussive component. Intended to reduce low-tempo half/double-time traps
-    /// caused by sustained harmonic energy.
-    ///
-    /// Default: false (opt-in; expensive, and it caused multi-second outliers in batch runs).
-    pub enable_tempogram_percussive_fallback: bool,
 
     /// Enable multi-band novelty fusion inside the tempogram estimator.
     ///
@@ -575,7 +564,6 @@ impl Default for AnalysisConfig {
             onset_threshold_percentile: 0.80,
             onset_consensus_tolerance_ms: 50,
             onset_consensus_weights: [0.25, 0.25, 0.25, 0.25],
-            hpss_margin: 10,
             enable_legacy_bpm_guardrails: true,
             enable_tempogram_multi_resolution: true,
             tempogram_multi_res_top_k: 25,
@@ -585,9 +573,6 @@ impl Default for AnalysisConfig {
             tempogram_multi_res_structural_discount: 0.85,
             tempogram_multi_res_double_time_512_factor: 0.92,
             tempogram_multi_res_margin_threshold: 0.08,
-            // HPSS percussive fallback is very expensive and (so far) has not shown consistent gains.
-            // Keep it opt-in to avoid multi-second outliers during batch runs.
-            enable_tempogram_percussive_fallback: false,
             enable_tempogram_band_fusion: true,
             // Default cutoffs (Hz): ~kick/bass fundamentals, then body/rhythm textures, then attacks.
             tempogram_band_low_max_hz: 200.0,

@@ -115,11 +115,6 @@ def main():
         help="Disable true multi-resolution tempogram BPM estimation (use single hop_size only)",
     )
     parser.add_argument(
-        "--no-tempogram-percussive",
-        action="store_true",
-        help="Disable HPSS percussive-only tempogram fallback (ambiguous-only)",
-    )
-    parser.add_argument(
         "--no-tempogram-band-fusion",
         action="store_true",
         help="Disable multi-band novelty fusion inside the tempogram estimator",
@@ -420,8 +415,6 @@ def main():
         extra_args.append("--no-onset-consensus")
     if args.no_tempogram_multi_res:
         extra_args.append("--no-tempogram-multi-res")
-    if args.no_tempogram_percussive:
-        extra_args.append("--no-tempogram-percussive")
     if args.no_tempogram_band_fusion:
         extra_args.append("--no-tempogram-band-fusion")
     if args.band_score_fusion:

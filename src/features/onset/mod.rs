@@ -4,13 +4,11 @@
 //! - Energy flux
 //! - Spectral flux
 //! - High-frequency content (HFC)
-//! - Harmonic-percussive source separation (HPSS)
 //! - Consensus voting
 
 pub mod consensus;
 pub mod energy_flux;
 pub mod hfc;
-pub mod hpss;
 pub mod spectral_flux;
 // Thresholding utilities (median/MAD, percentile).
 //

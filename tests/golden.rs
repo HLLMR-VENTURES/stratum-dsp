@@ -85,15 +85,6 @@ fn cases() -> Vec<(&'static str, Vec<f32>, u32, AnalysisConfig)> {
         ..AnalysisConfig::default()
     };
     v.push(("128bpm_4bar_candidates", x, sr, cfg));
-    v.push((
-        "click_70_percussive_fallback",
-        click_track(70.0, 2.0, 30.0),
-        SR,
-        AnalysisConfig {
-            enable_tempogram_percussive_fallback: true,
-            ..AnalysisConfig::default()
-        },
-    ));
     let (x, sr) = load_wav("128bpm_4bar.wav");
     v.push((
         "128bpm_4bar_beat_sync_key",

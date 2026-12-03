@@ -179,7 +179,6 @@ pub(crate) fn estimate_tempo(
     let mut tempogram_multi_res_triggered: Option<bool> = None;
     let mut tempogram_multi_res_used: Option<bool> = None;
     let mut tempogram_percussive_triggered: Option<bool> = None;
-    let mut tempogram_percussive_used: Option<bool> = None;
 
     let tempogram_estimate = if !magnitude_spec_frames.is_empty() {
         use crate::analysis::result::TempoCandidateDebug;
@@ -425,108 +424,9 @@ pub(crate) fn estimate_tempo(
                     }
                     tempogram_multi_res_used = Some(used_mr);
 
-                    // Percussive-only fallback (HPSS) for ambiguous cases (generation improvement).
-                    //
-                    // Important: HPSS is expensive. We only run it when we are in the classic
-                    // low-tempo ambiguity zone where sustained harmonic content commonly causes
-                    // half/double-time traps.
-                    let percussive_needed = ambiguous && trap_low;
-                    tempogram_percussive_triggered = Some(percussive_needed);
-
-                    if config.enable_tempogram_percussive_fallback && percussive_needed {
-                        use crate::features::onset::hpss::hpss_decompose;
-
-                        // Decompose the already computed spectrogram at the base hop_size.
-                        match hpss_decompose(magnitude_spec_frames, config.hpss_margin) {
-                            Ok((_h, p)) => {
-                                // Re-run tempogram on percussive component.
-                                let p_call = if use_aux_variants {
-                                    estimate_bpm_tempogram_with_candidates_band_fusion(
-                                        &p,
-                                        sample_rate,
-                                        config.hop_size as u32,
-                                        config.min_bpm,
-                                        config.max_bpm,
-                                        config.bpm_resolution,
-                                        base_top_n,
-                                        band_cfg.clone(),
-                                    )
-                                } else {
-                                    estimate_bpm_tempogram_with_candidates(
-                                        &p,
-                                        sample_rate,
-                                        config.hop_size as u32,
-                                        config.min_bpm,
-                                        config.max_bpm,
-                                        config.bpm_resolution,
-                                        base_top_n,
-                                    )
-                                };
-
-                                match p_call {
-                                    Ok((p_est, p_cands)) => {
-                                        // Accept percussive estimate only when it is a tempo-family move
-                                        // and does not promote sane tempos into extremes.
-                                        let rel = if chosen_est.bpm > 1e-6 {
-                                            (p_est.bpm / chosen_est.bpm)
-                                                .max(chosen_est.bpm / p_est.bpm)
-                                        } else {
-                                            1.0
-                                        };
-                                        let family_related = (rel - 2.0).abs() < 0.05
-                                            || (rel - 1.5).abs() < 0.05
-                                            || (rel - (4.0 / 3.0)).abs() < 0.05
-                                            || (rel - (3.0 / 2.0)).abs() < 0.05
-                                            || (rel - (2.0 / 3.0)).abs() < 0.05
-                                            || (rel - (3.0 / 4.0)).abs() < 0.05;
-
-                                        let forbid_promote_high =
-                                            chosen_est.bpm <= 180.0 && p_est.bpm > 180.0;
-
-                                        // Slightly more permissive acceptance in the low-tempo trap region:
-                                        // if percussive yields a coherent 2× tempo in a common range, take it
-                                        // even if confidence is only marginally better.
-                                        let base_low_trap = trap_low || base_est.bpm < 95.0;
-                                        let percussive_in_common =
-                                            p_est.bpm >= 70.0 && p_est.bpm <= 180.0;
-
-                                        let p_better = !forbid_promote_high
-                                            && family_related
-                                            && percussive_in_common
-                                            && (p_est.confidence >= chosen_est.confidence + 0.04
-                                                || (base_low_trap
-                                                    && p_est.confidence
-                                                        >= chosen_est.confidence * 0.85)
-                                                || (p_est.method_agreement
-                                                    > chosen_est.method_agreement
-                                                    && p_est.confidence
-                                                        >= chosen_est.confidence * 0.92));
-
-                                        if p_better {
-                                            chosen_est = p_est;
-                                            chosen_cands = p_cands;
-                                            tempogram_percussive_used = Some(true);
-                                        } else {
-                                            tempogram_percussive_used = Some(false);
-                                        }
-                                    }
-                                    Err(e) => {
-                                        log::debug!("Percussive tempogram fallback failed: {}", e);
-                                        tempogram_percussive_used = Some(false);
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                log::debug!(
-                                    "HPSS decomposition for percussive tempogram failed: {}",
-                                    e
-                                );
-                                tempogram_percussive_used = Some(false);
-                            }
-                        }
-                    } else if config.enable_tempogram_percussive_fallback {
-                        tempogram_percussive_used = Some(false);
-                    }
+                    // The HPSS percussive fallback is gone; the result field stays so the
+                    // output does not change. It still records the trap-zone test.
+                    tempogram_percussive_triggered = Some(ambiguous && trap_low);
 
                     if config.emit_tempogram_candidates {
                         tempogram_candidates = Some(
@@ -702,7 +602,8 @@ pub(crate) fn estimate_tempo(
             multi_res_triggered: tempogram_multi_res_triggered,
             multi_res_used: tempogram_multi_res_used,
             percussive_triggered: tempogram_percussive_triggered,
-            percussive_used: tempogram_percussive_used,
+            // Always None now that the percussive fallback is removed.
+            percussive_used: None,
         },
     })
 }
