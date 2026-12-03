@@ -162,7 +162,7 @@ pub(crate) fn estimate_tempo(
     let tempogram_estimate = if ran_tempogram {
         use crate::analysis::result::TempoCandidateDebug;
         use crate::features::period::multi_resolution::{
-            multi_resolution_tempogram_from_samples, multi_resolution_tempogram_from_spectrogram,
+            multi_resolution_tempogram_from_samples, multi_resolution_tempogram_with_base,
         };
         use crate::features::period::tempogram::{estimate_tempogram, TempogramBandFusionConfig};
 
@@ -318,7 +318,7 @@ pub(crate) fn estimate_tempo(
                         // The shared spectrogram is `compute_stft(trimmed, frame_size,
                         // hop_size)`; with hop 512 it is the multi-resolution hop-512 STFT.
                         let mr_result = if config.hop_size == 512 {
-                            multi_resolution_tempogram_from_spectrogram(
+                            multi_resolution_tempogram_with_base(
                                 trimmed_samples,
                                 magnitude_spec_frames,
                                 sample_rate,
@@ -334,6 +334,11 @@ pub(crate) fn estimate_tempo(
                                 t.multi_res_double_time_512_factor,
                                 t.multi_res_margin_threshold,
                                 Some(band_cfg.clone()),
+                                // The hop-512 pass would recompute the base tempogram: same
+                                // spectrogram, hop, range, resolution and band config (`use_aux_variants`
+                                // is the multi-resolution band-fusion condition), and `base_top_n` is
+                                // at least `multi_res_top_k`, so it only needs cutting to that length.
+                                Some((base_est.clone(), chosen_cands.clone())),
                             )
                         } else {
                             multi_resolution_tempogram_from_samples(

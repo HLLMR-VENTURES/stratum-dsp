@@ -301,6 +301,53 @@ pub fn multi_resolution_tempogram_from_spectrogram(
     margin_threshold: f32,
     band_cfg: Option<TempogramBandFusionConfig>,
 ) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
+    multi_resolution_tempogram_with_base(
+        samples,
+        hop_512,
+        sample_rate,
+        frame_size,
+        min_bpm,
+        max_bpm,
+        bpm_resolution,
+        top_k,
+        w512,
+        w256,
+        w1024,
+        structural_discount,
+        double_time_512_factor,
+        margin_threshold,
+        band_cfg,
+        None,
+    )
+}
+
+/// Same as [`multi_resolution_tempogram_from_spectrogram`], with an optional precomputed
+/// hop-512 tempogram result.
+///
+/// `base_512` must be exactly what the hop-512 pass would compute here: the output of
+/// `estimate_tempogram(hop_512, sample_rate, 512, min_bpm, max_bpm, bpm_resolution, n, cfg)`
+/// with `n >= top_k.max(1)` and `cfg` equal to `band_cfg` when band fusion applies to it (any
+/// of `enabled`, `enable_mel`, `consensus_bonus > 0.0`) and `None` otherwise. Its candidate
+/// list is cut to `top_k.max(1)`, which is what the hop-512 pass would have returned.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn multi_resolution_tempogram_with_base(
+    samples: &[f32],
+    hop_512: &[Vec<f32>],
+    sample_rate: u32,
+    frame_size: usize,
+    min_bpm: f32,
+    max_bpm: f32,
+    bpm_resolution: f32,
+    top_k: usize,
+    w512: f32,
+    w256: f32,
+    w1024: f32,
+    structural_discount: f32,
+    double_time_512_factor: f32,
+    margin_threshold: f32,
+    band_cfg: Option<TempogramBandFusionConfig>,
+    base_512: Option<(BpmEstimate, Vec<TempogramCandidateDebug>)>,
+) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
     if samples.len() < frame_size {
         return Err(AnalysisError::InvalidInput(
             "Audio too short for STFT".to_string(),
@@ -350,7 +397,13 @@ pub fn multi_resolution_tempogram_from_spectrogram(
     };
 
     let (_e256, c256) = call(&hop_256, 256, aux_k)?;
-    let (_e512, mut c512) = call(hop_512, 512, top_k)?;
+    let (_e512, mut c512) = match base_512 {
+        Some((est, mut cands)) => {
+            cands.truncate(top_k);
+            (est, cands)
+        }
+        None => call(hop_512, 512, top_k)?,
+    };
     let (_e1024, c1024) = call(&hop_1024, 1024, aux_k)?;
 
     let dbg = band_cfg.as_ref().and_then(|c| c.debug_track_id).map(|id| {
@@ -1018,6 +1071,143 @@ mod tests {
                 assert_bit_equal(&h1024, &d1024, &format!("fs={fs} n={n} hop1024"));
             }
         }
+    }
+
+    /// A click track with noise, `bpm` beats per minute.
+    fn click_track(bpm: f32, secs: f32, sample_rate: u32, seed: u32) -> Vec<f32> {
+        let n = (secs * sample_rate as f32) as usize;
+        let mut x: Vec<f32> = local_noise(n, seed).iter().map(|v| v * 0.05).collect();
+        let period = (60.0 / bpm * sample_rate as f32) as usize;
+        let mut pos = 0;
+        while pos < n {
+            for i in 0..400.min(n - pos) {
+                let env = (-(i as f32) / 60.0).exp();
+                x[pos + i] += env * (i as f32 * 0.35).sin();
+            }
+            pos += period;
+        }
+        x
+    }
+
+    fn band_config(t: &crate::config::TempogramConfig) -> TempogramBandFusionConfig {
+        TempogramBandFusionConfig {
+            enabled: t.band_fusion,
+            low_max_hz: t.band_low_max_hz,
+            mid_max_hz: t.band_mid_max_hz,
+            high_max_hz: t.band_high_max_hz,
+            w_full: t.band_w_full,
+            w_low: t.band_w_low,
+            w_mid: t.band_w_mid,
+            w_high: t.band_w_high,
+            seed_only: t.band_seed_only,
+            support_threshold: t.band_support_threshold,
+            consensus_bonus: t.band_consensus_bonus,
+            enable_mel: t.mel_novelty,
+            mel_n_mels: t.mel_n_mels,
+            mel_fmin_hz: t.mel_fmin_hz,
+            mel_fmax_hz: t.mel_fmax_hz,
+            mel_max_filter_bins: t.mel_max_filter_bins,
+            w_mel: t.mel_weight,
+            novelty_w_spectral: t.novelty_w_spectral,
+            novelty_w_energy: t.novelty_w_energy,
+            novelty_w_hfc: t.novelty_w_hfc,
+            novelty_local_mean_window: t.novelty_local_mean_window,
+            novelty_smooth_window: t.novelty_smooth_window,
+            debug_track_id: None,
+            debug_gt_bpm: None,
+            debug_top_n: 5,
+            superflux_max_filter_bins: t.superflux_max_filter_bins,
+        }
+    }
+
+    #[test]
+    fn precomputed_base_gives_identical_multi_resolution() {
+        use crate::config::AnalysisConfig;
+        use crate::features::period::tempogram::estimate_tempogram;
+
+        let sr = 44_100u32;
+        let cfg = AnalysisConfig::default();
+        let t = &cfg.tempo.tempogram;
+        let mut band = band_config(t);
+        let mut checked = 0;
+        for (bpm, secs, seed) in [(128.0f32, 10.0f32, 3u32)] {
+            let samples = click_track(bpm, secs, sr, seed);
+            let h512 = compute_stft(&samples, cfg.frame_size, 512).unwrap();
+            for (fusion, mel, bonus) in [
+                (true, false, 0.0f32),
+                (false, false, 0.0),
+                (false, true, 0.0),
+                (false, false, 0.3),
+            ] {
+                band.enabled = fusion;
+                band.enable_mel = mel;
+                band.consensus_bonus = bonus;
+                let applies = fusion || mel || bonus > 0.0;
+                for top_k in [0usize, 10] {
+                    for base_n in [top_k.max(1), 40] {
+                        let run = |base: Option<(BpmEstimate, Vec<TempogramCandidateDebug>)>| {
+                            multi_resolution_tempogram_with_base(
+                                &samples,
+                                &h512,
+                                sr,
+                                cfg.frame_size,
+                                cfg.tempo.min_bpm,
+                                cfg.tempo.max_bpm,
+                                cfg.tempo.bpm_resolution,
+                                top_k,
+                                t.multi_res_w512,
+                                t.multi_res_w256,
+                                t.multi_res_w1024,
+                                t.multi_res_structural_discount,
+                                t.multi_res_double_time_512_factor,
+                                t.multi_res_margin_threshold,
+                                Some(band.clone()),
+                                base,
+                            )
+                            .unwrap()
+                        };
+                        let base = estimate_tempogram(
+                            &h512,
+                            sr,
+                            512,
+                            cfg.tempo.min_bpm,
+                            cfg.tempo.max_bpm,
+                            cfg.tempo.bpm_resolution,
+                            base_n,
+                            applies.then(|| band.clone()),
+                        )
+                        .unwrap()
+                        .expect("the click track has a tempo");
+                        let (e0, c0) = run(None);
+                        let (e1, c1) = run(Some(base));
+                        let what = format!(
+                            "bpm={bpm} fusion={fusion} mel={mel} bonus={bonus} k={top_k} n={base_n}"
+                        );
+                        assert_eq!(e0.bpm.to_bits(), e1.bpm.to_bits(), "{what}: bpm");
+                        assert_eq!(
+                            e0.confidence.to_bits(),
+                            e1.confidence.to_bits(),
+                            "{what}: confidence"
+                        );
+                        assert_eq!(e0.method_agreement, e1.method_agreement, "{what}: agree");
+                        assert_eq!(c0.len(), c1.len(), "{what}: candidate count");
+                        for (a, b) in c0.iter().zip(&c1) {
+                            assert_eq!(a.bpm.to_bits(), b.bpm.to_bits(), "{what}: cand bpm");
+                            assert_eq!(a.score.to_bits(), b.score.to_bits(), "{what}: score");
+                            assert_eq!(a.fft_norm.to_bits(), b.fft_norm.to_bits(), "{what}: fft");
+                            assert_eq!(
+                                a.autocorr_norm.to_bits(),
+                                b.autocorr_norm.to_bits(),
+                                "{what}: autocorr"
+                            );
+                            assert_eq!(a.selected, b.selected, "{what}: selected");
+                        }
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 4 * 2 * 2);
     }
 
     #[test]

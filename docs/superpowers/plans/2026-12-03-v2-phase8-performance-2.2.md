@@ -490,12 +490,26 @@ estimator, which finds 90.67 BPM in spurious onsets. The beat stage then finds n
   message. The Linux golden is regenerated in WSL in Task 7.
 - [ ] **Step 5: Commit** `fix: report no tempo (0 BPM) instead of 40 BPM when there is none`.
 
-### Task 6: Re-profile
+### Task 6: Re-profile and two more tempo speed-ups
 
-- [ ] Repeat the profile above (stage timers and `perf`) on the same 60 tracks at the Task 5
-  commit. Record the table in this plan. If one function still takes more than 15 % of the
-  analysis time and an exact speed-up is visible, add a task for it here before Task 7;
-  otherwise go on.
+Profile after Tasks 1-4 (same 60 tracks, Linux, one thread): median analysis 692 ms (was
+1,788); tempo 271 ms (58 %), key 260 ms. `perf`: `superflux_novelty` 20.5 % of samples,
+multi-resolution 27.5 %, `superflux_novelty_band` 7.2 %. Two exact speed-ups and one small
+fix follow.
+
+- [ ] **A. Multi-resolution reuses the base hop-512 tempogram** (exact). The hop-512 pass in
+  multi-resolution repeats the base tempogram on the same spectrogram. The pipeline passes
+  the base result when every input matches exactly (hop 512, same band config, same
+  min/max/resolution, base candidate count at least `multi_res_top_k`, cut to it);
+  otherwise it computes as before. Test: outputs with and without the precomputed result
+  are bit-equal. Goldens unchanged.
+- [ ] **B. SuperFlux max filter in linear time** (exact). The per-bin max over `2k+1`
+  previous bins becomes one sliding-window max per frame. Max does no rounding, so the
+  floats are identical (no NaN is involved: all values are `ln(1+max(x,0))`). Reference
+  copies in `#[cfg(test)] mod reference`; bit-equality tests. Goldens unchanged.
+- [ ] **C. No BPM flags on a result with no tempo** (behaviour). With bpm 0.0 the result got
+  `MultimodalBpm` from the low BPM confidence; a flag about the ambiguity of a tempo that
+  does not exist is noise. Only the Windows `mixed_silence.wav.json` golden changes.
 
 ### Task 7: Benchmark
 
