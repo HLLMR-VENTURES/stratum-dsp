@@ -78,6 +78,7 @@ mod analysis;
 mod config;
 mod error;
 mod pipeline;
+mod waveform;
 
 /// Internal algorithms (onsets, tempo, beats, chroma, key). Public only with the `unstable`
 /// feature, outside semver: any 2.x release may change them.
@@ -105,6 +106,9 @@ pub use config::{
     OnsetConfig, PreprocessConfig, TemplateSet, TempoConfig, TempogramConfig,
 };
 pub use error::AnalysisError;
+pub use waveform::{
+    waveform_overview, WaveformOverview, LOW_MID_CROSSOVER_HZ, MID_HIGH_CROSSOVER_HZ,
+};
 
 // Compiles and runs the Rust code blocks in README.md as doctests.
 #[cfg(doctest)]
