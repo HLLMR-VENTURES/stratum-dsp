@@ -204,9 +204,9 @@ these numbers with one script and one `cargo run`; the method, metrics and per-t
 are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 
 Version 2.0.0. It changes the API, not the analysis: its BPM, key and beat results are the
-same as 1.5.0's. The figures were measured with 1.5.0 on Linux, one thread, 2026-12-02 (at
-commit `5d287a4`, which has the same analysis code); the speed figure is also 1.5.0's. The
-1.4.1 column is the release before 1.5.0, on the same data.
+same as 1.5.0's on every track. The figures were measured on Linux, one thread, 2026-12-03,
+at commit `889dc99` (the 2.0 code). 1.5.0 took 1.18 s per track in the same setup. The 1.4.1
+column is the release before 1.5.0, on the same data.
 
 | Task | Tracks | Metric | Result | 1.4.1 |
 |---|---|---|---|---|
@@ -215,7 +215,7 @@ commit `5d287a4`, which has the same analysis code); the speed figure is also 1.
 | | | Exact key | 56.3 % | 56.3 % |
 | Tempo (`analyze_bpm`) | 661 | Within ±4 % (Accuracy1) | **71.9 %** | 60.2 % |
 | | | Within ±4 % allowing ×2, ×3, ×½, ×⅓ (Accuracy2) | 85.9 % | 85.6 % |
-| Speed | 1,268 | Median analysis time per 2-minute track | 1.18 s | 1.22 s |
+| Speed | 1,268 | Median analysis time per 2-minute track | 1.21 s | 1.22 s |
 
 1.5.0 (v2 phase 5) changes the tempo only: slow estimates are doubled when the snare and hi-hats move at
 twice the speed, so drum & bass at 174 BPM is no longer reported as 87. On GiantSteps Tempo
@@ -237,8 +237,8 @@ The tempo figures use the corrected v2 annotations (Schreiber & Müller 2018). A
 original v1 annotations, Accuracy1 is 63.4 % and Accuracy2 78.8 % (1.4.1: 53.5 % and 78.6 %).
 
 **Beat grid.** GiantSteps has no beat annotations, so beats are measured on two other public
-datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Version 2.0.0, with the same
-results as 1.5.0: measured with 1.5.0 on Linux, 2026-12-02, at commit `5d287a4`:
+datasets ([`benchmarks/beats/`](benchmarks/beats/README.md)). Version 2.0.0, measured on
+Linux, 2026-12-03, at commit `889dc99`; every beat and downbeat time is the same as 1.5.0's:
 
 | Dataset | Excerpts | Beat F-measure | AMLt | Downbeat F-measure | 1.4.1 beat F |
 |---|---|---|---|---|---|

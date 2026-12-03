@@ -61,6 +61,10 @@
           "count": 20,
           "percent": 3.311
         },
+        "none": {
+          "count": 0,
+          "percent": 0.0
+        },
         "other": {
           "count": 113,
           "percent": 18.709
@@ -4314,10 +4318,10 @@
   },
   "meta": {
     "arch": "x86_64",
-    "commit": "5d287a4",
+    "commit": "889dc99",
     "config": "AnalysisConfig::default()",
-    "crate_version": "1.4.1",
-    "date": "2026-12-02",
+    "crate_version": "1.5.0",
+    "date": "2026-12-03",
     "jobs": 1,
     "key_dataset_commit": "6bcd492",
     "os": "linux",
@@ -10987,9 +10991,9 @@
     ]
   },
   "timing": {
-    "median_analysis_ms": 1182.376,
-    "median_decode_ms": 94.582,
+    "median_analysis_ms": 1205.868,
+    "median_decode_ms": 106.119,
     "tracks": 1268,
-    "wall_seconds": 1474.367
+    "wall_seconds": 1518.027
   }
 }
