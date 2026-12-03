@@ -1,6 +1,8 @@
 use crate::analysis::result::BeatGrid;
 use crate::features::beat_tracking::grid_from_beat_times;
-use crate::features::beat_tracking::state_space::{bar_phase, onset_strength, track, Params};
+use crate::features::beat_tracking::state_space::{
+    bar_phase, beat_evidence, interval_regularity, onset_strength, track, Params,
+};
 use crate::features::period::octave;
 
 /// Meters `bar_phase` chooses from; the first is the default.
@@ -117,5 +119,71 @@ pub(crate) fn track_beats(trimmed: &[f32], sample_rate: u32, bpm: f32, max_bpm: 
             log::debug!("Beat tracking found no beats");
             empty(bpm, doubled)
         }
+    }
+}
+
+/// What [`fit_beats`] found for a caller's beats.
+pub(crate) struct Fitted {
+    /// Same formula as the tracker's `Rhythm::stability`.
+    pub stability: f32,
+    /// Beats per bar (from `METERS`).
+    pub meter: usize,
+    /// Index, in the caller's full beat list, of the first downbeat (`< meter`).
+    pub phase: usize,
+}
+
+/// Scores caller-supplied beats against the audio and chooses the meter and downbeat phase,
+/// the way `track_beats` does for its own beats. `beats` are in trimmed-audio seconds and
+/// may extend past either end of `trimmed`; only those inside it are scored.
+pub(crate) fn fit_beats(trimmed: &[f32], sample_rate: u32, beats: &[f64]) -> Fitted {
+    let none = Fitted {
+        stability: 0.0,
+        meter: METERS[0],
+        phase: 0,
+    };
+    if trimmed.is_empty() || sample_rate == 0 {
+        return none;
+    }
+    let duration = trimmed.len() as f64 / sample_rate as f64;
+    let first_inside = beats.iter().position(|&b| b >= 0.0).unwrap_or(beats.len());
+    let inside: Vec<f64> = beats[first_inside..]
+        .iter()
+        .copied()
+        .take_while(|&b| b < duration)
+        .collect();
+    if inside.len() < 2 {
+        return none;
+    }
+    let params = Params::default();
+    let strength = onset_strength(trimmed, sample_rate, &params);
+    // Beat times include the tracker's latency; frame positions do not (see `track`).
+    let frames: Vec<f64> = inside
+        .iter()
+        .map(|&b| (b - params.latency_s as f64) * strength.fps)
+        .collect();
+    let evidence = beat_evidence(&strength.full, &frames);
+    let regularity = interval_regularity(&inside);
+    let support = ((evidence - MIN_EVIDENCE) / (FULL_EVIDENCE - MIN_EVIDENCE)).clamp(0.0, 1.0);
+    let stability = (regularity * support).clamp(0.0, 1.0);
+    let (meter, phase) = bar_phase(
+        &inside,
+        &strength.low,
+        strength.fps,
+        &params,
+        &METERS,
+        METER_MARGIN,
+    );
+    log::debug!(
+        "Caller beats: {} of {} inside the audio, evidence {:.2}, stability {:.3}, {}/4",
+        inside.len(),
+        beats.len(),
+        evidence,
+        stability,
+        meter
+    );
+    Fitted {
+        stability,
+        meter,
+        phase: (first_inside + phase) % meter,
     }
 }

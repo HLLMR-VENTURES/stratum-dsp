@@ -466,7 +466,7 @@ pub(crate) fn track(activation: &[f32], fps: f64, bpm: f32, params: &Params) -> 
 /// Mean ±2-frame local maximum of `activation` at `peaks` (frame positions), divided by the
 /// same quantity averaged over every frame. Taking the local maximum in both places keeps
 /// the ratio near 1 when the peaks are unrelated to the onsets.
-fn beat_evidence(activation: &[f32], peaks: &[f64]) -> f32 {
+pub(crate) fn beat_evidence(activation: &[f32], peaks: &[f64]) -> f32 {
     if peaks.is_empty() || activation.is_empty() {
         return 0.0;
     }
@@ -491,7 +491,7 @@ fn beat_evidence(activation: &[f32], peaks: &[f64]) -> f32 {
 }
 
 /// `1 / (1 + coefficient of variation)` of the gaps between consecutive `times`.
-fn interval_regularity(times: &[f64]) -> f32 {
+pub(crate) fn interval_regularity(times: &[f64]) -> f32 {
     if times.len() < 3 {
         return 0.0;
     }
