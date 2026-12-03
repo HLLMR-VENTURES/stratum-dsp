@@ -158,7 +158,9 @@ pub(crate) fn estimate_tempo(
     let ran_tempogram = !magnitude_spec_frames.is_empty();
     let tempogram_estimate = if ran_tempogram {
         use crate::analysis::result::TempoCandidateDebug;
-        use crate::features::period::multi_resolution::multi_resolution_tempogram_from_samples;
+        use crate::features::period::multi_resolution::{
+            multi_resolution_tempogram_from_samples, multi_resolution_tempogram_from_spectrogram,
+        };
         use crate::features::period::tempogram::{
             estimate_bpm_tempogram, estimate_bpm_tempogram_band_fusion,
             estimate_bpm_tempogram_with_candidates,
@@ -321,22 +323,45 @@ pub(crate) fn estimate_tempo(
 
                     if ambiguous {
                         let t = &config.tempo.tempogram;
-                        match multi_resolution_tempogram_from_samples(
-                            trimmed_samples,
-                            sample_rate,
-                            config.frame_size,
-                            config.tempo.min_bpm,
-                            config.tempo.max_bpm,
-                            config.tempo.bpm_resolution,
-                            t.multi_res_top_k,
-                            t.multi_res_w512,
-                            t.multi_res_w256,
-                            t.multi_res_w1024,
-                            t.multi_res_structural_discount,
-                            t.multi_res_double_time_512_factor,
-                            t.multi_res_margin_threshold,
-                            Some(band_cfg.clone()),
-                        ) {
+                        // The shared spectrogram is `compute_stft(trimmed, frame_size,
+                        // hop_size)`; with hop 512 it is the multi-resolution hop-512 STFT.
+                        let mr_result = if config.hop_size == 512 {
+                            multi_resolution_tempogram_from_spectrogram(
+                                trimmed_samples,
+                                magnitude_spec_frames,
+                                sample_rate,
+                                config.frame_size,
+                                config.tempo.min_bpm,
+                                config.tempo.max_bpm,
+                                config.tempo.bpm_resolution,
+                                t.multi_res_top_k,
+                                t.multi_res_w512,
+                                t.multi_res_w256,
+                                t.multi_res_w1024,
+                                t.multi_res_structural_discount,
+                                t.multi_res_double_time_512_factor,
+                                t.multi_res_margin_threshold,
+                                Some(band_cfg.clone()),
+                            )
+                        } else {
+                            multi_resolution_tempogram_from_samples(
+                                trimmed_samples,
+                                sample_rate,
+                                config.frame_size,
+                                config.tempo.min_bpm,
+                                config.tempo.max_bpm,
+                                config.tempo.bpm_resolution,
+                                t.multi_res_top_k,
+                                t.multi_res_w512,
+                                t.multi_res_w256,
+                                t.multi_res_w1024,
+                                t.multi_res_structural_discount,
+                                t.multi_res_double_time_512_factor,
+                                t.multi_res_margin_threshold,
+                                Some(band_cfg.clone()),
+                            )
+                        };
+                        match mr_result {
                             Ok((mr_est, mr_cands_512)) => {
                                 let mr_est_log = mr_est.clone();
                                 // Choose multi-res only if it provides stronger evidence or

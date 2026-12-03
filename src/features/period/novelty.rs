@@ -424,31 +424,35 @@ pub fn superflux_novelty_band(
 
     let k = max_filter_bins.max(1);
 
-    // Precompute log-compressed frames (full frame, reused for band lookup).
-    let mut log_frames: Vec<Vec<f32>> = Vec::with_capacity(magnitude_spec_frames.len());
-    for frame in magnitude_spec_frames {
-        let lf: Vec<f32> = frame.iter().map(|&x| (1.0 + x.max(0.0)).ln()).collect();
-        log_frames.push(lf);
-    }
+    // Log-compress only the band's bins, one frame at a time, into two reused row buffers
+    // (index `b - start`).
+    let width = end - start;
+    let log_row = |frame: &[f32], out: &mut [f32]| {
+        for (o, &x) in out.iter_mut().zip(&frame[start..end]) {
+            *o = (1.0 + x.max(0.0)).ln();
+        }
+    };
+    let mut prev = vec![0.0f32; width];
+    let mut curr = vec![0.0f32; width];
+    log_row(&magnitude_spec_frames[0], &mut prev);
 
-    let mut flux = Vec::with_capacity(log_frames.len().saturating_sub(1));
-    for i in 1..log_frames.len() {
-        let prev = &log_frames[i - 1];
-        let curr = &log_frames[i];
+    let mut flux = Vec::with_capacity(magnitude_spec_frames.len().saturating_sub(1));
+    for frame in &magnitude_spec_frames[1..] {
+        log_row(frame, &mut curr);
 
         let mut sum = 0.0f32;
-        #[allow(clippy::needless_range_loop)]
         for b in start..end {
             let local_start = b.saturating_sub(k).max(start);
             let local_end = (b + k + 1).min(end);
             let mut prev_max = 0.0f32;
-            for v in &prev[local_start..local_end] {
+            for v in &prev[local_start - start..local_end - start] {
                 prev_max = prev_max.max(*v);
             }
-            let diff = (curr[b] - prev_max).max(0.0);
+            let diff = (curr[b - start] - prev_max).max(0.0);
             sum += diff * diff;
         }
         flux.push(sum.sqrt());
+        std::mem::swap(&mut prev, &mut curr);
     }
 
     if flux.is_empty() {
@@ -995,9 +999,104 @@ fn smooth_moving_average_in_place(x: &mut [f32], window: usize) {
 }
 
 #[cfg(test)]
+mod reference {
+    use super::*;
+
+    /// Verbatim copy of `superflux_novelty_band` before it logged only its band.
+    pub fn superflux_novelty_band_reference(
+        magnitude_spec_frames: &[Vec<f32>],
+        max_filter_bins: usize,
+        bin_start: usize,
+        bin_end: usize,
+    ) -> Result<Vec<f32>, AnalysisError> {
+        if magnitude_spec_frames.is_empty() || magnitude_spec_frames.len() < 2 {
+            return Ok(Vec::new());
+        }
+
+        let n_bins = validate_spectrogram(magnitude_spec_frames)?;
+        if n_bins == 0 {
+            return Ok(Vec::new());
+        }
+
+        let start = bin_start.min(n_bins);
+        let end = bin_end.min(n_bins);
+        if end <= start + 1 {
+            return Ok(Vec::new());
+        }
+
+        let k = max_filter_bins.max(1);
+
+        // Precompute log-compressed frames (full frame, reused for band lookup).
+        let mut log_frames: Vec<Vec<f32>> = Vec::with_capacity(magnitude_spec_frames.len());
+        for frame in magnitude_spec_frames {
+            let lf: Vec<f32> = frame.iter().map(|&x| (1.0 + x.max(0.0)).ln()).collect();
+            log_frames.push(lf);
+        }
+
+        let mut flux = Vec::with_capacity(log_frames.len().saturating_sub(1));
+        for i in 1..log_frames.len() {
+            let prev = &log_frames[i - 1];
+            let curr = &log_frames[i];
+
+            let mut sum = 0.0f32;
+            #[allow(clippy::needless_range_loop)]
+            for b in start..end {
+                let local_start = b.saturating_sub(k).max(start);
+                let local_end = (b + k + 1).min(end);
+                let mut prev_max = 0.0f32;
+                for v in &prev[local_start..local_end] {
+                    prev_max = prev_max.max(*v);
+                }
+                let diff = (curr[b] - prev_max).max(0.0);
+                sum += diff * diff;
+            }
+            flux.push(sum.sqrt());
+        }
+
+        if flux.is_empty() {
+            return Ok(Vec::new());
+        }
+        let max_flux = flux.iter().copied().fold(0.0f32, f32::max);
+        if max_flux > EPSILON {
+            for v in &mut flux {
+                *v /= max_flux;
+            }
+        }
+        Ok(flux)
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::needless_range_loop)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn superflux_novelty_band_matches_reference() {
+        let n = 24usize;
+        let mut state = 12345u32;
+        let spec: Vec<Vec<f32>> = (0..40)
+            .map(|_| {
+                (0..n)
+                    .map(|_| {
+                        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                        ((state >> 8) as f32 / (1u32 << 24) as f32) * 4.0 - 1.0
+                    })
+                    .collect()
+            })
+            .collect();
+        let bands = [(0, n), (0, 1), (3, 9), (n - 2, n + 5), (5, 5)];
+        for (s, e) in bands {
+            for k in [1usize, 4] {
+                let a = superflux_novelty_band(&spec, k, s, e).unwrap();
+                let b = reference::superflux_novelty_band_reference(&spec, k, s, e).unwrap();
+                assert_eq!(a.len(), b.len(), "band [{s},{e}) k={k}");
+                for (x, y) in a.iter().zip(&b) {
+                    assert_eq!(x.to_bits(), y.to_bits(), "band [{s},{e}) k={k}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_spectral_flux_novelty_basic() {
