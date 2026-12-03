@@ -20,8 +20,8 @@
 ///
 /// Later releases may add sets, so matching needs a wildcard arm (`_ =>`):
 ///
-/// ```compile_fail
-/// use stratum_dsp::features::key::templates::TemplateSet;
+/// ```compile_fail,E0004
+/// use stratum_dsp::TemplateSet;
 ///
 /// fn name(set: TemplateSet) -> &'static str {
 ///     match set {

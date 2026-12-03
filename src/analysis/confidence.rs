@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// Built only by the library (see [`compute_confidence`]):
 ///
-/// ```compile_fail
+/// ```compile_fail,E0639
 /// use stratum_dsp::AnalysisConfidence;
 ///
 /// let confidence = AnalysisConfidence {
@@ -74,7 +74,7 @@ pub struct AnalysisConfidence {
 ///
 /// ```no_run
 /// use stratum_dsp::{analyze_audio, AnalysisConfig};
-/// use stratum_dsp::analysis::confidence::compute_confidence;
+/// use stratum_dsp::compute_confidence;
 ///
 /// let samples = vec![0.0f32; 44100 * 30];
 /// let result = analyze_audio(&samples, 44100, &AnalysisConfig::default())?;

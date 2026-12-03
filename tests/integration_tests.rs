@@ -213,7 +213,7 @@ mod tests {
 
         // Phase 1D: Key detection should work
         // C major scale should be detected as C major (Key::Major(0))
-        use stratum_dsp::analysis::result::Key;
+        use stratum_dsp::Key;
         // Asserted, not just guarded: a failed or wrong detection must fail the test.
         assert!(result.key_confidence > 0.0, "key detection failed");
         if result.key_confidence > 0.0 {

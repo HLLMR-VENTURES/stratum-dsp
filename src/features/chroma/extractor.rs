@@ -17,11 +17,13 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::chroma::extractor::extract_chroma;
 //!
 //! let samples = vec![0.0f32; 44100 * 5]; // 5 seconds of audio
 //! let chroma_vectors = extract_chroma(&samples, 44100, 2048, 512)?;
 //! // chroma_vectors is Vec<Vec<f32>> where each inner Vec is a 12-element chroma vector
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -79,6 +81,7 @@ const HPCP_FMAX_HZ: f32 = 3500.0;
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::chroma::extractor::extract_chroma;
 ///
 /// let samples = vec![0.0f32; 44100 * 5]; // 5 seconds
@@ -86,6 +89,7 @@ const HPCP_FMAX_HZ: f32 = 3500.0;
 ///
 /// // Each vector has 12 elements (one per semitone class: C, C#, D, ..., B)
 /// assert_eq!(chroma_vectors[0].len(), 12);
+/// # }
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn extract_chroma(

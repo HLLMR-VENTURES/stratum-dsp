@@ -25,7 +25,7 @@ impl Key {
     /// # Example
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::Major(0).name(), "C");
     /// assert_eq!(Key::Major(6).name(), "F#");
@@ -72,7 +72,7 @@ impl Key {
     /// harmonic mixing.
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::Major(0).alphanumeric(), "8B"); // C
     /// assert_eq!(Key::Minor(9).alphanumeric(), "8A"); // Am
@@ -93,7 +93,7 @@ impl Key {
     /// Returns `None` for anything else.
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::from_alphanumeric("8B"), Some(Key::Major(0)));
     /// assert_eq!(Key::from_alphanumeric("8a"), Some(Key::Minor(9)));
@@ -114,7 +114,7 @@ impl Key {
     /// C major is `1d` and A minor is `1m`.
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::Major(0).open_key(), "1d"); // C
     /// assert_eq!(Key::Minor(9).open_key(), "1m"); // Am
@@ -130,7 +130,7 @@ impl Key {
     /// Parse Open Key notation (`"1d"`, `"1m"`, case-insensitive, surrounding whitespace ignored).
     ///
     /// ```
-    /// use stratum_dsp::analysis::result::Key;
+    /// use stratum_dsp::Key;
     ///
     /// assert_eq!(Key::from_open_key("1d"), Some(Key::Major(0)));
     /// assert_eq!(Key::from_open_key("1m"), Some(Key::Minor(9)));
@@ -164,7 +164,7 @@ fn split_wheel_notation(notation: &str) -> Option<(u32, char)> {
 ///
 /// Built only by the library:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0639
 /// let grid = stratum_dsp::BeatGrid {
 ///     downbeats: vec![],
 ///     beats: vec![],
@@ -228,7 +228,7 @@ pub struct KeyResult {
 ///
 /// Later releases may add variants, so matching needs a wildcard arm (`_ =>`):
 ///
-/// ```compile_fail
+/// ```compile_fail,E0004
 /// use stratum_dsp::AnalysisFlag;
 ///
 /// fn name(flag: AnalysisFlag) -> &'static str {
@@ -260,8 +260,8 @@ pub enum AnalysisFlag {
 ///
 /// Built only by the library:
 ///
-/// ```compile_fail
-/// use stratum_dsp::analysis::result::TempoCandidateDebug;
+/// ```compile_fail,E0639
+/// use stratum_dsp::TempoCandidateDebug;
 ///
 /// let candidate = TempoCandidateDebug {
 ///     bpm: 120.0,
@@ -291,7 +291,7 @@ pub struct TempoCandidateDebug {
 /// Later releases may add fields. Read the fields you need; this type cannot be built with a
 /// struct literal outside the crate:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0639
 /// use stratum_dsp::{AnalysisConfidence, AnalysisMetadata, AnalysisResult, BeatGrid, Key};
 ///
 /// fn build(
@@ -359,7 +359,7 @@ pub struct AnalysisResult {
 /// Later releases may add fields. Read the fields you need; this type cannot be built with a
 /// struct literal outside the crate:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0639
 /// use stratum_dsp::{AnalysisFlag, AnalysisMetadata, TempoDiagnostics};
 ///
 /// fn build(flags: Vec<AnalysisFlag>, tempo_diagnostics: TempoDiagnostics) -> AnalysisMetadata {
@@ -430,7 +430,7 @@ pub struct AnalysisMetadata {
 ///
 /// Built only by the library:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0639
 /// use stratum_dsp::TempoDiagnostics;
 ///
 /// let diagnostics = TempoDiagnostics {
@@ -462,7 +462,7 @@ pub struct TempoDiagnostics {
 /// returns and [`AnalysisMetadata::methods_used`] lists. Later releases may add estimators, so
 /// matching needs a wildcard arm (`_ =>`):
 ///
-/// ```compile_fail
+/// ```compile_fail,E0004
 /// use stratum_dsp::TempoEstimator;
 ///
 /// fn is_default_path(estimator: TempoEstimator) -> bool {

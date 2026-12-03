@@ -11,11 +11,13 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::onset::spectral_flux::detect_spectral_flux_onsets;
 //!
 //! // fft_magnitudes is a spectrogram: Vec<Vec<f32>> where each inner Vec is a frame
 //! let fft_magnitudes = vec![vec![0.0f32; 1024]; 100]; // 100 frames, 1024 bins each
 //! let onsets = detect_spectral_flux_onsets(&fft_magnitudes, 0.8)?;
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -58,12 +60,14 @@ const EPSILON: f32 = 1e-10;
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::onset::spectral_flux::detect_spectral_flux_onsets;
 ///
 /// // Example: 100 frames, each with 1024 frequency bins
 /// let fft_magnitudes = vec![vec![0.0f32; 1024]; 100];
 /// let onsets = detect_spectral_flux_onsets(&fft_magnitudes, 0.8)?;
 /// println!("Found {} onsets", onsets.len());
+/// # }
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn detect_spectral_flux_onsets(

@@ -31,12 +31,14 @@ const EPSILON: f32 = 1e-10;
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::chroma::normalization::sharpen_chroma;
 ///
 /// let chroma = vec![0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0];
 /// let sharpened = sharpen_chroma(&chroma, 2.0);
 /// // Stronger semitones are now more prominent
 /// # assert_eq!(sharpened.len(), 12);
+/// # }
 /// ```
 pub fn sharpen_chroma(chroma: &[f32], power: f32) -> Vec<f32> {
     if chroma.is_empty() {

@@ -8,6 +8,7 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::preprocessing::normalization::{
 //!     normalize, NormalizationConfig, NormalizationMethod
 //! };
@@ -20,6 +21,7 @@
 //! };
 //!
 //! let metadata = normalize(&mut samples, config, 44100.0)?;
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -29,8 +31,8 @@ use crate::error::AnalysisError;
 ///
 /// Later releases may add methods, so matching needs a wildcard arm (`_ =>`):
 ///
-/// ```compile_fail
-/// use stratum_dsp::preprocessing::normalization::NormalizationMethod;
+/// ```compile_fail,E0004
+/// use stratum_dsp::NormalizationMethod;
 ///
 /// fn name(method: NormalizationMethod) -> &'static str {
 ///     match method {
@@ -526,6 +528,7 @@ fn normalize_lufs(
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::preprocessing::normalization::{
 ///     normalize, NormalizationConfig, NormalizationMethod
 /// };
@@ -539,6 +542,7 @@ fn normalize_lufs(
 ///
 /// let metadata = normalize(&mut samples, config, 44100.0)?;
 /// println!("Applied gain: {:.2} dB", metadata.gain_db);
+/// # }
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn normalize(

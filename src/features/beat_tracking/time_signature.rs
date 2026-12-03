@@ -18,6 +18,7 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::beat_tracking::time_signature::detect_time_signature;
 //!
 //! let beats = vec![0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]; // Beat times in seconds
@@ -26,6 +27,7 @@
 //! let (time_sig, confidence) = detect_time_signature(&beats, bpm)?;
 //!
 //! println!("Time signature: {} (confidence: {:.2})", time_sig.name(), confidence);
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 

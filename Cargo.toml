@@ -42,6 +42,9 @@ hound = "3.5"  # WAV file reading for integration tests
 
 [features]
 default = []
+# Makes the internal `features` and `preprocessing` modules public. Outside semver: any 2.x
+# release may change them.
+unstable = []
 
 [package.metadata.docs.rs]
 features = ["default"]
@@ -51,9 +54,12 @@ rustdoc-args = ["--cfg", "docsrs"]
 name = "stratum_dsp"
 path = "src/lib.rs"
 
+# Benchmarks the internal algorithms, so it needs the `unstable` feature:
+# `cargo bench --features unstable`.
 [[bench]]
 name = "audio_analysis_bench"
 harness = false
+required-features = ["unstable"]
 
 # Public benchmark runner (GiantSteps Key/Tempo). `test = true` runs its scoring tests in `cargo test`.
 [[example]]

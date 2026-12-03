@@ -324,3 +324,40 @@ fn no_tempo_and_no_key_report_no_estimator_beats_or_key() {
     assert!(!m.iter().any(|s| s == "state_space_beats"), "{m:?}");
     assert!(!m.iter().any(|s| s == "key_templates"), "{m:?}");
 }
+
+/// Every public type is reachable from the crate root.
+#[test]
+fn root_exports() {
+    use stratum_dsp::{
+        AnalysisConfidence, AnalysisConfig, AnalysisError, AnalysisFlag, AnalysisMetadata,
+        AnalysisResult, BeatGrid, DiagnosticsConfig, Key, KeyConfig, KeyResult, KeyType,
+        LegacyTempoConfig, NormalizationMethod, OnsetConfig, PreprocessConfig, TemplateSet,
+        TempoCandidateDebug, TempoConfig, TempoDiagnostics, TempoEstimator, TempoResult,
+        TempogramConfig,
+    };
+    let _ = std::any::type_name::<(
+        AnalysisConfidence,
+        AnalysisConfig,
+        AnalysisError,
+        AnalysisFlag,
+        AnalysisMetadata,
+        AnalysisResult,
+        BeatGrid,
+        DiagnosticsConfig,
+        Key,
+        KeyConfig,
+        KeyResult,
+        KeyType,
+        LegacyTempoConfig,
+        NormalizationMethod,
+        OnsetConfig,
+        PreprocessConfig,
+        TempoCandidateDebug,
+        TempoConfig,
+        TempoDiagnostics,
+        TempoEstimator,
+        TempoResult,
+        TempogramConfig,
+        TemplateSet,
+    )>();
+}

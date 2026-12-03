@@ -42,6 +42,7 @@ use crate::error::AnalysisError;
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::key::{detector::detect_key, templates::KeyTemplates};
 /// use stratum_dsp::features::chroma::extractor::extract_chroma;
 ///
@@ -51,6 +52,7 @@ use crate::error::AnalysisError;
 /// let result = detect_key(&chroma_vectors, &templates)?;
 ///
 /// println!("Detected key: {:?}, confidence: {:.2}", result.key, result.confidence);
+/// # }
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 pub fn detect_key(

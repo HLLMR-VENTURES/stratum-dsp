@@ -6,7 +6,7 @@ use std::fmt;
 ///
 /// Later releases may add variants, so matching needs a wildcard arm (`_ =>`):
 ///
-/// ```compile_fail
+/// ```compile_fail,E0004
 /// use stratum_dsp::AnalysisError;
 ///
 /// fn kind(error: AnalysisError) -> &'static str {

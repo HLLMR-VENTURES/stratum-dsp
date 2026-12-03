@@ -28,11 +28,13 @@
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::features::chroma::smoothing::smooth_chroma;
 ///
 /// let chroma_vectors = vec![vec![0.1; 12]; 100]; // 100 frames
 /// let smoothed = smooth_chroma(&chroma_vectors, 5);
 /// assert_eq!(smoothed.len(), 100);
+/// # }
 /// ```
 pub fn smooth_chroma(chroma_vectors: &[Vec<f32>], window_size: usize) -> Vec<Vec<f32>> {
     log::debug!(

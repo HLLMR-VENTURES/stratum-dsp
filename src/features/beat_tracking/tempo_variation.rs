@@ -25,6 +25,7 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::beat_tracking::tempo_variation::detect_tempo_variations;
 //!
 //! let beats = vec![0.0, 0.5, 1.0, 1.5, 2.0]; // Beat times in seconds
@@ -36,6 +37,7 @@
 //!     println!("Segment [{:.2}s-{:.2}s]: BPM={:.2}, variable={}",
 //!              segment.start_time, segment.end_time, segment.bpm, segment.is_variable);
 //! }
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 

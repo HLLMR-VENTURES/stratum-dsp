@@ -12,11 +12,13 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::preprocessing::silence::{detect_and_trim, SilenceDetector};
 //!
 //! let samples = vec![0.0f32; 44100 * 5]; // 5 seconds
 //! let detector = SilenceDetector::default();
 //! let (trimmed, silence_map) = detect_and_trim(&samples, 44100, detector)?;
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 
@@ -83,6 +85,7 @@ pub struct SilenceRegion {
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "unstable")] {
 /// use stratum_dsp::preprocessing::silence::{detect_and_trim, SilenceDetector};
 ///
 /// let mut samples = vec![0.0f32; 44100 * 5];
@@ -96,6 +99,7 @@ pub struct SilenceRegion {
 ///
 /// println!("Trimmed from {} to {} samples", samples.len(), trimmed.len());
 /// println!("Found {} silence regions", silence_map.len());
+/// # }
 /// # Ok::<(), stratum_dsp::AnalysisError>(())
 /// ```
 #[allow(clippy::type_complexity)]

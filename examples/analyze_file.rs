@@ -295,10 +295,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Key template set selection
     if args.contains(&"--key-template-temperley".to_string()) {
-        config.key.templates = stratum_dsp::features::key::templates::TemplateSet::Temperley;
+        config.key.templates = stratum_dsp::TemplateSet::Temperley;
     }
     if args.contains(&"--key-template-kk".to_string()) {
-        config.key.templates = stratum_dsp::features::key::templates::TemplateSet::KrumhanslKessler;
+        config.key.templates = stratum_dsp::TemplateSet::KrumhanslKessler;
     }
 
     // HPCP-style key chroma flags (experimental)

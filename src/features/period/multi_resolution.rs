@@ -22,11 +22,13 @@
 //! # Example
 //!
 //! ```no_run
+//! # #[cfg(feature = "unstable")] {
 //! use stratum_dsp::features::period::multi_resolution::multi_resolution_analysis;
 //!
 //! let magnitude_spec_frames = vec![vec![0.0f32; 1024]; 100];
 //! let result = multi_resolution_analysis(&magnitude_spec_frames, 44100, 512, 40.0, 240.0, 0.5)?;
 //! println!("Consensus BPM: {:.2} (confidence: {:.3})", result.bpm, result.confidence);
+//! # }
 //! # Ok::<(), stratum_dsp::AnalysisError>(())
 //! ```
 

@@ -33,14 +33,20 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       
-      - name: Run clippy
+      - name: Run clippy (default features)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run clippy (all features)
         run: cargo clippy --all-targets --all-features -- -D warnings
-      
-      - name: Run tests
+
+      - name: Run tests (default features)
+        run: cargo test
+
+      - name: Run tests (all features)
         run: cargo test --all-features
-      
+
       - name: Build
-        run: cargo build --release --all-features
+        run: cargo build --release
 
   benchmark:
     name: Benchmark

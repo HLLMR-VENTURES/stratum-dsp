@@ -49,30 +49,53 @@
 //!
 //! `PIPELINE.md` in the repository describes each stage and its decision points.
 //!
-//! ## Modules
+//! ## Cargo features
 //!
-//! The entry points above and the types re-exported at the crate root are the main API.
-//! [`features`] and [`preprocessing`] expose the individual algorithms for experimentation;
-//! their signatures follow the implementation and change more often. [`config`] holds
-//! [`AnalysisConfig`], whose many tuning fields may change in a major release.
-
+//! - `unstable`: makes the internal `features` (onsets, tempo, beats, chroma, key) and
+//!   `preprocessing` (normalization, silence, channel mixing) modules public, for
+//!   experimenting with the individual algorithms. They are outside semver: any 2.x release
+//!   may change them. Without it, the entry points and the types re-exported at the crate root
+//!   are the whole API.
+//!
+// Without `unstable`, an internal path must not resolve (E0603: private module).
+#![cfg_attr(
+    not(feature = "unstable"),
+    doc = "Internal paths do not resolve without `unstable`:\n\n\
+           ```compile_fail,E0603\nuse stratum_dsp::features::key::templates::TemplateSet;\n```"
+)]
 #![warn(missing_docs)]
 #![warn(clippy::all)]
 
-pub mod analysis;
-pub mod config;
-pub mod error;
-pub mod features;
+mod analysis;
+mod config;
+mod error;
 mod pipeline;
-pub mod preprocessing;
 
-// Re-export main types
+/// Internal algorithms (onsets, tempo, beats, chroma, key). Public only with the `unstable`
+/// feature, outside semver: any 2.x release may change them.
+#[cfg(feature = "unstable")]
+pub mod features;
+#[cfg(not(feature = "unstable"))]
+#[allow(dead_code, unused_imports)] // only the pipeline uses them without `unstable`
+mod features;
+
+/// Internal preprocessing (normalization, silence, channel mixing). Public only with the
+/// `unstable` feature, outside semver.
+#[cfg(feature = "unstable")]
+pub mod preprocessing;
+#[cfg(not(feature = "unstable"))]
+#[allow(dead_code, unused_imports)] // only the pipeline uses them without `unstable`
+mod preprocessing;
+
 pub use analysis::confidence::{compute_confidence, AnalysisConfidence};
 pub use analysis::result::{
     AnalysisFlag, AnalysisMetadata, AnalysisResult, BeatGrid, Key, KeyResult, KeyType,
-    TempoDiagnostics, TempoEstimator, TempoResult,
+    TempoCandidateDebug, TempoDiagnostics, TempoEstimator, TempoResult,
 };
-pub use config::AnalysisConfig;
+pub use config::{
+    AnalysisConfig, DiagnosticsConfig, KeyConfig, LegacyTempoConfig, NormalizationMethod,
+    OnsetConfig, PreprocessConfig, TemplateSet, TempoConfig, TempogramConfig,
+};
 pub use error::AnalysisError;
 
 // Compiles and runs the Rust code blocks in README.md as doctests.
