@@ -633,10 +633,19 @@ pub fn smooth_spectrogram_time(
         }
     }
 
+    // A margin past the frame count is the whole spectrogram for every frame (`start` 0, `end`
+    // `n_frames`), exactly as with margin `n_frames`, so clamp it: no overflow below, and the
+    // ring is sized by the frames, not by the margin.
+    let margin = margin.min(n_frames);
+
     // Row by row, with the same prefix sums as a per-bin walk: `prefix[k + 1] = prefix[k] + x[k]`
     // and `out[t] = (prefix[end] - prefix[start]) / denom`. Prefix rows `start..=end` span at most
-    // `2 * margin + 2` rows, so a ring of that size holds everything a frame needs.
-    let ring_len = 2 * margin + 2;
+    // `2 * margin + 2` rows, and there are only `n_frames + 1` prefix rows, so a ring of the
+    // smaller size holds everything a frame needs.
+    let ring_len = margin
+        .saturating_mul(2)
+        .saturating_add(2)
+        .min(n_frames.saturating_add(1));
     // ring[k % ring_len] = prefix row k (row 0 is all zeros)
     let mut ring: Vec<Vec<f32>> = vec![vec![0.0f32; n_bins]; ring_len];
     let mut built = 0usize; // prefix rows 0..=built are in the ring
@@ -935,6 +944,13 @@ mod tests {
         for (frames, bins, margin) in [
             (1, 5, 12),
             (7, 3, 12),
+            // Around the ring's cap of `n_frames + 1` rows.
+            (7, 3, 2),
+            (7, 3, 3),
+            (7, 3, 4),
+            (7, 3, 6),
+            (7, 3, 7),
+            (7, 3, 8),
             (200, 65, 12),
             (50, 9, 1),
             (30, 4, 0),
@@ -945,6 +961,38 @@ mod tests {
                 &reference::smooth_spectrogram_time(&s, margin).unwrap(),
             );
         }
+    }
+
+    // Codex review 2026-12-03, finding 3: the ring of prefix rows was sized by the margin
+    // (`2 * margin + 2` rows), so a huge margin overflowed, and margin 1,000,000 allocated
+    // 2,000,002 rows for a few frames. A margin past the frame count is the whole spectrogram,
+    // as in the reference.
+    #[test]
+    fn time_smoothing_with_a_margin_past_the_frames_matches_the_reference() {
+        let one = vec![vec![1.0f32]];
+        assert_frames_bit_equal(
+            &smooth_spectrogram_time(&one, usize::MAX / 2).unwrap(),
+            &reference::smooth_spectrogram_time(&one, usize::MAX / 2).unwrap(),
+        );
+        let s = random_spec(4, 64, 11);
+        assert_frames_bit_equal(
+            &smooth_spectrogram_time(&s, 1_000_000).unwrap(),
+            &reference::smooth_spectrogram_time(&s, 1_000_000).unwrap(),
+        );
+        // The reference itself overflows at `usize::MAX` (`t + margin + 1`); any margin from
+        // the frame count up is the same window.
+        assert_frames_bit_equal(
+            &smooth_spectrogram_time(&s, usize::MAX).unwrap(),
+            &reference::smooth_spectrogram_time(&s, s.len()).unwrap(),
+        );
+        assert_frames_bit_equal(
+            &harmonic_spectrogram_time_mask(&s, 1_000_000, 2.0).unwrap(),
+            &reference::harmonic_spectrogram_time_mask(&s, 1_000_000, 2.0).unwrap(),
+        );
+        assert_frames_bit_equal(
+            &harmonic_spectrogram_time_mask(&one, usize::MAX / 2, 2.0).unwrap(),
+            &reference::harmonic_spectrogram_time_mask(&one, usize::MAX / 2, 2.0).unwrap(),
+        );
     }
 
     #[test]
