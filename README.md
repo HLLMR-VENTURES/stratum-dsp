@@ -332,8 +332,8 @@ are in [`benchmarks/giantsteps/`](benchmarks/giantsteps/RESULTS.md).
 Version 2.0.0. It changes the API, not the analysis: its BPM, key and beat results are the
 same as 1.5.0's on every track. 2.1.0 adds features and gives the same results as 2.0.0 on
 every track (checked 2026-12-03). The accuracy figures were measured on Linux, one thread,
-2026-12-03, at commit `889dc99` (the 2.0 code). The unreleased 2.2 code (v2 phase 8) gives the
-same results on every track and is faster; the speed row is for it, at commit `b8429d6`, run
+2026-12-03, at commit `889dc99` (the 2.0 code). 2.2.0 (v2 phase 8) gives the same results on
+every track and is faster; the speed row is for it (its code at commit `b8429d6`), run
 back to back with 2.1.0 (1.23 s) on the same machine. The 1.4.1 column is the release before
 1.5.0, on the same data.
 

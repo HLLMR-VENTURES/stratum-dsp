@@ -22,6 +22,8 @@ This page summarizes it.
   same as 1.5.0. [`MIGRATION.md`](MIGRATION.md) covers the upgrade.
 - **2.1.0** (2026-12-03): waveform overview data, analysis with your own beat grid, and an
   optional `decode` feature with `decode_file` / `analyze_file` (v2 phase 7). Results unchanged.
+- **2.2.0** (2026-12-03): about 3.4 times faster analysis with the same results (v2 phase 8);
+  input with no rhythm reports no tempo instead of 40 BPM.
 
 ## v2 phases
 
@@ -34,7 +36,7 @@ This page summarizes it.
 | 5 | Half/double-tempo errors (e.g. 174 reported as 87) | No | Done in 1.5.0 ([plan](docs/superpowers/plans/2026-12-02-v2-phase5-tempo-octave.md)) |
 | 6 | 2.0 API: nested config with validation, `Option<Key>` instead of defaulting to C major, remove deprecated `numerical()`, drop the stub `ml` feature, real `methods_used` / `onset_method_consensus`, return the computed confidence; the 18 experiment switches that lost on the development sets removed | **Yes** | Done in 2.0.0 ([plan](docs/superpowers/plans/2026-12-02-v2-phase6-api-2.0.md), [`MIGRATION.md`](MIGRATION.md)) |
 | 7 | Optional `decode` feature with `analyze_file()`, waveform overview data, analysis with a caller-supplied beat grid | No | Done in 2.1.0 ([plan](docs/superpowers/plans/2026-12-03-v2-phase7-features-2.1.md)). `decode` is off by default |
-| 8 | Performance work, then re-measure the README's speed figures | No | Done, unreleased ([plan](docs/superpowers/plans/2026-12-03-v2-phase8-performance-2.2.md)): about 3.4 times faster, same results; input with no rhythm reports no tempo instead of 40 BPM |
+| 8 | Performance work, then re-measure the README's speed figures | No | Done in 2.2.0 ([plan](docs/superpowers/plans/2026-12-03-v2-phase8-performance-2.2.md)): about 3.4 times faster, same results; input with no rhythm reports no tempo instead of 40 BPM |
 
 The breaking changes are collected in phase 6 so that 2.0 breaks users once. 2.0.0 ships right
 after phase 6; phases 7 and 8 are additive and ship later as 2.x releases.
