@@ -43,9 +43,11 @@ use crate::error::AnalysisError;
 /// 0–1, so any real peak is far above it.
 const MIN_CANDIDATE_SCORE: f32 = 1e-6;
 
-/// Minimum periodicity of the novelty curve for a tempo: the autocorrelation tempogram's best
-/// value (the mean product of the curve with itself one beat later, over the BPM range) as a
-/// fraction of the curve's mean square (its value at lag 0). Below it there is no tempo.
+/// Minimum periodicity of the novelty curve for a tempo: the curve's best autocorrelation (the
+/// mean product of the curve with itself one beat later) over every whole-frame lag in the BPM
+/// range, as a fraction of the curve's mean square (its value at lag 0). Below it there is no
+/// tempo. Every lag is checked, not only the BPM grid's, so a coarse `bpm_resolution` cannot
+/// step over the beat.
 ///
 /// Candidate scores are relative to the strongest candidate, so they can't tell a weak peak
 /// from no peak: a steady tone, whose novelty is only its start and its end, scored 40 BPM
@@ -56,19 +58,36 @@ const MIN_CANDIDATE_SCORE: f32 = 1e-6;
 /// needs nearly all the novelty in isolated events with no two of them one beat apart.
 const MIN_PERIODICITY: f32 = 0.02;
 
-/// The autocorrelation tempogram's best value as a fraction of the novelty curve's mean
-/// square (see [`MIN_PERIODICITY`]); 0.0 for an all-zero curve.
-fn periodicity(novelty: &[f32], autocorr_tempogram: &[(f32, f32)]) -> f32 {
-    let best = autocorr_tempogram
-        .iter()
-        .map(|&(_, s)| s)
-        .fold(0.0f32, f32::max);
-    let mean_square = novelty.iter().map(|v| v * v).sum::<f32>() / novelty.len().max(1) as f32;
-    if mean_square > 0.0 {
-        best / mean_square
-    } else {
-        0.0
+/// The beat lags in frames for the BPM range, shortest (at `max_bpm`) to longest (at
+/// `min_bpm`), converted as `autocorrelation_tempogram` converts its candidates. At least 1:
+/// lag 0 is the curve's energy, not a beat.
+fn beat_lag_range(sample_rate: u32, hop_size: u32, min_bpm: f32, max_bpm: f32) -> (usize, usize) {
+    let frame_rate = sample_rate as f32 / hop_size as f32;
+    let lag = |bpm: f32| (frame_rate / (bpm / 60.0)) as usize;
+    (lag(max_bpm).max(1), lag(min_bpm))
+}
+
+/// The novelty curve's best autocorrelation over every lag in `lags` (inclusive), as a
+/// fraction of its mean square (see [`MIN_PERIODICITY`]); 0.0 for an all-zero curve. The
+/// autocorrelation at a lag is the mean product of the curve with itself that many frames
+/// later, as in `autocorrelation_tempogram`.
+fn periodicity(novelty: &[f32], lags: (usize, usize)) -> f32 {
+    let n = novelty.len();
+    let mean_square = novelty.iter().map(|&v| v as f64 * v as f64).sum::<f64>() / n.max(1) as f64;
+    if mean_square <= 0.0 {
+        return 0.0;
     }
+    let (lag_min, lag_max) = lags;
+    let mut best = 0.0f64;
+    for lag in lag_min..=lag_max.min(n.saturating_sub(1)) {
+        let sum: f64 = novelty
+            .iter()
+            .zip(&novelty[lag..])
+            .map(|(&a, &b)| a as f64 * b as f64)
+            .sum();
+        best = best.max(sum / (n - lag) as f64);
+    }
+    (best / mean_square) as f32
 }
 
 fn no_tempo_error() -> AnalysisError {
@@ -412,7 +431,10 @@ fn estimate_bpm_tempogram_impl(
 
     // No periodicity in the BPM range: no tempo. Checked on the full-band curve, which every
     // estimate is scored on (the band and mel curves only seed candidates by default).
-    let periodicity = periodicity(&novelty_full, &autocorr_full);
+    let periodicity = periodicity(
+        &novelty_full,
+        beat_lag_range(sample_rate, hop_size, min_bpm, max_bpm),
+    );
     if periodicity < MIN_PERIODICITY {
         log::debug!(
             "No tempo: novelty periodicity {:.4} below {MIN_PERIODICITY} (no rhythm)",
@@ -944,6 +966,17 @@ mod tests {
             .unwrap()
             .expect("a periodic pulse has a tempo");
         assert!((est.bpm - 40.0).abs() <= 1.0, "got {} BPM", est.bpm);
+    }
+
+    // Codex review 2026-12-03, finding 1: the check used to look only at the lags of the BPM
+    // grid. With a 100 BPM step that is 40, 140 and 240 BPM (lags 129, 36 and 21), none of
+    // which lines up with a pulse every 50 frames (103.4 BPM), so a clear pulse was no tempo.
+    #[test]
+    fn test_no_tempo_check_does_not_depend_on_the_bpm_grid() {
+        let spec = hits_spectrogram(2001, (0..40).map(|i| 11 + 50 * i));
+        let est = estimate_bpm_tempogram(&spec, 44100, 512, 40.0, 240.0, 100.0)
+            .expect("a pulse every 50 frames has a tempo");
+        assert!((40.0..=240.0).contains(&est.bpm), "got {} BPM", est.bpm);
     }
 
     #[test]
