@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 Faster analysis (v2 phase 8). No API changes. Results are the same as 2.1.0's on every
-benchmark track; only input with no rhythm at all changes (see Fixed).
+benchmark track; only input in which the new no-tempo check finds no repeating onsets changes
+(see Fixed).
 
 ### Changed
 - `analyze_audio` is about 3.4 times faster: median analysis time per 2-minute GiantSteps track
@@ -32,10 +33,15 @@ benchmark track; only input with no rhythm at all changes (see Fixed).
 - Input with no rhythm (a steady tone) reported 40 BPM, the bottom of the tempo range: tempo
   candidates are scored relative to the strongest, so a tempogram with no real peak still had
   a winner. Tempo estimation now first checks that the onset curve repeats within the BPM
-  range at all (autocorrelation at its best beat lag at least 2 % of the curve's energy); if
-  not, `bpm` is 0.0 ("no tempo", as documented), with confidence 0 and no beat grid. A steady
-  tone scores 0.13 %; no benchmark track falls below 2 %, so none changes. A 40 BPM click
-  track still gives 40 BPM.
+  range at all: over stretches of the curve four slowest beats long, overlapping by half, the
+  best stretch's autocorrelation at its best beat lag (every whole-frame lag in the BPM range,
+  whatever `bpm_resolution` is) must be at least 2 % of that stretch's energy. If not, `bpm`
+  is 0.0 ("no tempo", as documented), with confidence 0 and no beat grid. Taking the best
+  stretch means one loud transient cannot hide a steady pulse elsewhere in the track. The
+  steady tone in the test fixtures scores 0.13 %; the lowest test input with onsets scores
+  64 %; no benchmark track fell below 2 % (benchmarks run with the first version of the
+  check, on the BPM grid's lags over the whole curve), so none changes. A 40 BPM click track
+  still gives 40 BPM.
 - A result with no tempo no longer gets the `MultimodalBpm` and `TempoVariation` flags, which
   describe a tempo estimate.
 

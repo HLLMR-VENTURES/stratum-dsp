@@ -43,19 +43,25 @@ use crate::error::AnalysisError;
 /// 0–1, so any real peak is far above it.
 const MIN_CANDIDATE_SCORE: f32 = 1e-6;
 
-/// Minimum periodicity of the novelty curve for a tempo: the curve's best autocorrelation (the
-/// mean product of the curve with itself one beat later) over every whole-frame lag in the BPM
-/// range, as a fraction of the curve's mean square (its value at lag 0). Below it there is no
-/// tempo. Every lag is checked, not only the BPM grid's, so a coarse `bpm_resolution` cannot
-/// step over the beat.
+/// Minimum periodicity of the novelty curve for a tempo. Below it there is no tempo.
+///
+/// The measure: for a stretch of the curve, its best autocorrelation (the mean product of the
+/// curve with itself one beat later) over every whole-frame lag in the BPM range, as a
+/// fraction of the stretch's mean square (its value at lag 0); the curve's periodicity is the
+/// best stretch. A stretch is four beats at `min_bpm` (or the whole curve when shorter), and
+/// stretches overlap by half. Every lag is checked, not only the BPM grid's, so a coarse
+/// `bpm_resolution` cannot step over the beat; and a tempo exists if some stretch of the
+/// track repeats, so one loud transient cannot hide a steady pulse elsewhere (Codex review
+/// 2026-12-03, findings 1 and 2).
 ///
 /// Candidate scores are relative to the strongest candidate, so they can't tell a weak peak
 /// from no peak: a steady tone, whose novelty is only its start and its end, scored 40 BPM
-/// (the range floor) until 2.2.0, at 0.0013. A curve with any repeating onsets scores far
-/// higher; in the fixtures and synthetic tests (clicks at 40–174 BPM, clicks 28 dB under a
-/// tone, music, noise) the lowest was 0.55. For a non-negative curve the best lag is at least
-/// about the average over the lags, close to `mean² / mean square`, so a value below 0.02
-/// needs nearly all the novelty in isolated events with no two of them one beat apart.
+/// (the range floor) until 2.2.0; it scores 0.0013. A curve with any repeating onsets scores
+/// far higher; in the fixtures and synthetic tests (clicks at 40–174 BPM, clicks 28 dB under a
+/// tone, music, noise) the lowest was 0.64. For a non-negative stretch the best lag is at
+/// least about the average over the lags, close to `mean² / mean square`, so a value below
+/// 0.02 needs every stretch to have nearly all its novelty in isolated events with no two of
+/// them one beat apart.
 const MIN_PERIODICITY: f32 = 0.02;
 
 /// The beat lags in frames for the BPM range, shortest (at `max_bpm`) to longest (at
@@ -67,22 +73,45 @@ fn beat_lag_range(sample_rate: u32, hop_size: u32, min_bpm: f32, max_bpm: f32) -
     (lag(max_bpm).max(1), lag(min_bpm))
 }
 
-/// The novelty curve's best autocorrelation over every lag in `lags` (inclusive), as a
-/// fraction of its mean square (see [`MIN_PERIODICITY`]); 0.0 for an all-zero curve. The
-/// autocorrelation at a lag is the mean product of the curve with itself that many frames
-/// later, as in `autocorrelation_tempogram`.
+/// The novelty curve's periodicity (see [`MIN_PERIODICITY`]): the best, over overlapping
+/// windows of the curve, of [`window_periodicity`]. A window is four of the longest beat lags
+/// (four beats at `min_bpm`), or the whole curve when that is shorter, and windows start every
+/// half window; the last one ends at the curve's end.
 fn periodicity(novelty: &[f32], lags: (usize, usize)) -> f32 {
     let n = novelty.len();
-    let mean_square = novelty.iter().map(|&v| v as f64 * v as f64).sum::<f64>() / n.max(1) as f64;
+    if n == 0 {
+        return 0.0;
+    }
+    let window = lags.1.saturating_mul(4).clamp(1, n);
+    let hop = (window / 2).max(1);
+    let mut best = 0.0f32;
+    let mut start = 0;
+    loop {
+        let end = start + window;
+        best = best.max(window_periodicity(&novelty[start..end], lags));
+        if end == n {
+            return best;
+        }
+        start = (start + hop).min(n - window);
+    }
+}
+
+/// The best autocorrelation of `x` over every lag in `lags` (inclusive), as a fraction of its
+/// mean square (its autocorrelation at lag 0); 0.0 when `x` is all zeros. The autocorrelation
+/// at a lag is the mean product of `x` with itself that many frames later, as in
+/// `autocorrelation_tempogram`.
+fn window_periodicity(x: &[f32], lags: (usize, usize)) -> f32 {
+    let n = x.len();
+    let mean_square = x.iter().map(|&v| v as f64 * v as f64).sum::<f64>() / n.max(1) as f64;
     if mean_square <= 0.0 {
         return 0.0;
     }
     let (lag_min, lag_max) = lags;
     let mut best = 0.0f64;
     for lag in lag_min..=lag_max.min(n.saturating_sub(1)) {
-        let sum: f64 = novelty
+        let sum: f64 = x
             .iter()
-            .zip(&novelty[lag..])
+            .zip(&x[lag..])
             .map(|(&a, &b)| a as f64 * b as f64)
             .sum();
         best = best.max(sum / (n - lag) as f64);
@@ -977,6 +1006,61 @@ mod tests {
         let est = estimate_bpm_tempogram(&spec, 44100, 512, 40.0, 240.0, 100.0)
             .expect("a pulse every 50 frames has a tempo");
         assert!((40.0..=240.0).contains(&est.bpm), "got {} BPM", est.bpm);
+    }
+
+    /// The review's curve for finding 2: a weak pulse (0.01) every 43 frames, about 46 beats,
+    /// plus one loud transient (1.0) at frame 1010.
+    fn weak_pulse_with_one_loud_transient() -> Vec<f32> {
+        let mut raw = vec![0.0f32; 2000];
+        for i in (10..2000).step_by(43) {
+            raw[i] = 0.01;
+        }
+        raw[1010] = 1.0;
+        raw
+    }
+
+    // Codex review 2026-12-03, finding 2: measured over the whole curve, one loud transient
+    // dominated the curve's energy, and a weak but steady pulse scored about 0.01, "no
+    // rhythm". The check now takes the best stretch of the curve.
+    #[test]
+    fn test_one_loud_transient_does_not_hide_a_pulse() {
+        let raw = weak_pulse_with_one_loud_transient();
+        // The pipeline's conditioning (local mean, smoothing, normalization).
+        let novelty = combined_novelty(&raw, &raw, &raw);
+        let lags = beat_lag_range(44100, 512, 40.0, 240.0);
+        let p = periodicity(&novelty, lags);
+        assert!(p >= MIN_PERIODICITY, "periodicity {p}");
+        // Without the transient, the same pulse scores about 1.
+        let mut steady = raw.clone();
+        steady[1010] = 0.0;
+        let p = periodicity(&combined_novelty(&steady, &steady, &steady), lags);
+        assert!(p > 0.9, "periodicity {p}");
+    }
+
+    // The same through the whole estimator: hits that add 0.01 to every bin every 43 frames
+    // (120 BPM), and one that adds 1.0.
+    #[test]
+    fn test_one_loud_hit_does_not_hide_a_weak_pulse() {
+        let mut spec = vec![vec![0.1f32; 1025]; 2001];
+        for (i, frame) in spec.iter_mut().enumerate() {
+            if i >= 11 && (i - 11) % 43 == 0 {
+                frame.iter_mut().for_each(|v| *v += 0.01);
+            }
+        }
+        spec[1011].iter_mut().for_each(|v| *v += 1.0);
+        let (est, _) = estimate_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0, 10, None)
+            .unwrap()
+            .expect("a steady pulse has a tempo, whatever else is in the track");
+        assert!((40.0..=240.0).contains(&est.bpm), "got {} BPM", est.bpm);
+    }
+
+    // The check is over stretches of the curve, so a long track is checked stretch by
+    // stretch: a long tone (its start and its end, nothing in between) is still no tempo.
+    #[test]
+    fn test_a_long_tone_is_still_no_tempo() {
+        let spec = hits_spectrogram(6000, [10, 5900]);
+        let none = estimate_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0, 10, None).unwrap();
+        assert!(none.is_none());
     }
 
     #[test]
