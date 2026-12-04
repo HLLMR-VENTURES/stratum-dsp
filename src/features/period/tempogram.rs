@@ -43,6 +43,89 @@ use crate::error::AnalysisError;
 /// 0–1, so any real peak is far above it.
 const MIN_CANDIDATE_SCORE: f32 = 1e-6;
 
+/// Minimum periodicity of the novelty curve for a tempo. Below it there is no tempo.
+///
+/// The measure: for a stretch of the curve, its best autocorrelation (the mean product of the
+/// curve with itself one beat later) over every whole-frame lag in the BPM range, as a
+/// fraction of the stretch's mean square (its value at lag 0); the curve's periodicity is the
+/// best stretch. A stretch is four beats at `min_bpm` (or the whole curve when shorter), and
+/// stretches overlap by half. Every lag is checked, not only the BPM grid's, so a coarse
+/// `bpm_resolution` cannot step over the beat; and a tempo exists if some stretch of the
+/// track repeats, so one loud transient cannot hide a steady pulse elsewhere (Codex review
+/// 2026-12-03, findings 1 and 2).
+///
+/// Candidate scores are relative to the strongest candidate, so they can't tell a weak peak
+/// from no peak: a steady tone, whose novelty is only its start and its end, scored 40 BPM
+/// (the range floor) until 2.2.0; it scores 0.0013. A curve with any repeating onsets scores
+/// far higher; in the fixtures and synthetic tests (clicks at 40–174 BPM, clicks 28 dB under a
+/// tone, music, noise) the lowest was 0.64. For a non-negative stretch the best lag is at
+/// least about the average over the lags, close to `mean² / mean square`, so a value below
+/// 0.02 needs every stretch to have nearly all its novelty in isolated events with no two of
+/// them one beat apart.
+const MIN_PERIODICITY: f32 = 0.02;
+
+/// The beat lags in frames for the BPM range, shortest (at `max_bpm`) to longest (at
+/// `min_bpm`), converted as `autocorrelation_tempogram` converts its candidates. At least 1:
+/// lag 0 is the curve's energy, not a beat.
+fn beat_lag_range(sample_rate: u32, hop_size: u32, min_bpm: f32, max_bpm: f32) -> (usize, usize) {
+    let frame_rate = sample_rate as f32 / hop_size as f32;
+    let lag = |bpm: f32| (frame_rate / (bpm / 60.0)) as usize;
+    (lag(max_bpm).max(1), lag(min_bpm))
+}
+
+/// The novelty curve's periodicity (see [`MIN_PERIODICITY`]): the best, over overlapping
+/// windows of the curve, of [`window_periodicity`]. A window is four of the longest beat lags
+/// (four beats at `min_bpm`), or the whole curve when that is shorter, and windows start every
+/// half window; the last one ends at the curve's end.
+fn periodicity(novelty: &[f32], lags: (usize, usize)) -> f32 {
+    let n = novelty.len();
+    if n == 0 {
+        return 0.0;
+    }
+    let window = lags.1.saturating_mul(4).clamp(1, n);
+    let hop = (window / 2).max(1);
+    let mut best = 0.0f32;
+    let mut start = 0;
+    loop {
+        let end = start + window;
+        best = best.max(window_periodicity(&novelty[start..end], lags));
+        if end == n {
+            return best;
+        }
+        start = (start + hop).min(n - window);
+    }
+}
+
+/// The best autocorrelation of `x` over every lag in `lags` (inclusive), as a fraction of its
+/// mean square (its autocorrelation at lag 0); 0.0 when `x` is all zeros. The autocorrelation
+/// at a lag is the mean product of `x` with itself that many frames later, as in
+/// `autocorrelation_tempogram`.
+fn window_periodicity(x: &[f32], lags: (usize, usize)) -> f32 {
+    let n = x.len();
+    let mean_square = x.iter().map(|&v| v as f64 * v as f64).sum::<f64>() / n.max(1) as f64;
+    if mean_square <= 0.0 {
+        return 0.0;
+    }
+    let (lag_min, lag_max) = lags;
+    let mut best = 0.0f64;
+    for lag in lag_min..=lag_max.min(n.saturating_sub(1)) {
+        let sum: f64 = x
+            .iter()
+            .zip(&x[lag..])
+            .map(|(&a, &b)| a as f64 * b as f64)
+            .sum();
+        best = best.max(sum / (n - lag) as f64);
+    }
+    (best / mean_square) as f32
+}
+
+fn no_tempo_error() -> AnalysisError {
+    AnalysisError::ProcessingError(
+        "No tempo: the novelty curve has no periodicity in the BPM range (input has no rhythm)"
+            .to_string(),
+    )
+}
+
 /// Configuration for band-limited novelty fusion inside the tempogram BPM estimator.
 ///
 /// This targets the dominant remaining bottleneck we’ve observed empirically:
@@ -151,6 +234,8 @@ pub struct TempogramCandidateDebug {
 /// - Tempogram computation fails
 /// - No BPM candidate has any support (silence, DC): no tempo, rather than the lowest BPM in
 ///   range (since 1.4.1)
+/// - The novelty curve has no periodicity in the BPM range (a steady tone: only its start and
+///   its end are onsets): no tempo, rather than the lowest BPM in range (since 2.2.0)
 ///
 /// # Strategy
 ///
@@ -170,16 +255,18 @@ pub fn estimate_bpm_tempogram(
     max_bpm: f32,
     bpm_resolution: f32,
 ) -> Result<BpmEstimate, AnalysisError> {
-    Ok(estimate_bpm_tempogram_impl(
+    estimate_tempogram(
         magnitude_spec_frames,
         sample_rate,
         hop_size,
         min_bpm,
         max_bpm,
         bpm_resolution,
+        0,
         None,
     )?
-    .0)
+    .map(|(est, _)| est)
+    .ok_or_else(no_tempo_error)
 }
 
 /// Estimate BPM using tempogram approach with **band fusion** enabled.
@@ -192,16 +279,18 @@ pub fn estimate_bpm_tempogram_band_fusion(
     bpm_resolution: f32,
     band_cfg: TempogramBandFusionConfig,
 ) -> Result<BpmEstimate, AnalysisError> {
-    Ok(estimate_bpm_tempogram_impl(
+    estimate_tempogram(
         magnitude_spec_frames,
         sample_rate,
         hop_size,
         min_bpm,
         max_bpm,
         bpm_resolution,
+        0,
         Some(band_cfg),
     )?
-    .0)
+    .map(|(est, _)| est)
+    .ok_or_else(no_tempo_error)
 }
 
 /// Estimate BPM using tempogram analysis and return top-N candidates for diagnostics.
@@ -214,21 +303,17 @@ pub fn estimate_bpm_tempogram_with_candidates(
     bpm_resolution: f32,
     top_n: usize,
 ) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
-    let (est, mut cands) = estimate_bpm_tempogram_impl(
+    estimate_tempogram(
         magnitude_spec_frames,
         sample_rate,
         hop_size,
         min_bpm,
         max_bpm,
         bpm_resolution,
+        top_n,
         None,
-    )?;
-    if top_n == 0 {
-        cands.clear();
-    } else if cands.len() > top_n {
-        cands.truncate(top_n);
-    }
-    Ok((est, cands))
+    )?
+    .ok_or_else(no_tempo_error)
 }
 
 /// Estimate BPM using tempogram analysis with optional **multi-band novelty fusion**.
@@ -243,21 +328,48 @@ pub fn estimate_bpm_tempogram_with_candidates_band_fusion(
     top_n: usize,
     band_cfg: TempogramBandFusionConfig,
 ) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
-    let (est, mut cands) = estimate_bpm_tempogram_impl(
+    estimate_tempogram(
         magnitude_spec_frames,
         sample_rate,
         hop_size,
         min_bpm,
         max_bpm,
         bpm_resolution,
+        top_n,
         Some(band_cfg),
-    )?;
-    if top_n == 0 {
-        cands.clear();
-    } else if cands.len() > top_n {
-        cands.truncate(top_n);
-    }
-    Ok((est, cands))
+    )?
+    .ok_or_else(no_tempo_error)
+}
+
+/// The tempogram estimate and its `top_n` best candidates (none for 0), with band fusion when
+/// `band_cfg` is given. `Ok(None)` means the input has no rhythm ([`MIN_PERIODICITY`]): no
+/// tempo, where the public functions return an error. The pipeline uses this so that it can
+/// tell "no tempo" from a failure, which falls back to the legacy estimator.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn estimate_tempogram(
+    magnitude_spec_frames: &[Vec<f32>],
+    sample_rate: u32,
+    hop_size: u32,
+    min_bpm: f32,
+    max_bpm: f32,
+    bpm_resolution: f32,
+    top_n: usize,
+    band_cfg: Option<TempogramBandFusionConfig>,
+) -> Result<Option<(BpmEstimate, Vec<TempogramCandidateDebug>)>, AnalysisError> {
+    let Some((est, mut cands)) = estimate_bpm_tempogram_impl(
+        magnitude_spec_frames,
+        sample_rate,
+        hop_size,
+        min_bpm,
+        max_bpm,
+        bpm_resolution,
+        band_cfg,
+    )?
+    else {
+        return Ok(None);
+    };
+    cands.truncate(top_n);
+    Ok(Some((est, cands)))
 }
 
 // --- implementation ---
@@ -270,7 +382,7 @@ fn estimate_bpm_tempogram_impl(
     max_bpm: f32,
     bpm_resolution: f32,
     band_cfg: Option<TempogramBandFusionConfig>,
-) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
+) -> Result<Option<(BpmEstimate, Vec<TempogramCandidateDebug>)>, AnalysisError> {
     log::debug!("Estimating BPM using tempogram: {} frames, sample_rate={}, hop_size={}, BPM range=[{:.1}, {:.1}]",
                 magnitude_spec_frames.len(), sample_rate, hop_size, min_bpm, max_bpm);
 
@@ -345,6 +457,20 @@ fn estimate_bpm_tempogram_impl(
         max_bpm,
         bpm_resolution,
     )?;
+
+    // No periodicity in the BPM range: no tempo. Checked on the full-band curve, which every
+    // estimate is scored on (the band and mel curves only seed candidates by default).
+    let periodicity = periodicity(
+        &novelty_full,
+        beat_lag_range(sample_rate, hop_size, min_bpm, max_bpm),
+    );
+    if periodicity < MIN_PERIODICITY {
+        log::debug!(
+            "No tempo: novelty periodicity {:.4} below {MIN_PERIODICITY} (no rhythm)",
+            periodicity
+        );
+        return Ok(None);
+    }
 
     let fft_best = find_best_bpm_fft(&fft_full);
     let autocorr_best = find_best_bpm_autocorr(&autocorr_full);
@@ -789,7 +915,7 @@ fn estimate_bpm_tempogram_impl(
         })
         .collect();
 
-    Ok((estimate, diagnostics))
+    Ok(Some((estimate, diagnostics)))
 }
 
 #[cfg(test)]
@@ -838,6 +964,103 @@ mod tests {
         assert!(estimate_bpm_tempogram(&silent, 44100, 512, 40.0, 240.0, 1.0).is_err());
         let steady = vec![vec![0.5f32; 1025]; 400];
         assert!(estimate_bpm_tempogram(&steady, 44100, 512, 40.0, 240.0, 1.0).is_err());
+    }
+
+    /// Spectrogram with a broadband hit at each of `hits` (frame indices) on a quiet floor.
+    fn hits_spectrogram(n_frames: usize, hits: impl IntoIterator<Item = usize>) -> Vec<Vec<f32>> {
+        let mut spec = vec![vec![0.1f32; 1025]; n_frames];
+        for h in hits {
+            spec[h].iter_mut().for_each(|v| *v = 1.0);
+        }
+        spec
+    }
+
+    // A steady tone's novelty is its start and its end, 5 s apart. Until 2.2.0 that scored
+    // 40 BPM, the range floor; it has no periodicity in the BPM range, so it is no tempo.
+    #[test]
+    fn test_onsets_further_apart_than_a_beat_are_no_tempo() {
+        let spec = hits_spectrogram(500, [10, 440]);
+        let none = estimate_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0, 10, None).unwrap();
+        assert!(none.is_none());
+        assert!(estimate_bpm_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0).is_err());
+    }
+
+    // The no-periodicity rule is not a rule against slow tempos: a pulse every 1.5 s is
+    // 40 BPM.
+    #[test]
+    fn test_a_40_bpm_pulse_is_still_a_tempo() {
+        // 86.13 frames per second: one beat at 40 BPM is 129.2 frames.
+        let spec = hits_spectrogram(1300, (0..10).map(|i| 10 + (i as f32 * 129.2) as usize));
+        let (est, _) = estimate_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0, 10, None)
+            .unwrap()
+            .expect("a periodic pulse has a tempo");
+        assert!((est.bpm - 40.0).abs() <= 1.0, "got {} BPM", est.bpm);
+    }
+
+    // Codex review 2026-12-03, finding 1: the check used to look only at the lags of the BPM
+    // grid. With a 100 BPM step that is 40, 140 and 240 BPM (lags 129, 36 and 21), none of
+    // which lines up with a pulse every 50 frames (103.4 BPM), so a clear pulse was no tempo.
+    #[test]
+    fn test_no_tempo_check_does_not_depend_on_the_bpm_grid() {
+        let spec = hits_spectrogram(2001, (0..40).map(|i| 11 + 50 * i));
+        let est = estimate_bpm_tempogram(&spec, 44100, 512, 40.0, 240.0, 100.0)
+            .expect("a pulse every 50 frames has a tempo");
+        assert!((40.0..=240.0).contains(&est.bpm), "got {} BPM", est.bpm);
+    }
+
+    /// The review's curve for finding 2: a weak pulse (0.01) every 43 frames, about 46 beats,
+    /// plus one loud transient (1.0) at frame 1010.
+    fn weak_pulse_with_one_loud_transient() -> Vec<f32> {
+        let mut raw = vec![0.0f32; 2000];
+        for i in (10..2000).step_by(43) {
+            raw[i] = 0.01;
+        }
+        raw[1010] = 1.0;
+        raw
+    }
+
+    // Codex review 2026-12-03, finding 2: measured over the whole curve, one loud transient
+    // dominated the curve's energy, and a weak but steady pulse scored about 0.01, "no
+    // rhythm". The check now takes the best stretch of the curve.
+    #[test]
+    fn test_one_loud_transient_does_not_hide_a_pulse() {
+        let raw = weak_pulse_with_one_loud_transient();
+        // The pipeline's conditioning (local mean, smoothing, normalization).
+        let novelty = combined_novelty(&raw, &raw, &raw);
+        let lags = beat_lag_range(44100, 512, 40.0, 240.0);
+        let p = periodicity(&novelty, lags);
+        assert!(p >= MIN_PERIODICITY, "periodicity {p}");
+        // Without the transient, the same pulse scores about 1.
+        let mut steady = raw.clone();
+        steady[1010] = 0.0;
+        let p = periodicity(&combined_novelty(&steady, &steady, &steady), lags);
+        assert!(p > 0.9, "periodicity {p}");
+    }
+
+    // The same through the whole estimator: hits that add 0.01 to every bin every 43 frames
+    // (120 BPM), and one that adds 1.0.
+    #[test]
+    fn test_one_loud_hit_does_not_hide_a_weak_pulse() {
+        let mut spec = vec![vec![0.1f32; 1025]; 2001];
+        for (i, frame) in spec.iter_mut().enumerate() {
+            if i >= 11 && (i - 11) % 43 == 0 {
+                frame.iter_mut().for_each(|v| *v += 0.01);
+            }
+        }
+        spec[1011].iter_mut().for_each(|v| *v += 1.0);
+        let (est, _) = estimate_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0, 10, None)
+            .unwrap()
+            .expect("a steady pulse has a tempo, whatever else is in the track");
+        assert!((40.0..=240.0).contains(&est.bpm), "got {} BPM", est.bpm);
+    }
+
+    // The check is over stretches of the curve, so a long track is checked stretch by
+    // stretch: a long tone (its start and its end, nothing in between) is still no tempo.
+    #[test]
+    fn test_a_long_tone_is_still_no_tempo() {
+        let spec = hits_spectrogram(6000, [10, 5900]);
+        let none = estimate_tempogram(&spec, 44100, 512, 40.0, 240.0, 1.0, 10, None).unwrap();
+        assert!(none.is_none());
     }
 
     #[test]

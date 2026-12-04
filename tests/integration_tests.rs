@@ -1,7 +1,7 @@
 //! Integration tests for audio analysis engine
 
 use std::path::PathBuf;
-use stratum_dsp::{analyze_audio, AnalysisConfig};
+use stratum_dsp::{analyze_audio, analyze_bpm, AnalysisConfig};
 
 /// Load a WAV file and return (samples, sample_rate)
 fn load_wav(path: &str) -> Result<(Vec<f32>, u32), Box<dyn std::error::Error>> {
@@ -266,6 +266,55 @@ mod tests {
             "Silence trimming test: original={:.2}s, trimmed={:.2}s",
             original_duration, result.metadata.duration_seconds
         );
+    }
+
+    /// A steady tone has no rhythm: no tempo (bpm 0.0), not the lowest BPM in range. Until
+    /// 2.2.0 it got 40.0 (`min_bpm`), from a tempogram with no periodicity in it.
+    #[test]
+    fn test_steady_tone_has_no_tempo() {
+        let path = fixture_path("mixed_silence.wav");
+        let (samples, sample_rate) =
+            load_wav(path.to_str().unwrap()).expect("Failed to load mixed_silence.wav");
+        let config = AnalysisConfig::default();
+
+        let result =
+            analyze_audio(&samples, sample_rate, &config).expect("Analysis should succeed");
+        assert_eq!(result.bpm, 0.0, "a steady tone has no tempo");
+        assert_eq!(result.bpm_confidence, 0.0);
+        assert!(result.beat_grid.beats.is_empty());
+        assert!(result.key.is_some(), "the key is still detected");
+        assert!(result
+            .metadata
+            .confidence_warnings
+            .iter()
+            .any(|w| w.starts_with("BPM detection failed")));
+
+        let tempo = analyze_bpm(&samples, sample_rate, &config).expect("Analysis should succeed");
+        assert_eq!(tempo.bpm, 0.0);
+        assert_eq!(tempo.bpm_confidence, 0.0);
+        assert!(tempo.beat_grid.beats.is_empty());
+    }
+
+    /// The no-tempo rule needs the audio to have no periodicity, not a tempo at the range
+    /// floor: a click every 1.5 s is 40 BPM (`min_bpm`), with a beat grid.
+    #[test]
+    fn test_40_bpm_clicks_are_still_40_bpm() {
+        let sample_rate = 44_100u32;
+        let period = (sample_rate as f32 * 1.5) as usize;
+        let samples: Vec<f32> = (0..sample_rate as usize * 20)
+            .map(|i| {
+                let k = i % period;
+                if k < 2000 {
+                    0.8 * (-(k as f32) / 300.0).exp() * (k as f32 * 0.3).sin()
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let result = analyze_audio(&samples, sample_rate, &AnalysisConfig::default())
+            .expect("Analysis should succeed");
+        assert!((result.bpm - 40.0).abs() < 0.5, "got {} BPM", result.bpm);
+        assert!(!result.beat_grid.beats.is_empty());
     }
 
     #[test]

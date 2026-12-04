@@ -4318,10 +4318,10 @@
   },
   "meta": {
     "arch": "x86_64",
-    "commit": "889dc99",
+    "commit": "b8429d6",
     "config": "AnalysisConfig::default()",
-    "crate_version": "1.5.0",
-    "date": "2026-12-03",
+    "crate_version": "2.1.0",
+    "date": "2026-12-04",
     "jobs": 1,
     "key_dataset_commit": "6bcd492",
     "os": "linux",
@@ -10991,9 +10991,9 @@
     ]
   },
   "timing": {
-    "median_analysis_ms": 1205.868,
-    "median_decode_ms": 106.119,
+    "median_analysis_ms": 356.87,
+    "median_decode_ms": 91.596,
     "tracks": 1268,
-    "wall_seconds": 1518.027
+    "wall_seconds": 762.958
   }
 }

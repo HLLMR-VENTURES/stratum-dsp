@@ -59,7 +59,9 @@ pub struct AnalysisConfidence {
 
     /// The result's metadata flags, plus [`AnalysisFlag::MultimodalBpm`] (BPM confidence
     /// below 0.3), [`AnalysisFlag::WeakTonality`] (key confidence below 0.2) and
-    /// [`AnalysisFlag::TempoVariation`] (grid stability below 0.3). A flag can appear twice.
+    /// [`AnalysisFlag::TempoVariation`] (grid stability below 0.3). The two tempo flags are not
+    /// added when the result has no tempo (`bpm` is 0.0): there is no tempo to be ambiguous and
+    /// no beat grid to be unstable. A flag can appear twice.
     pub flags: Vec<AnalysisFlag>,
 }
 
@@ -117,14 +119,16 @@ pub fn compute_confidence(result: &AnalysisResult) -> AnalysisConfidence {
     // 5. Collect flags
     let mut flags = result.metadata.flags.clone();
 
-    // Add confidence-based flags
-    if bpm_confidence < 0.3 {
+    // Add confidence-based flags. The two tempo flags describe a tempo estimate and its beat
+    // grid; a result with no tempo (bpm 0.0) has neither, so they do not apply.
+    let has_tempo = result.bpm > 0.0;
+    if has_tempo && bpm_confidence < 0.3 {
         flags.push(AnalysisFlag::MultimodalBpm);
     }
     if key_confidence < 0.2 {
         flags.push(AnalysisFlag::WeakTonality);
     }
-    if grid_stability < 0.3 {
+    if has_tempo && grid_stability < 0.3 {
         flags.push(AnalysisFlag::TempoVariation);
     }
 
@@ -351,6 +355,22 @@ mod tests {
         // Overall: Only key and grid, but BPM failed so overall is reduced
         // Only key succeeded: 0.8 * 0.6 = 0.48
         assert!((confidence.overall_confidence - 0.48).abs() < 0.01);
+    }
+
+    #[test]
+    fn no_tempo_result_gets_no_tempo_flags() {
+        // bpm 0.0 is "no tempo": no MultimodalBpm, no TempoVariation. Key flags still apply.
+        let result = create_test_result(0.0, 0.0, Key::Major(0), 0.1, 0.1, 0.0);
+        let flags = compute_confidence(&result).flags;
+        assert!(!flags.contains(&AnalysisFlag::MultimodalBpm), "{flags:?}");
+        assert!(!flags.contains(&AnalysisFlag::TempoVariation), "{flags:?}");
+        assert!(flags.contains(&AnalysisFlag::WeakTonality), "{flags:?}");
+
+        // With a tempo, a weak one and an unstable grid are still flagged.
+        let result = create_test_result(120.0, 0.1, Key::Major(0), 0.8, 0.7, 0.1);
+        let flags = compute_confidence(&result).flags;
+        assert!(flags.contains(&AnalysisFlag::MultimodalBpm), "{flags:?}");
+        assert!(flags.contains(&AnalysisFlag::TempoVariation), "{flags:?}");
     }
 
     #[test]

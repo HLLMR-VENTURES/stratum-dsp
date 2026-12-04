@@ -224,7 +224,9 @@ pub fn analyze_audio(
     )?;
 
     if bpm == 0.0 {
-        log::warn!("Could not estimate BPM: tempogram and legacy methods both failed");
+        log::warn!(
+            "Could not estimate BPM: no rhythm, or the tempogram and legacy methods both failed"
+        );
     } else {
         log::debug!(
             "Estimated BPM: {:.2} (confidence: {:.3})",

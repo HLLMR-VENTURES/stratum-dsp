@@ -54,6 +54,42 @@ const DEFAULT_CHROMA_FMAX_HZ: f32 = 5000.0;
 const HPCP_FMIN_HZ: f32 = 25.0;
 const HPCP_FMAX_HZ: f32 = 3500.0;
 
+/// How many leading bins of a magnitude frame `frame_to_hpcp` reads: every bin up to the last
+/// one at or below the HPCP band's top, plus the next one (the peak test reads `bin + 1`).
+pub(crate) fn hpcp_bins_read(sample_rate: u32, fft_size: usize) -> usize {
+    let all = fft_size / 2 + 1;
+    let res = sample_rate as f32 / fft_size as f32;
+    if !(res > 0.0 && res.is_finite()) {
+        return all;
+    }
+    let fmax = HPCP_FMAX_HZ.min(sample_rate as f32 / 2.0);
+    let mut last = 0usize; // last bin with freq <= fmax (same test as frame_to_hpcp)
+    while ((last + 1) as f32 * res) <= fmax {
+        last += 1;
+    }
+    last + 2
+}
+
+/// How many leading bins `frame_to_chroma` reads: up to the bin it breaks on, inclusive.
+pub(crate) fn chroma_bins_read(sample_rate: u32, fft_size: usize) -> usize {
+    let all = fft_size / 2 + 1;
+    let res = sample_rate as f32 / fft_size as f32;
+    if !(res > 0.0 && res.is_finite()) {
+        return all;
+    }
+    let nyq = sample_rate as f32 / 2.0;
+    let top = DEFAULT_CHROMA_FMAX_HZ.min(nyq);
+    let mut n = 0usize; // bins 0..n are read before the break
+    loop {
+        let f = n as f32 * res;
+        if f > top || f >= nyq {
+            break;
+        }
+        n += 1;
+    }
+    n + 1
+}
+
 /// Extract chroma vectors from audio samples
 ///
 /// Computes STFT, maps frequencies to semitone classes, and sums across octaves
@@ -190,25 +226,30 @@ pub fn compute_stft(
     frame_size: usize,
     hop_size: usize,
 ) -> Result<Vec<Vec<f32>>, AnalysisError> {
-    let n_samples = samples.len();
+    compute_stft_bins(samples, frame_size, hop_size, frame_size / 2 + 1)
+}
 
+/// [`compute_stft`], keeping only the first `n_bins` magnitudes of each frame (at most
+/// `frame_size / 2 + 1`). The kept values are identical to `compute_stft`'s.
+pub fn compute_stft_bins(
+    samples: &[f32],
+    frame_size: usize,
+    hop_size: usize,
+    n_bins: usize,
+) -> Result<Vec<Vec<f32>>, AnalysisError> {
+    let n_samples = samples.len();
     // 1.3.0 review finding 8: hop 0 divided by zero, and frame size 1 gave a 0/0 Hann window.
     if frame_size < 2 || hop_size == 0 {
         return Err(AnalysisError::InvalidInput(format!(
             "STFT needs frame_size >= 2 and hop_size >= 1, got {frame_size} and {hop_size}"
         )));
     }
-
     if n_samples < frame_size {
-        // Not enough samples for even one frame
         return Ok(vec![]);
     }
-
-    // Compute number of frames
     let n_frames = (n_samples - frame_size) / hop_size + 1;
-    let mut magnitudes = Vec::with_capacity(n_frames);
+    let n_bins = n_bins.min(frame_size / 2 + 1);
 
-    // Create Hann window
     let window: Vec<f32> = (0..frame_size)
         .map(|i| {
             let x = 2.0 * std::f32::consts::PI * i as f32 / (frame_size - 1) as f32;
@@ -216,39 +257,26 @@ pub fn compute_stft(
         })
         .collect();
 
-    // FFT planner
     let mut planner = FftPlanner::new();
     let fft = planner.plan_fft_forward(frame_size);
+    let mut buf = vec![Complex::new(0.0f32, 0.0); frame_size];
+    let mut scratch = vec![Complex::new(0.0f32, 0.0); fft.get_inplace_scratch_len()];
 
-    // Process each frame
+    let mut magnitudes = Vec::with_capacity(n_frames);
     for frame_idx in 0..n_frames {
         let start = frame_idx * hop_size;
-        let end = start + frame_size;
-
-        if end > n_samples {
-            break;
+        let frame = &samples[start..start + frame_size];
+        for ((b, &s), &w) in buf.iter_mut().zip(frame).zip(&window) {
+            *b = Complex::new(s * w, 0.0);
         }
-
-        // Window the frame
-        let mut fft_input: Vec<Complex<f32>> = samples[start..end]
-            .iter()
-            .zip(window.iter())
-            .map(|(&s, &w)| Complex::new(s * w, 0.0))
-            .collect();
-
-        // Forward FFT
-        fft.process(&mut fft_input);
-
-        // Compute magnitude spectrum (only need first frame_size/2 + 1 bins for real FFT)
-        let n_bins = frame_size / 2 + 1;
-        let magnitude: Vec<f32> = fft_input[..n_bins]
-            .iter()
-            .map(|x| (x.re * x.re + x.im * x.im).sqrt())
-            .collect();
-
-        magnitudes.push(magnitude);
+        fft.process_with_scratch(&mut buf, &mut scratch);
+        magnitudes.push(
+            buf[..n_bins]
+                .iter()
+                .map(|x| (x.re * x.re + x.im * x.im).sqrt())
+                .collect(),
+        );
     }
-
     Ok(magnitudes)
 }
 
@@ -605,24 +633,51 @@ pub fn smooth_spectrogram_time(
         }
     }
 
-    let mut out = vec![vec![0.0f32; n_bins]; n_frames];
+    // A margin past the frame count is the whole spectrogram for every frame (`start` 0, `end`
+    // `n_frames`), exactly as with margin `n_frames`, so clamp it: no overflow below, and the
+    // ring is sized by the frames, not by the margin.
+    let margin = margin.min(n_frames);
 
-    // For each bin, do a sliding window average over time.
-    for bin in 0..n_bins {
-        // Prefix sums for O(1) range sum queries.
-        let mut prefix = vec![0.0f32; n_frames + 1];
-        for t in 0..n_frames {
-            prefix[t + 1] = prefix[t] + magnitude_spec_frames[t][bin];
+    // Row by row, with the same prefix sums as a per-bin walk: `prefix[k + 1] = prefix[k] + x[k]`
+    // and `out[t] = (prefix[end] - prefix[start]) / denom`. Prefix rows `start..=end` span at most
+    // `2 * margin + 2` rows, and there are only `n_frames + 1` prefix rows, so a ring of the
+    // smaller size holds everything a frame needs.
+    let ring_len = margin
+        .saturating_mul(2)
+        .saturating_add(2)
+        .min(n_frames.saturating_add(1));
+    // ring[k % ring_len] = prefix row k (row 0 is all zeros)
+    let mut ring: Vec<Vec<f32>> = vec![vec![0.0f32; n_bins]; ring_len];
+    let mut built = 0usize; // prefix rows 0..=built are in the ring
+    let mut out = Vec::with_capacity(n_frames);
+    for t in 0..n_frames {
+        let start = t.saturating_sub(margin);
+        let end = (t + margin + 1).min(n_frames);
+        while built < end {
+            let (prev, next) = (built % ring_len, (built + 1) % ring_len);
+            // Split borrow of two distinct ring rows.
+            let (a, b) = if prev < next {
+                let (lo, hi) = ring.split_at_mut(next);
+                (&lo[prev], &mut hi[0])
+            } else {
+                let (lo, hi) = ring.split_at_mut(prev);
+                (&hi[0], &mut lo[next])
+            };
+            let x = &magnitude_spec_frames[built];
+            for ((dst, &p), &v) in b.iter_mut().zip(a.iter()).zip(x.iter()) {
+                *dst = p + v;
+            }
+            built += 1;
         }
-        for (t, out_frame) in out.iter_mut().enumerate().take(n_frames) {
-            let start = t.saturating_sub(margin);
-            let end = (t + margin + 1).min(n_frames);
-            let sum = prefix[end] - prefix[start];
-            let denom = (end - start).max(1) as f32;
-            out_frame[bin] = sum / denom;
-        }
+        let denom = (end - start).max(1) as f32;
+        let (pe, ps) = (&ring[end % ring_len], &ring[start % ring_len]);
+        out.push(
+            pe.iter()
+                .zip(ps)
+                .map(|(&e, &s)| (e - s) / denom)
+                .collect::<Vec<f32>>(),
+        );
     }
-
     Ok(out)
 }
 
@@ -648,7 +703,6 @@ pub fn harmonic_spectrogram_time_mask(
     if magnitude_spec_frames.is_empty() {
         return Ok(Vec::new());
     }
-    let n_frames = magnitude_spec_frames.len();
     let n_bins = magnitude_spec_frames[0].len();
     if n_bins == 0 {
         return Err(AnalysisError::InvalidInput(
@@ -666,28 +720,361 @@ pub fn harmonic_spectrogram_time_mask(
         }
     }
 
-    let h_est = smooth_spectrogram_time(magnitude_spec_frames, smooth_margin)?;
+    // The smoothed rows are overwritten in place with the masked output.
+    let mut out = smooth_spectrogram_time(magnitude_spec_frames, smooth_margin)?;
     let p = mask_power.max(1.0);
     let eps = 1e-12f32;
 
-    let mut out = vec![vec![0.0f32; n_bins]; n_frames];
-    for t in 0..n_frames {
-        for b in 0..n_bins {
-            let x = magnitude_spec_frames[t][b].max(0.0);
-            let h = h_est[t][b].max(0.0);
+    for (row_h, row_x) in out.iter_mut().zip(magnitude_spec_frames) {
+        for (h_val, &x_val) in row_h.iter_mut().zip(row_x) {
+            let x = x_val.max(0.0);
+            let h = h_val.max(0.0);
             let r = (x - h).max(0.0);
             let hp = h.powf(p);
             let rp = r.powf(p);
             let m = hp / (hp + rp + eps);
-            out[t][b] = x * m;
+            *h_val = x * m;
         }
     }
     Ok(out)
 }
 
+/// The pre-2.2 implementations, kept only to prove the new code gives identical floats.
+#[cfg(test)]
+pub(crate) mod reference {
+    use crate::error::AnalysisError;
+    use rustfft::num_complex::Complex;
+    use rustfft::FftPlanner;
+
+    pub fn compute_stft(
+        samples: &[f32],
+        frame_size: usize,
+        hop_size: usize,
+    ) -> Result<Vec<Vec<f32>>, AnalysisError> {
+        let n_samples = samples.len();
+
+        // 1.3.0 review finding 8: hop 0 divided by zero, and frame size 1 gave a 0/0 Hann window.
+        if frame_size < 2 || hop_size == 0 {
+            return Err(AnalysisError::InvalidInput(format!(
+                "STFT needs frame_size >= 2 and hop_size >= 1, got {frame_size} and {hop_size}"
+            )));
+        }
+
+        if n_samples < frame_size {
+            // Not enough samples for even one frame
+            return Ok(vec![]);
+        }
+
+        // Compute number of frames
+        let n_frames = (n_samples - frame_size) / hop_size + 1;
+        let mut magnitudes = Vec::with_capacity(n_frames);
+
+        // Create Hann window
+        let window: Vec<f32> = (0..frame_size)
+            .map(|i| {
+                let x = 2.0 * std::f32::consts::PI * i as f32 / (frame_size - 1) as f32;
+                0.5 * (1.0 - x.cos())
+            })
+            .collect();
+
+        // FFT planner
+        let mut planner = FftPlanner::new();
+        let fft = planner.plan_fft_forward(frame_size);
+
+        // Process each frame
+        for frame_idx in 0..n_frames {
+            let start = frame_idx * hop_size;
+            let end = start + frame_size;
+
+            if end > n_samples {
+                break;
+            }
+
+            // Window the frame
+            let mut fft_input: Vec<Complex<f32>> = samples[start..end]
+                .iter()
+                .zip(window.iter())
+                .map(|(&s, &w)| Complex::new(s * w, 0.0))
+                .collect();
+
+            // Forward FFT
+            fft.process(&mut fft_input);
+
+            // Compute magnitude spectrum (only need first frame_size/2 + 1 bins for real FFT)
+            let n_bins = frame_size / 2 + 1;
+            let magnitude: Vec<f32> = fft_input[..n_bins]
+                .iter()
+                .map(|x| (x.re * x.re + x.im * x.im).sqrt())
+                .collect();
+
+            magnitudes.push(magnitude);
+        }
+
+        Ok(magnitudes)
+    }
+
+    pub fn smooth_spectrogram_time(
+        magnitude_spec_frames: &[Vec<f32>],
+        margin: usize,
+    ) -> Result<Vec<Vec<f32>>, AnalysisError> {
+        if magnitude_spec_frames.is_empty() || margin == 0 {
+            return Ok(magnitude_spec_frames.to_vec());
+        }
+        let n_frames = magnitude_spec_frames.len();
+        let n_bins = magnitude_spec_frames[0].len();
+        if n_bins == 0 {
+            return Err(AnalysisError::InvalidInput(
+                "Empty spectrogram frames".to_string(),
+            ));
+        }
+        for (i, f) in magnitude_spec_frames.iter().enumerate() {
+            if f.len() != n_bins {
+                return Err(AnalysisError::InvalidInput(format!(
+                    "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
+                    n_bins,
+                    i,
+                    f.len()
+                )));
+            }
+        }
+
+        let mut out = vec![vec![0.0f32; n_bins]; n_frames];
+
+        // For each bin, do a sliding window average over time.
+        for bin in 0..n_bins {
+            // Prefix sums for O(1) range sum queries.
+            let mut prefix = vec![0.0f32; n_frames + 1];
+            for t in 0..n_frames {
+                prefix[t + 1] = prefix[t] + magnitude_spec_frames[t][bin];
+            }
+            for (t, out_frame) in out.iter_mut().enumerate().take(n_frames) {
+                let start = t.saturating_sub(margin);
+                let end = (t + margin + 1).min(n_frames);
+                let sum = prefix[end] - prefix[start];
+                let denom = (end - start).max(1) as f32;
+                out_frame[bin] = sum / denom;
+            }
+        }
+
+        Ok(out)
+    }
+
+    pub fn harmonic_spectrogram_time_mask(
+        magnitude_spec_frames: &[Vec<f32>],
+        smooth_margin: usize,
+        mask_power: f32,
+    ) -> Result<Vec<Vec<f32>>, AnalysisError> {
+        if magnitude_spec_frames.is_empty() {
+            return Ok(Vec::new());
+        }
+        let n_frames = magnitude_spec_frames.len();
+        let n_bins = magnitude_spec_frames[0].len();
+        if n_bins == 0 {
+            return Err(AnalysisError::InvalidInput(
+                "Empty spectrogram frames".to_string(),
+            ));
+        }
+        for (i, f) in magnitude_spec_frames.iter().enumerate() {
+            if f.len() != n_bins {
+                return Err(AnalysisError::InvalidInput(format!(
+                    "Inconsistent spectrogram frame lengths: frame 0 has {} bins, frame {} has {} bins",
+                    n_bins,
+                    i,
+                    f.len()
+                )));
+            }
+        }
+
+        let h_est = smooth_spectrogram_time(magnitude_spec_frames, smooth_margin)?;
+        let p = mask_power.max(1.0);
+        let eps = 1e-12f32;
+
+        let mut out = vec![vec![0.0f32; n_bins]; n_frames];
+        for t in 0..n_frames {
+            for b in 0..n_bins {
+                let x = magnitude_spec_frames[t][b].max(0.0);
+                let h = h_est[t][b].max(0.0);
+                let r = (x - h).max(0.0);
+                let hp = h.powf(p);
+                let rp = r.powf(p);
+                let m = hp / (hp + rp + eps);
+                out[t][b] = x * m;
+            }
+        }
+        Ok(out)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn noise(n: usize, seed: u32) -> Vec<f32> {
+        // xorshift, deterministic, values in [-1, 1)
+        let mut s = seed.max(1);
+        (0..n)
+            .map(|_| {
+                s ^= s << 13;
+                s ^= s >> 17;
+                s ^= s << 5;
+                (s as f32 / u32::MAX as f32) * 2.0 - 1.0
+            })
+            .collect()
+    }
+
+    fn assert_frames_bit_equal(a: &[Vec<f32>], b: &[Vec<f32>]) {
+        assert_eq!(a.len(), b.len(), "frame count");
+        for (i, (fa, fb)) in a.iter().zip(b).enumerate() {
+            assert_eq!(fa.len(), fb.len(), "frame {i} length");
+            for (j, (x, y)) in fa.iter().zip(fb).enumerate() {
+                assert_eq!(x.to_bits(), y.to_bits(), "frame {i} bin {j}: {x} vs {y}");
+            }
+        }
+    }
+
+    fn random_spec(n_frames: usize, n_bins: usize, seed: u32) -> Vec<Vec<f32>> {
+        let flat = noise(n_frames * n_bins, seed);
+        flat.chunks(n_bins)
+            .map(|c| c.iter().map(|x| x.abs() * 3.0).collect())
+            .collect()
+    }
+
+    #[test]
+    fn time_smoothing_matches_the_reference_bit_for_bit() {
+        for (frames, bins, margin) in [
+            (1, 5, 12),
+            (7, 3, 12),
+            // Around the ring's cap of `n_frames + 1` rows.
+            (7, 3, 2),
+            (7, 3, 3),
+            (7, 3, 4),
+            (7, 3, 6),
+            (7, 3, 7),
+            (7, 3, 8),
+            (200, 65, 12),
+            (50, 9, 1),
+            (30, 4, 0),
+        ] {
+            let s = random_spec(frames, bins, 3);
+            assert_frames_bit_equal(
+                &smooth_spectrogram_time(&s, margin).unwrap(),
+                &reference::smooth_spectrogram_time(&s, margin).unwrap(),
+            );
+        }
+    }
+
+    // Codex review 2026-12-03, finding 3: the ring of prefix rows was sized by the margin
+    // (`2 * margin + 2` rows), so a huge margin overflowed, and margin 1,000,000 allocated
+    // 2,000,002 rows for a few frames. A margin past the frame count is the whole spectrogram,
+    // as in the reference.
+    #[test]
+    fn time_smoothing_with_a_margin_past_the_frames_matches_the_reference() {
+        let one = vec![vec![1.0f32]];
+        assert_frames_bit_equal(
+            &smooth_spectrogram_time(&one, usize::MAX / 2).unwrap(),
+            &reference::smooth_spectrogram_time(&one, usize::MAX / 2).unwrap(),
+        );
+        let s = random_spec(4, 64, 11);
+        assert_frames_bit_equal(
+            &smooth_spectrogram_time(&s, 1_000_000).unwrap(),
+            &reference::smooth_spectrogram_time(&s, 1_000_000).unwrap(),
+        );
+        // The reference itself overflows at `usize::MAX` (`t + margin + 1`); any margin from
+        // the frame count up is the same window.
+        assert_frames_bit_equal(
+            &smooth_spectrogram_time(&s, usize::MAX).unwrap(),
+            &reference::smooth_spectrogram_time(&s, s.len()).unwrap(),
+        );
+        assert_frames_bit_equal(
+            &harmonic_spectrogram_time_mask(&s, 1_000_000, 2.0).unwrap(),
+            &reference::harmonic_spectrogram_time_mask(&s, 1_000_000, 2.0).unwrap(),
+        );
+        assert_frames_bit_equal(
+            &harmonic_spectrogram_time_mask(&one, usize::MAX / 2, 2.0).unwrap(),
+            &reference::harmonic_spectrogram_time_mask(&one, usize::MAX / 2, 2.0).unwrap(),
+        );
+    }
+
+    #[test]
+    fn harmonic_mask_matches_the_reference_bit_for_bit() {
+        for (frames, bins, margin, p) in [(200, 65, 12, 2.0), (40, 17, 3, 1.5), (5, 4, 12, 1.0)] {
+            let s = random_spec(frames, bins, 5);
+            assert_frames_bit_equal(
+                &harmonic_spectrogram_time_mask(&s, margin, p).unwrap(),
+                &reference::harmonic_spectrogram_time_mask(&s, margin, p).unwrap(),
+            );
+        }
+    }
+
+    #[test]
+    fn extractors_read_only_the_bins_they_claim() {
+        for fft_size in [2048usize, 8192] {
+            for sr in [22_050u32, 44_100, 48_000] {
+                let len = fft_size / 2 + 1;
+                let n_h = hpcp_bins_read(sr, fft_size).min(len);
+                let n_c = chroma_bins_read(sr, fft_size).min(len);
+                let mut frames: Vec<Vec<f32>> = (1..4u32)
+                    .map(|seed| noise(len, seed).iter().map(|x| x.abs()).collect())
+                    .collect();
+                // Largest peaks exactly at, and just below, the last bin each extractor reads.
+                for n in [n_h, n_c] {
+                    for at in [n - 1, n - 2] {
+                        let mut f: Vec<f32> = noise(len, 9).iter().map(|x| x.abs() * 0.1).collect();
+                        f[at] = 100.0;
+                        if at + 1 < len {
+                            f[at + 1] = 50.0;
+                        }
+                        frames.push(f);
+                    }
+                }
+                for full in &frames {
+                    let a = frame_to_hpcp(full, sr, fft_size, 0.5, 8, 4, 0.8, 0.5).unwrap();
+                    let b = frame_to_hpcp(&full[..n_h], sr, fft_size, 0.5, 8, 4, 0.8, 0.5).unwrap();
+                    for (x, y) in a.iter().zip(&b) {
+                        assert_eq!(x.to_bits(), y.to_bits(), "hpcp sr {sr} fft {fft_size}");
+                    }
+                    for soft in [true, false] {
+                        let a = frame_to_chroma(full, sr, fft_size, soft, 0.5).unwrap();
+                        let b = frame_to_chroma(&full[..n_c], sr, fft_size, soft, 0.5).unwrap();
+                        for (x, y) in a.iter().zip(&b) {
+                            assert_eq!(x.to_bits(), y.to_bits(), "chroma sr {sr} fft {fft_size}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bins_read_are_the_expected_size_at_44100_8192() {
+        // 3500 Hz / 5.383 Hz per bin = bin 650; HPCP also reads the next bin.
+        assert_eq!(hpcp_bins_read(44_100, 8192), 652);
+        assert!(chroma_bins_read(44_100, 8192) <= 4097);
+    }
+
+    #[test]
+    fn stft_matches_the_reference_bit_for_bit() {
+        let x = noise(44_100, 7);
+        for (fs, hop) in [(2048, 512), (8192, 512), (2048, 256), (1024, 1000)] {
+            let new = compute_stft(&x, fs, hop).unwrap();
+            let old = reference::compute_stft(&x, fs, hop).unwrap();
+            assert_frames_bit_equal(&new, &old);
+        }
+    }
+
+    #[test]
+    fn bin_limited_stft_is_the_full_stft_cut_short() {
+        let x = noise(30_000, 11);
+        let full = compute_stft(&x, 8192, 512).unwrap();
+        for n_bins in [1, 650, 4097, 5000] {
+            let cut = compute_stft_bins(&x, 8192, 512, n_bins).unwrap();
+            let expect: Vec<Vec<f32>> = full
+                .iter()
+                .map(|f| f[..n_bins.min(f.len())].to_vec())
+                .collect();
+            assert_frames_bit_equal(&cut, &expect);
+        }
+    }
 
     // 1.3.0 review finding 8: these returned NaN or panicked instead of an error.
     #[test]

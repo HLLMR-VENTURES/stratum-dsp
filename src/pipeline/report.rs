@@ -12,8 +12,9 @@ pub(crate) fn confidence_warnings(
     let mut flags = Vec::new();
 
     if bpm == 0.0 {
-        confidence_warnings
-            .push("BPM detection failed: insufficient onsets or estimation error".to_string());
+        confidence_warnings.push(
+            "BPM detection failed: no rhythm, too few onsets or an estimation error".to_string(),
+        );
     }
     if grid_stability < 0.5 {
         confidence_warnings.push(format!(

@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-03
+
+Faster analysis (v2 phase 8). No API changes. Results are the same as 2.1.0's on every
+benchmark track; only input with no repeating onsets changes (see Fixed).
+
+### Changed
+- `analyze_audio` is about 3.4 times faster: median analysis time per 2-minute GiantSteps track
+  357 ms, against 1,231 ms for 2.1.0 (Linux, one thread, run back to back). `analyze_bpm` on
+  30-second excerpts: Ballroom 204 ms (was 365 ms), GTZAN 51 ms (was 63 ms). Every change
+  gives the same floats as the code it replaces, and is tested against a copy of that code:
+  - Key detection computes and conditions only the spectrogram bins its pitch-class extractor
+    reads (up to 3.5 kHz for HPCP: 652 of 4,097 bins), and smooths the spectrogram row by row.
+  - Multi-resolution tempo estimation reuses the shared STFT and the base tempogram instead of
+    computing them again; its hop-1024 frames and half of its hop-256 frames are hop-512
+    frames.
+  - SuperFlux novelty takes logarithms only of the bins it reads and uses a linear-time
+    maximum filter; the STFT reuses its buffers.
+- Per track, every key, tempo, confidence, beat and downbeat on GiantSteps Key (604) and Tempo
+  (664), MTG Key and MTG Tempo (1,159 each), Ballroom (698) and GTZAN (999) is identical to
+  2.1.0.
+
+### Fixed
+- Input with no rhythm (a steady tone) reported 40 BPM, the bottom of the tempo range: tempo
+  candidates are scored relative to the strongest, so a tempogram with no real peak still had
+  a winner. Tempo estimation now first checks that the onset curve repeats within the BPM
+  range at all: over stretches of the curve four slowest beats long, overlapping by half, the
+  best stretch's autocorrelation at its best beat lag (every whole-frame lag in the BPM range,
+  whatever `bpm_resolution` is) must be at least 2 % of that stretch's energy. If not, `bpm`
+  is 0.0 ("no tempo", as documented), with confidence 0 and no beat grid. Taking the best
+  stretch means one loud transient cannot hide a steady pulse elsewhere in the track. The
+  steady tone in the test fixtures scores 0.13 %; the lowest test input with onsets scores
+  64 %; no benchmark track falls below 2 %, so none changes. A 40 BPM click track still gives
+  40 BPM. A pure sine with no silence around it still gets a tempo, as before.
+- A result with no tempo no longer gets the `MultimodalBpm` and `TempoVariation` flags, which
+  describe a tempo estimate.
+
 ## [2.1.0] - 2026-12-03
 
 New features (v2 phase 7). No breaking API changes. `analyze_audio`, `analyze_bpm` and
@@ -472,7 +508,8 @@ println!("BPM: {:.1} | Key: {} ({})",
 - Unused dependencies: `ndarray`, `ndarray-linalg`
 - Unimplemented public IO stubs moved out of the crate (archived under `archive/`)
 
-[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.5.0...v2.0.0
 [1.5.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.4.1...v1.5.0
