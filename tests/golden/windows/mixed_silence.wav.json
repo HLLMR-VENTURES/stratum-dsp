@@ -8,10 +8,7 @@
   "bpm_confidence": 0.0,
   "confidence": {
     "bpm_confidence": 0.0,
-    "flags": [
-      "MultimodalBpm",
-      "TempoVariation"
-    ],
+    "flags": [],
     "grid_stability": 0.0,
     "key_confidence": 0.5415881276130676,
     "overall_confidence": 0.3249529004096985
