@@ -535,7 +535,7 @@ with `--jobs 1`.
 - [ ] CHANGELOG `[Unreleased]`: "Changed" (speed, with the measured figures) and "Fixed"
   (no tempo instead of 40 BPM).
 - [ ] ROADMAP and the v2 roadmap: phase 8 status.
-- [ ] Codex review of the branch diff; fix confirmed findings with tests; record the review in
+- [x] Codex review of the branch diff; fix confirmed findings with tests; record the review in
   this plan.
 - [ ] PR to `main`.
 
@@ -573,3 +573,22 @@ change C) and on Linux (regenerated at `b8429d6`; the other Linux goldens pass u
 
 The 60-track stage profile (`analyze_audio` with timers, so key and tempo in one call) went
 from 1,788 ms to 688 ms median: key detection 1,295 → 259 ms, tempo 328 → 247 ms.
+
+## Review (Codex, 2026-12-03)
+
+Codex reviewed the branch at `06b6155` (read-only) and found four problems, all confirmed with
+a failing test first. Each fix keeps results the same whenever a tempo is found; goldens
+unchanged.
+
+| # | Sev. | File | What | Fix | Commit |
+|---|---|---|---|---|---|
+| 1 | P2 | `src/features/period/tempogram.rs` (`periodicity`) | The no-tempo check used only the BPM grid's lags: with `bpm_resolution` 100 (lags 129, 36, 21) a pulse every 50 frames scored 0.0 and was "no tempo". | Autocorrelation at every whole-frame lag between the lags of `max_bpm` and `min_bpm`, converted as the autocorrelation tempogram converts them. Repro: 0.0 → 1.0. | `9f102ed` |
+| 2 | P2 | `src/features/period/tempogram.rs` (`periodicity`) | One loud transient dominated the whole curve's mean square: a 0.01 pulse every 43 frames plus one 1.0 scored 0.0106 (end to end 0.0083), "no rhythm". | Best over half-overlapping windows (four beats at `min_bpm`, or the whole curve), each against its own mean square. Repro: 0.0106 → 1.0 (end to end 0.0083 → 1.0). `mixed_silence` 0.00128; fixtures 0.98–1.01; lowest test input with onsets 0.64. Threshold stays 0.02. | `63b6ca1` |
+| 3 | P2 | `src/features/chroma/extractor.rs` (`smooth_spectrogram_time`) | The prefix-row ring held `2 * margin + 2` rows: overflow at `usize::MAX / 2`, 2,000,002 rows for margin 1,000,000. | Margin clamped to the frame count (the same window), ring capped at `n_frames + 1` rows, saturating arithmetic. Bit-for-bit the reference. | `6bb4751` |
+| 4 | P2 | `src/features/period/novelty.rs` (`max_filter_row`) | `2 * k + 1` overflowed for radius `1 << 63` (debug panic; release `[1.0]` instead of `[0.0]`). | Radius clamped to `row.len() - 1` (a wider window is the whole row). Reference comparisons for the full, band and mel versions now include `1 << 63` and `usize::MAX`. | this commit |
+
+Not changed, noted while measuring: a pure sine with no silence around it (5 s, 30 s, 120 s,
+synthesized in a scratch test) still gets a tempo (60–120 BPM), the same with the whole-curve
+check (after fix 1) and the windowed one, because its conditioned novelty curve is not flat.
+`mixed_silence.wav` has no tempo because its curve is only the tone's start and end. The
+benchmark runs (Results) used the first version of the check; they were not run again.

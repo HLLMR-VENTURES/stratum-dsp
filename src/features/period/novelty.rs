@@ -343,6 +343,10 @@ fn max_filter_row(row: &[f32], k: usize, scratch: &mut MaxFilterScratch, out: &m
     if n == 0 {
         return;
     }
+    // A window wider than the row is the whole row, exactly as with radius `n - 1`; clamping
+    // keeps `2 * k + 1`, `b + k` and `k + 1` below from overflowing (Codex review 2026-12-03,
+    // finding 4).
+    let k = k.min(n - 1);
     let w = 2 * k + 1;
     let (prefix, suffix) = (&mut scratch.prefix, &mut scratch.suffix);
     prefix.resize(n, 0.0);
@@ -1272,16 +1276,33 @@ mod tests {
 
     #[test]
     fn max_filter_row_matches_scan() {
+        let radii = [
+            1usize,
+            2,
+            3,
+            4,
+            5,
+            8,
+            19,
+            20,
+            39,
+            40,
+            41,
+            100,
+            1 << 63,
+            usize::MAX,
+        ];
         for n in 0..40usize {
             let spec = random_spec(3, n, 99 + n as u32);
             for row in &spec {
                 let row: Vec<f32> = row.iter().map(|&x| (1.0 + x.max(0.0)).ln()).collect();
-                for k in [1usize, 2, 3, 4, 5, 8, 19, 20, 39, 40, 41, 100] {
+                for k in radii {
                     let mut out = vec![f32::NAN; n];
                     max_filter_row(&row, k, &mut MaxFilterScratch::default(), &mut out);
                     for b in 0..n {
                         let mut m = 0.0f32;
-                        for v in &row[b.saturating_sub(k)..(b + k + 1).min(n)] {
+                        let end = b.saturating_add(k).saturating_add(1).min(n);
+                        for v in &row[b.saturating_sub(k)..end] {
                             m = m.max(*v);
                         }
                         assert_eq!(out[b].to_bits(), m.to_bits(), "n={n} k={k} b={b}");
@@ -1291,13 +1312,32 @@ mod tests {
         }
     }
 
+    /// The radius to give the reference scans for `k`: they compute `b + k + 1`, which
+    /// overflows at `usize::MAX`. Any radius past the row is the whole row, so `1 << 63` is
+    /// the same window for every row these tests build.
+    fn reference_radius(k: usize) -> usize {
+        k.min(1 << 63)
+    }
+
+    // Codex review 2026-12-03, finding 4: the linear max filter computed its block width as
+    // `2 * k + 1`, which overflows for a radius of `1 << 63` (debug panic; in release the
+    // width wrapped to 1 and the result was [1.0] instead of the scan's [0.0]).
+    #[test]
+    fn superflux_novelty_with_a_huge_radius_matches_reference() {
+        let spec = vec![vec![1.0f32, 0.0, 0.0], vec![1.0, 0.0, 0.0]];
+        let a = superflux_novelty(&spec, 1usize << 63).unwrap();
+        let b = reference::superflux_novelty_reference(&spec, 1usize << 63).unwrap();
+        assert_eq!(b, vec![0.0]);
+        assert_bits(&a, &b, "k = 1 << 63");
+    }
+
     #[test]
     fn superflux_novelty_matches_reference() {
         for n in [0usize, 1, 2, 3, 5, 9, 10, 24, 100, 513] {
             let spec = random_spec(30, n, 7 + n as u32);
-            for k in [0usize, 1, 2, 4, 9, 600] {
+            for k in [0usize, 1, 2, 4, 9, 600, 1 << 63, usize::MAX] {
                 let a = superflux_novelty(&spec, k);
-                let b = reference::superflux_novelty_reference(&spec, k);
+                let b = reference::superflux_novelty_reference(&spec, reference_radius(k));
                 if n == 0 {
                     assert_eq!(a.is_err(), b.is_err(), "empty rows");
                     continue;
@@ -1325,9 +1365,15 @@ mod tests {
                 (0, n + 10),
             ];
             for (s, e) in bands {
-                for k in [1usize, 4, 9, 1000] {
+                for k in [1usize, 4, 9, 1000, 1 << 63, usize::MAX] {
                     let a = superflux_novelty_band(&spec, k, s, e).unwrap();
-                    let b = reference::superflux_novelty_band_reference(&spec, k, s, e).unwrap();
+                    let b = reference::superflux_novelty_band_reference(
+                        &spec,
+                        reference_radius(k),
+                        s,
+                        e,
+                    )
+                    .unwrap();
                     assert_bits(&a, &b, &format!("n={n} band [{s},{e}) k={k}"));
                 }
             }
@@ -1338,10 +1384,15 @@ mod tests {
     fn mel_superflux_novelty_matches_reference() {
         for (n_bins, n_mels) in [(513usize, 40usize), (257, 8), (129, 1), (1025, 64)] {
             let spec = random_spec(30, n_bins, 5 + n_bins as u32);
-            for k in [1usize, 2, 4, 9, 200] {
+            for k in [1usize, 2, 4, 9, 200, 1 << 63, usize::MAX] {
                 let a = mel_superflux_novelty(&spec, 44_100, n_mels, 30.0, 8000.0, k).unwrap();
                 let b = reference::mel_superflux_novelty_reference(
-                    &spec, 44_100, n_mels, 30.0, 8000.0, k,
+                    &spec,
+                    44_100,
+                    n_mels,
+                    30.0,
+                    8000.0,
+                    reference_radius(k),
                 )
                 .unwrap();
                 assert_bits(&a, &b, &format!("bins={n_bins} mels={n_mels} k={k}"));
