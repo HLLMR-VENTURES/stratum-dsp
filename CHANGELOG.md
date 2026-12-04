@@ -10,8 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 Faster analysis (v2 phase 8). No API changes. Results are the same as 2.1.0's on every
-benchmark track; only input in which the new no-tempo check finds no repeating onsets changes
-(see Fixed).
+benchmark track; only input with no repeating onsets changes (see Fixed).
 
 ### Changed
 - `analyze_audio` is about 3.4 times faster: median analysis time per 2-minute GiantSteps track
@@ -39,9 +38,8 @@ benchmark track; only input in which the new no-tempo check finds no repeating o
   is 0.0 ("no tempo", as documented), with confidence 0 and no beat grid. Taking the best
   stretch means one loud transient cannot hide a steady pulse elsewhere in the track. The
   steady tone in the test fixtures scores 0.13 %; the lowest test input with onsets scores
-  64 %; no benchmark track fell below 2 % (benchmarks run with the first version of the
-  check, on the BPM grid's lags over the whole curve), so none changes. A 40 BPM click track
-  still gives 40 BPM.
+  64 %; no benchmark track falls below 2 %, so none changes. A 40 BPM click track still gives
+  40 BPM. A pure sine with no silence around it still gets a tempo, as before.
 - A result with no tempo no longer gets the `MultimodalBpm` and `TempoVariation` flags, which
   describe a tempo estimate.
 

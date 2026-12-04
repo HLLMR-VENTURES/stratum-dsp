@@ -590,5 +590,12 @@ unchanged.
 Not changed, noted while measuring: a pure sine with no silence around it (5 s, 30 s, 120 s,
 synthesized in a scratch test) still gets a tempo (60–120 BPM), the same with the whole-curve
 check (after fix 1) and the windowed one, because its conditioned novelty curve is not flat.
-`mixed_silence.wav` has no tempo because its curve is only the tone's start and end. The
-benchmark runs (Results) used the first version of the check; they were not run again.
+`mixed_silence.wav` has no tempo because its curve is only the tone's start and end.
+
+**After the review fixes** (`89a5a3e`, Linux, `--jobs 8`, results only; scratch
+`scratchpad/p8/bench2/`): every set compared per track, every field, with the 2.1.0 runs above.
+GiantSteps Key 604, GiantSteps Tempo 664, Ballroom 698, GTZAN 999, MTG Key 1,159, MTG Tempo
+1,159: 0 rows and 0 summary figures differ. The no-tempo check fires on no benchmark track.
+Linux goldens pass unchanged at `89a5a3e`. The speed figures above (measured at `b8429d6`)
+stand: the review fixes touch only the gate (a few million multiply-adds per track) and edge
+cases.
