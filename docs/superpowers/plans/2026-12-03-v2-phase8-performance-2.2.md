@@ -538,3 +538,38 @@ with `--jobs 1`.
 - [ ] Codex review of the branch diff; fix confirmed findings with tests; record the review in
   this plan.
 - [ ] PR to `main`.
+
+## Results (Task 7, 2026-12-03)
+
+Linux (WSL Ubuntu 24.04), Ryzen 7 7800X3D, rustc 1.100.1, release builds with
+`--features decode`. New: `b8429d6` (this branch after Task 6). Old: `6fbdae5` (2.1.0). Official
+sets at `--jobs 1`, new then old, back to back; MTG sets at `--jobs 8`. Scratch:
+`scratchpad/p8/bench/`, compared with `scratchpad/p8/compare.py`.
+
+**Results: identical.** Per track, every field, new against old:
+
+| Set | Tracks | Rows that differ | Summary differences |
+|---|---|---|---|
+| GiantSteps Key | 604 | 0 | 0 |
+| GiantSteps Tempo | 664 | 0 | 0 |
+| Ballroom | 698 | 0 | 0 |
+| GTZAN | 999 | 0 | 0 |
+| MTG Key | 1,159 | 0 | 0 |
+| MTG Tempo | 1,159 | 0 | 0 |
+
+The two GiantSteps Tempo tracks at 40.0 BPM (`3226171`, `4661735`) keep 40.0: their onset
+curves do repeat (at the wrong tempo), so the no-tempo check (Task 5) does not fire. It fired on
+no benchmark track. Goldens: only `mixed_silence.wav.json` changed, on Windows (Task 5, Task 6
+change C) and on Linux (regenerated at `b8429d6`; the other Linux goldens pass unchanged).
+
+**Speed** (median analysis time per track, decode excluded):
+
+| Set | 2.1.0 | Phase 8 | |
+|---|---|---|---|
+| GiantSteps (1,268 two-minute MP3s, `analyze_key` + `analyze_bpm` runs) | 1,231 ms | **357 ms** | 3.4× |
+| Ballroom (698 × 30 s, 44.1 kHz, `analyze_bpm`) | 365 ms | **204 ms** | 1.8× |
+| GTZAN (999 × 30 s, 22.05 kHz, `analyze_bpm`) | 63 ms | **51 ms** | 1.2× |
+| GiantSteps wall time, all tracks (decode included) | 1,518 s | 763 s | 2.0× |
+
+The 60-track stage profile (`analyze_audio` with timers, so key and tempo in one call) went
+from 1,788 ms to 688 ms median: key detection 1,295 → 259 ms, tempo 328 → 247 ms.
