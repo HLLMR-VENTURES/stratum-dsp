@@ -2,11 +2,15 @@
 
 Date: 2026-12-05. Status: scope for the owner's review. Nothing here is built yet.
 
-## Decision taken
+## Decisions taken
 
-The owner chose, on 2026-12-05, to **port an existing model** rather than train one: Beat This!
-(Foscarin, Schlüter and Widmer, ISMIR 2024, from JKU Linz, the madmom group). Its code and
-trained weights are MIT-licensed, which fits stratum's MIT OR Apache-2.0.
+- **Port an existing model** rather than train one (owner, 2026-12-05): Beat This! (Foscarin,
+  Schlüter and Widmer, ISMIR 2024, from JKU Linz, the madmom group). Its code and trained
+  weights are MIT-licensed, which fits stratum's MIT OR Apache-2.0.
+- **The model lives in a separate add-on**, `stratum-dsp-ml`, in its own repository (owner,
+  2026-12-05), so stratum-dsp carries no machine-learning code, weights or tooling.
+  stratum-dsp gains one entry point that knows nothing about machine learning: analysis from
+  beat and downbeat curves the caller supplies. The add-on computes those curves.
 
 ## Why
 
@@ -29,11 +33,18 @@ learned one: `Params::latency_s` (10 ms, added to every beat in `track()` and su
 `bar_phase()`) and the evidence thresholds. Downbeats today come from `bar_phase`, which uses
 low-frequency onsets at each beat; a learned downbeat probability can replace that feature.
 
+The public `analyze_with_beats` is not enough for an add-on: it takes beat times but finds the
+downbeats itself from low-frequency onsets, so the model's downbeats, the main gain, would be
+lost. The tracker locked to the reported BPM, the tempo-doubling check, the meter choice and
+the silence-trim handling are all internal. Hence the new entry point.
+
 ## Goal
 
-An opt-in learned beat and downbeat tracker, in pure Rust with no C dependency, that a caller
-turns on with a Cargo feature and a config setting. With it off, every result stays bit for bit
-what 2.2 gives.
+- **stratum-dsp:** a model-agnostic entry point that turns caller-supplied beat and downbeat
+  curves into a beat grid, using stratum's own tracker, tempo-doubling check and meter choice.
+  Every existing entry point gives bit for bit what 2.2 gives.
+- **stratum-dsp-ml:** a pure-Rust crate, no C dependency, that turns audio into those curves
+  with the Beat This! small model and calls the entry point.
 
 ## Checked (2026-12-05)
 
@@ -49,7 +60,7 @@ what 2.2 gives.
 - **Input.** Mono audio at 22,050 Hz; 128-band log-mel spectrogram (Slaney mel scale, 30 Hz to
   11 kHz, FFT 1024, hop 441, magnitude, `ln(1 + 1000·x)`). The network sees 1,500 frames (30 s)
   at a time; longer audio is cut into chunks that overlap by 12 frames, and 6 frames of output
-  are dropped at each chunk border (details in Data flow, step 4).
+  are dropped at each chunk border (details under the add-on's data flow).
 - **Network.** A convolution stem; three blocks each made of a frequency-wise and a time-wise
   transformer (rotary positions, RMS norm, gated attention, GELU feed-forward) and a strided
   convolution with batch norm; a linear projection; six transformer layers; a head that gives
@@ -77,131 +88,154 @@ what 2.2 gives.
   Face describe the weights as MIT.
 - The licence status of the recordings Beat This! trained on. JKU released the weights under
   MIT; we can only rely on that. This is the same position as anyone using a published model.
+- The current GitHub procedure for creating the add-on's repository and its ruleset. That is
+  checked when the repository is created (see Irreversible steps).
 
-## Design
-
-### Packaging
-
-- **A new feature `beat-model`** in `stratum-dsp`, off by default. The inference code lives in
-  `stratum-dsp` (`src/features/beat_model/`) and compiles only with the feature.
-- **A companion crate `stratum-dsp-beat-model`** holds only the weights: one little-endian
-  float32 file embedded with `include_bytes!`, a generated table of tensor names, shapes and
-  offsets, JKU's MIT licence notice, and the citation. It is a member of a workspace in the same
-  repo (CI coverage below). `beat-model = ["dep:stratum-dsp-beat-model"]`. Users who leave the
-  feature off never download 8 MB.
-- **Weights are stored as published**: float32, batch norm not folded into the convolutions,
-  nothing quantised. Any of those would change the outputs. A conversion script records the
-  SHA-256 of the source checkpoint.
-- **No new dependency in `stratum-dsp`.** Matrix products are written by hand, blocked for
-  cache and written so the compiler vectorises them, with no `unsafe` SIMD to start with. If
-  the speed gate fails, `matrixmultiply` (pure Rust, MIT OR Apache-2.0) is the fallback, and it
-  needs the owner's approval as a new dependency.
-- **WebAssembly keeps working**: the code is pure Rust. A WebAssembly build with the feature
-  carries the 8.4 MB of weights in the binary. `wasm32-unknown-unknown` cannot spawn threads,
-  so there `threads` above 1 runs the chunks one after another (documented). CI adds a wasm
-  check with `--features beat-model`.
-- **CI covers both packages explicitly.** Workspace membership alone does not make the existing
-  root-package commands test the companion crate, so CI adds `-p stratum-dsp-beat-model` test
-  and `cargo package -p stratum-dsp-beat-model` steps, and the package step checks the
-  compressed `.crate` size is under 10 MB.
-- **Memory.** Materialising every attention score at once would take 288 MB per chunk in the
-  first front-end block (32 frequency rows × 1,500² float32). Attention is computed one row and
-  head at a time (9 MB), or tiled with a running softmax if that is not enough. Budget: at most
-  64 MB of working memory per chunk in flight, measured in phase 2. With `threads` above 1,
-  memory grows with the number of chunks running at once.
+## Part 1: the entry point in stratum-dsp
 
 ### API
 
-- `AnalysisConfig` gains `beats: BeatConfig` with `tracker: BeatTracker`, where `BeatTracker` is
-  `#[non_exhaustive]` with `StateSpace` (default, today's tracker) and `Neural`. Adding a field
-  to the `#[non_exhaustive]` config is not a breaking change.
-- `Neural` exists whether or not the feature is on, so that code compiles the same either way.
-  Without the feature, `validate()` returns `InvalidInput` saying the `beat-model` feature is
-  needed. Every entry point already calls `validate()` before any work.
-- `BeatConfig` also gets `threads: usize`, default 1. The 30-second chunks are independent, so
-  more than 1 runs them on `std::thread::scope` threads. No thread pool and no dependency. A
-  2-minute track has five chunks.
-- Everything else, `analyze_audio`, `analyze_bpm`, `analyze_with_beats` and the result types,
-  is unchanged. The neural tracker fills the same `BeatGrid`.
+```rust
+pub fn analyze_with_activations(
+    samples: &[f32],
+    sample_rate: u32,
+    activations: &BeatActivations,
+    config: &AnalysisConfig,
+) -> Result<AnalysisResult, AnalysisError>;
+```
 
-### Data flow with `Neural`
+- `BeatActivations` is `#[non_exhaustive]`, built with
+  `BeatActivations::new(beat: Vec<f32>, downbeat: Vec<f32>, fps: f64)`. Both curves are
+  probabilities in [0, 1], one value per frame, frame `i` at time `i / fps` seconds from the
+  start of `samples` (untrimmed). Setters cover the settings that depend on the model that
+  produced the curves: the evidence thresholds (see "No rhythm" below) and the 3/4 margin.
+  Their defaults are the values chosen for Beat This! on the development set, documented as
+  such.
+- Errors (`InvalidInput`): curves of different lengths, empty curves, a value outside [0, 1] or
+  not finite, `fps` outside a supported range. The range is set in phase 1 from what the
+  tracker can hold: `track()` builds a state space whose size grows with `fps` and stores
+  periods as `u16`, so a very high rate can overflow or use too much memory, and a very low one
+  cannot represent the tempo. It must include 50 (Beat This!) and the onset curve's rate. Curves
+  may be shorter or longer than the audio: frames past the end of the audio are ignored, and
+  audio past the end of the curves has no beats.
+- Everything else in the result is as in `analyze_audio`: tempo from the tempo stage, key
+  detection identical, confidence and warnings computed the same way. `methods_used` gains a
+  new name for the caller's curves.
+- **Released first behind the existing `unstable` feature** (outside semver), in a 2.x minor
+  release. The add-on pins that exact stratum-dsp version. Once the add-on has passed its
+  GTZAN gate and the API has settled, a later minor release makes it stable and the add-on
+  moves to an ordinary `^2.x` requirement. This way the API is proven by its first user before
+  it is promised.
 
-1. **The network gets what the reference gets**: the caller's mono samples before peak
-   normalisation and before silence trimming. The reference neither normalises nor trims, and
-   `ln(1 + 1000·x)` depends on gain, so feeding it the normalised, trimmed audio would break
-   parity and move the chunk boundaries. The learned curves are then cut to the trimmed span,
-   so the steps below work in trimmed-audio time as today, and the grid goes back to
-   original-audio time at the end, as now.
-2. Resampling to 22,050 Hz. That needs a pure-Rust resampler, which the crate does not have
-   yet. The reference uses soxr; the difference is measured at the beat level (see
-   Verification).
+### What it does
+
+1. Validate, then preprocess exactly as `analyze_audio` does under `config.preprocess`
+   (normalisation and silence trimming as configured, including turned off). The curves are
+   not touched by this: they stay on the untrimmed timeline. The tracker runs on the frames
+   that fall inside the trimmed span, but beat times are computed from frame indices on the
+   original timeline (frame `i` at `i / fps`) and only then shifted by the trim offset in
+   seconds. The trim point usually falls between two frames, and this keeps that fraction of
+   a frame instead of rounding it away (up to 20 ms at 50 fps). If no frame falls inside the
+   trimmed span, the grid is empty.
+2. Tempo stage as in `analyze_audio`.
+3. **Beats:** the beat curve goes to the existing `track()` at the tempo stage's BPM, with
+   `latency_s` 0 (the curve's frames are already on the beat). The grid follows the reported
+   tempo, as now. (The alternative, Beat This!'s own peak picking, which needs no BPM but can
+   disagree with it, is compared on the development set. If it beats this by more than
+   1 point, the work stops for re-planning, because the entry point would then need a
+   different shape.)
+4. **Tempo doubling:** as in `track_beats` today, with both of its evidence checks measured on
+   the caller's curve. First, tracking at the tempo stage's BPM must pass the evidence
+   threshold, or there is no grid and no doubling. Then `octave::choose` on the onset strength
+   proposes doubling, and the doubled tempo is kept only if tracking at it also passes. The
+   reported BPM can differ from `analyze_audio` when either check decides differently.
+5. **Downbeats:** the meter (4 or 3) and the first downbeat come from the mean downbeat
+   probability at each beat position (no latency shift), replacing `bar_phase`'s low-band onset
+   feature, with the caller's 3/4 margin. `grid_from_beat_times` is unchanged.
+6. **No rhythm:** two checks, both must pass for a grid.
+   - Relative evidence, as today: `beat_evidence()` is the ratio of the curve at the tracked
+     beats to the curve around them. A ratio does not change when the whole curve is scaled,
+     so on its own it cannot tell a confident pulse from a faint one.
+   - An absolute floor, new: a high percentile of the beat probability (which percentile, and
+     the floor, chosen on the development set) must reach a minimum. A model that is unsure
+     everywhere gives no grid.
+7. Stability uses the same formula as today, with the caller's thresholds.
+
+### Tests and benchmark in stratum-dsp
+
+- Unit and integration tests use synthetic curves (impulse trains at known tempos, with and
+  without accented downbeats, flat curves, curves shorter and longer than the audio). No model,
+  no weights.
+- `examples/beats` gains an option to read curves from files (one per track: frame rate, beat
+  curve, downbeat curve) and score `analyze_with_activations` on Ballroom or GTZAN. The add-on
+  writes those files; the benchmark and its scorer stay in one place.
+- Every existing benchmark gives identical per-track results, as phase 8 checked.
+
+## Part 2: the add-on, stratum-dsp-ml
+
+### Packaging
+
+- **Repository** `HLLMR-VENTURES/stratum-dsp-ml`, crate `stratum-dsp-ml`. Its own CI (tests,
+  clippy, formatting, a `wasm32-unknown-unknown` check, and `cargo package` with a check that
+  the `.crate` is under 10 MB), its own releases, the same checklist as stratum-dsp.
+- **The weights are in the crate**: one little-endian float32 file embedded with
+  `include_bytes!`, a generated table of tensor names, shapes and offsets, JKU's MIT licence
+  notice and the citation. Stored as published: float32, batch norm not folded into the
+  convolutions, nothing quantised, since any of those would change the outputs. A conversion
+  script records the SHA-256 of the source checkpoint. A second model later (a key model, for
+  instance) would need its weights in a crate of their own, because of the size limit.
+- **Dependencies:** stratum-dsp, and nothing else to start with. Matrix products are written by
+  hand, blocked for cache and written so the compiler vectorises them, with no `unsafe` SIMD to
+  start with. If the speed gate fails, `matrixmultiply` (pure Rust, MIT OR Apache-2.0) is the
+  fallback, with the owner's approval as a new dependency.
+- **The Python reference harness lives here**, not in stratum-dsp.
+- **WebAssembly:** pure Rust, so it builds; the binary carries 8.4 MB of weights.
+  `wasm32-unknown-unknown` cannot spawn threads, so there more than one thread runs the chunks
+  one after another (documented).
+- **Memory.** Materialising every attention score at once would take 288 MB per chunk in the
+  first front-end block (32 frequency rows × 1,500² float32). Attention is computed one row and
+  head at a time (9 MB), or tiled with a running softmax if that is not enough. Budget: at most
+  64 MB of working memory per chunk in flight. With more than one thread, memory grows with the
+  number of chunks running at once.
+
+### API
+
+- `beat_activations(samples, sample_rate, &ModelConfig) -> Result<BeatActivations, _>`: audio to
+  curves, for callers who want them.
+- `analyze_audio(samples, sample_rate, &AnalysisConfig, &ModelConfig) -> Result<AnalysisResult,
+  _>`: curves, then `stratum_dsp::analyze_with_activations`. This is what most callers use.
+- `ModelConfig` (`#[non_exhaustive]`) holds `threads: usize`, default 1. The 30-second chunks
+  are independent, so more than 1 runs them on `std::thread::scope` threads. No thread pool and
+  no dependency. A 2-minute track has five chunks.
+
+### Data flow
+
+1. **The network gets what the reference gets**: the caller's mono samples, not normalised and
+   not trimmed. The reference does neither, and `ln(1 + 1000·x)` depends on gain.
+2. Resampling to 22,050 Hz with a pure-Rust resampler written for the add-on. The reference uses
+   soxr; the difference is measured at the beat level (see Verification).
 3. Log-mel spectrogram, matching torchaudio's `MelSpectrogram` with the settings above.
 4. **Chunks exactly as the reference** (`split_piece` and `aggregate_prediction` in
-   `beat_this/inference.py`): chunks of 1,500 frames starting every 1,488 frames, the first
-   starting at frame −6; zero padding where a chunk runs past either end of the track; the last
-   chunk shifted left to end at the end of the track (so it may overlap the one before by much
-   more than 12 frames); 6 frames dropped at each side of every chunk's output; where outputs
-   still overlap, the earlier chunk's frames are kept (`keep_first`). A track shorter than one
-   chunk is a single shorter chunk. Output: beat and downbeat logits at 50 frames per second.
-5. **Beats.** Two candidates, chosen on the development set:
-   - (a) the beat probability fed to the existing `track()`, with `latency_s` set to 0 (the
-     network's frames are already on the beat), so the grid follows the reported tempo, as now;
-   - (b) Beat This!'s own peak picking (`postprocessor.py`, without the DBN), which needs no
-     BPM but can disagree with it.
-   (a) is preferred if it scores within 1 point of (b), because a DJ grid should agree with
-   the BPM and be steady.
-6. **Octave choice.** It stays as today: `octave::choose` on the onset strength (still computed,
-   it is cheap) proposes doubling, and the doubled tempo is accepted only if tracking at it
-   passes the evidence threshold, now measured on the learned curve. So the reported BPM can
-   differ from the default path only when that acceptance test decides differently. This is
-   measured on MTG Tempo and GiantSteps Tempo and reported.
-7. **Downbeats.** The meter (4 or 3) and the first downbeat come from the mean downbeat
-   probability at each beat position (no latency shift), replacing `bar_phase`'s low-band onset
-   feature, with the 3/4 margin re-chosen on the development set. `grid_from_beat_times` is
-   unchanged.
-8. **No rhythm.** The grid stays empty when the beat probability shows no beat. The current
-   `MIN_EVIDENCE` and `FULL_EVIDENCE` were set for onset curves, so new values are chosen on the
-   development set. The existing rhythmless fixtures (sine, noises, sweep, pad) must still give
-   an empty grid.
-9. **The tempo stage is unchanged.** Tempo from the learned curve is a separate later step (see
-   Phases).
-
-### Evaluation
-
-- **Test: GTZAN** (998 excerpts, our existing set and scorer, mir_eval rules). Not in Beat
-  This!'s training data, and none of this work's choices are made on it: stratum's port is run
-  on it once, after all choices are fixed. Two caveats, stated with the result:
-  - GTZAN is not fully clean for stratum. Phase 5 looked at GTZAN's tempo accuracy when choosing
-    the octave rule (`benchmarks/beats/README.md`), and the neural path keeps that rule.
-  - Phase 0 scores the *reference* (Python Beat This! as published) on GTZAN. That measures the
-    upstream model, not our choices, but it means the target is known in advance.
-- **Development: Ballroom, without leakage, and its limit.** The small model trained on
-  Ballroom, so its Ballroom score is not a fair number. For choices 5, 7 and 8, each Ballroom
-  track is scored with the `fold*` checkpoint that did not train on it, using the published
-  fold file. Those are the large (20M-parameter) model, run once in Python to save their
-  activations. Thresholds and margins depend on how a model's probabilities are scaled, so a
-  choice made on the large model may not carry over to the small one. There is no free,
-  annotated beat and downbeat set outside both Beat This!'s training data and GTZAN to check
-  that. What is checked on clean data before GTZAN: the rhythmless fixtures, and BPM agreement
-  on MTG Tempo (electronic music, not in Beat This!'s training data). If the GTZAN gate then
-  fails, nothing is re-tuned on GTZAN; the work stops for re-planning. Ballroom with the
-  shipped small model is reported too, marked as trained-on.
-- **Speed**: median per track on GiantSteps (2-minute tracks) and GTZAN, one thread and four,
-  on the benchmark machine, back to back with 2.2.
-- **Default path unchanged**: every existing benchmark (GiantSteps Key and Tempo, MTG Key and
-  Tempo, Ballroom, GTZAN) gives identical per-track results with the feature on and the default
-  config, as phase 8 checked.
+   `beat_this/inference.py`), for a track of `N` frames: chunks of 1,500 frames starting every
+   1,488 frames, the first starting at frame −6; zero padding where a chunk runs past either
+   end of the track. When `N` is above 1,488, the last chunk starts at `N − 1,494`, so it ends
+   6 zero frames past the end of the track and may overlap the one before by much more than
+   12 frames. A track of at most 1,488 frames is one chunk: the whole track with 6 zero frames
+   on each side. 6 frames are dropped at each side of every chunk's output; where outputs still
+   overlap, the earlier chunk's frames are kept (`keep_first`). Golden tests cover `N` just
+   below, at and just above 1,488 and 1,500.
+5. Beat and downbeat logits at 50 frames per second, turned into probabilities, returned as
+   `BeatActivations` with the thresholds and margin chosen for this model.
 
 ### Verification of the port
 
-- **Reference harness** (Python, WSL, under `benchmarks/beat_model/`): the `beat-this` package
-  with PyTorch CPU dumps, for a few fixtures, the resampled audio, the spectrogram, the logits
-  and the beats. The fixtures are generated or already in `tests/fixtures/`, so no copyrighted
-  audio enters the repo.
-- **Golden tests** in Rust compare each stage with the reference: spectrogram, then logits,
-  each with an absolute tolerance set from the measured float differences (expected around
-  1e-4 for the spectrogram and 1e-3 for the logits). Each layer type also gets a unit test
-  against a small PyTorch-computed case.
+- **Reference harness** (Python, WSL): the `beat-this` package with PyTorch CPU dumps, for a few
+  fixtures, the resampled audio, the spectrogram, the logits and the beats. The fixtures are
+  generated, so no copyrighted audio enters either repository.
+- **Golden tests** compare each stage with the reference: spectrogram, then logits, each with an
+  absolute tolerance set from the measured float differences (expected around 1e-4 for the
+  spectrogram and 1e-3 for the logits). Each layer type also gets a unit test against a small
+  PyTorch-computed case.
 - **Whole-set parity**: on GTZAN and Ballroom, beats and downbeats from the Rust port with Beat
   This!'s peak picking against the Python reference, both run on the same untrimmed,
   unnormalised audio. Matching is one-to-one within ±20 ms (one frame), scored as an
@@ -210,58 +244,92 @@ what 2.2 gives.
   every track listed whose F is below 95 %, each one explained. The resampler is the most
   likely source of differences.
 
+## Evaluation
+
+- **Test: GTZAN** (998 excerpts, stratum's existing set and scorer, mir_eval rules). Not in Beat
+  This!'s training data, and none of this work's choices are made on it: the finished add-on
+  with the entry point is run on it once, after all choices are fixed. Two caveats, stated with
+  the result:
+  - GTZAN is not fully clean for stratum. Phase 5 looked at GTZAN's tempo accuracy when choosing
+    the octave rule (`benchmarks/beats/README.md`), and the entry point keeps that rule.
+  - The reference (Python Beat This! as published) has already been scored on GTZAN. That
+    measures the upstream model, not our choices, but it means the target is known in advance.
+- **Development: Ballroom, without leakage, and its limit.** The small model trained on
+  Ballroom, so its Ballroom score is not a fair number. For the entry point's choices (beat
+  method, evidence thresholds, 3/4 margin), each Ballroom track is scored with the `fold*`
+  checkpoint that did not train on it, using the published fold file. Those are the large
+  (20M-parameter) model, run once in Python to save their curves, and fed to the entry point
+  through the benchmark's curve files. This means the entry point can be built and tuned
+  before the port exists. Thresholds and margins depend on how a model's probabilities are
+  scaled, so a choice made on the large model may not carry over to the small one. There is no
+  free, annotated beat and downbeat set outside both Beat This!'s training data and GTZAN to
+  check that. What is checked on clean data before GTZAN: the rhythmless fixtures, and BPM
+  agreement on MTG Tempo (electronic music, not in Beat This!'s training data). If the GTZAN
+  gate then fails, nothing is re-tuned on GTZAN; the work stops for re-planning. Ballroom with
+  the shipped small model is reported too, marked as trained-on.
+- **Speed**: median per track on GiantSteps (2-minute tracks) and GTZAN, one thread and four,
+  on the benchmark machine, back to back with stratum-dsp alone.
+
 ## Phases and gates
 
 Each gate that fails stops the work for re-planning with the owner.
 
-| # | Phase | Gate |
-|---|---|---|
-| 0 | Reference harness: fixtures, fold-model Ballroom activations, GTZAN reference scores for `small0` | Two separate checks: our Rust scorer and mir_eval give the same numbers on the same `small0` beats; and `small0` on the paper's 993-excerpt subset is within 1 point of the published small-model mean (one seed against a three-seed mean, so this checks the harness, not the port) |
-| 1 | Port: resampler, mel spectrogram, network, chunking, weight conversion, companion crate | Golden tests and whole-set parity pass |
-| 2 | Speed and memory | One thread at most 2× PyTorch's one-thread time (≤ 11 s per 2-minute track) and at most 64 MB working memory per chunk; otherwise re-plan (for example `matrixmultiply`) |
-| 3 | Integration: beats (a) or (b), octave acceptance, downbeats, no-rhythm thresholds, chosen on Ballroom folds | Rhythmless fixtures give empty grids; BPM on MTG Tempo no worse than the default path; default path bit-identical |
-| 4 | GTZAN test run, documentation, packaging check (`cargo package -p stratum-dsp-beat-model` under 10 MB), release as 2.3.0 | Beat F ≥ 85 % and downbeat F ≥ 70 % on GTZAN, or it does not ship |
-| B | Later, separate plan: tempo from the learned beat curve, chosen on MTG Tempo, tested on GiantSteps Tempo | — |
+| # | Where | Phase | Gate |
+|---|---|---|---|
+| 0 | add-on repo (created first, with the owner's word) | Reference harness: fixtures; fold-model Ballroom curves; `small0` curves for MTG Tempo and for stratum's rhythmless test signals (sine, noises, sweep, pad); `small0` reference beats for GTZAN and Ballroom (for phase 2's parity check only: no curve of GTZAN goes through the entry point before phase 4) | Our Rust scorer and mir_eval give the same numbers on the same `small0` beats |
+| 1 | stratum-dsp | Entry point, curve-file option in `examples/beats`, choices made on the fold-model Ballroom curves; released behind `unstable` | Peak picking not more than 1 point better than the tracker; the rhythmless audio fixtures (sine, noises, sweep, pad), run through Python `small0` and the entry point, give empty grids; BPM on MTG Tempo (with `small0` curves) no worse than `analyze_audio`; every existing benchmark identical |
+| 2 | add-on repo | Port: resampler, mel spectrogram, network, chunking, weight conversion | Golden tests and whole-set parity pass |
+| 3 | add-on repo | Speed and memory | One thread at most 2× PyTorch's one-thread time (≤ 11 s per 2-minute track) and at most 64 MB working memory per chunk; otherwise re-plan (for example `matrixmultiply`) |
+| 4 | both | GTZAN test run of the add-on through the entry point; documentation; packaging check; release of `stratum-dsp-ml` 0.1.0 | Before GTZAN: the rhythmless audio fixtures give empty grids with the Rust port. Then beat F ≥ 85 % and downbeat F ≥ 70 % on GTZAN, or it does not ship |
+| 5 | stratum-dsp | Make the entry point stable in a later minor release; the add-on moves to `^2.x` | — |
+| B | later, separate plan | Tempo from the learned beat curve, chosen on MTG Tempo, tested on GiantSteps Tempo | — |
 
 Each phase gets its own implementation plan, a Codex review, and the usual PR, CI and release
 steps.
 
 ## Out of scope
 
-- Training our own model. The design keeps the weights in their own crate, so weights we train
-  later could replace them without changing the inference code.
+- Training our own model. Weights live in the add-on, so weights we train later could replace
+  them without changing stratum-dsp.
 - The large Beat This! model (20M parameters, 78 MB). It does not fit on crates.io and, as
   published, scores 0.3 points more beat F and 1.1 more downbeat F on GTZAN than the small one.
 - A learned key model. No permissively licensed one is known; it would need training. That is
   a separate scope.
 - GPU inference, ONNX runtimes (`tract`, `ort`), real-time or streaming tracking.
-- Changing any default. `StateSpace` stays the default tracker.
+- Any change to stratum-dsp's existing entry points or defaults.
 
 ## Risks
 
-- **Speed.** About 15–30× slower than the default analysis on one thread. This is why it is
-  opt-in, and why `threads` exists. Callers who need speed keep the default.
+- **Speed.** About 15–30× slower than stratum-dsp alone on one thread. That is the add-on's
+  cost; callers who need speed don't use it, and `threads` helps those who can.
 - **Port fidelity.** Small float differences, the resampler, and torchaudio's spectrogram
   details (centre padding, window normalisation) can move beats. The staged golden tests are
   there to find which stage differs.
 - **Development choices made on the large model.** See Evaluation: they may not carry over to
   the small model, and the first clean check is GTZAN.
+- **Two repositories.** A change to the entry point needs coordinated changes in both. Until the
+  entry point is stable, the add-on pins an exact stratum-dsp version, so a stratum-dsp release
+  never breaks it silently; each stratum-dsp release then needs an add-on release to follow.
 - **Downbeats only as good as the meter rule.** A constant meter per track, as now. Pieces that
   change meter keep the error they have today.
 - **Classical and expressive music** stay weak: Beat This! scores 76 % beat F on ASAP and 63 % on
   SMC in its own cross-validation.
-- **Upstream changes.** JKU may publish new weights. The companion crate's version follows the
-  checkpoint it holds; updating is a new release of that crate, and its results are re-run.
+- **Upstream changes.** JKU may publish new weights. Updating is a new add-on release, with its
+  results re-run.
 
 ## Irreversible steps (each needs the owner's word at the time)
 
-- Publishing `stratum-dsp-beat-model` to crates.io claims the name for good; versions can be
-  yanked but not deleted.
-- Publishing redistributes JKU's weights publicly under their MIT licence, with their notice.
-- Releasing 2.3.0 with the new feature and config field makes them part of the stable 2.x API.
+- Creating `HLLMR-VENTURES/stratum-dsp-ml` and its ruleset. This is an administrative change:
+  the current GitHub procedure is checked first and what changes is listed. The ruleset
+  requires the CI check and a pull request, and no approvals.
+- Publishing `stratum-dsp-ml` to crates.io claims the name for good; versions can be yanked but
+  not deleted. It also redistributes JKU's weights publicly under their MIT licence, with
+  their notice.
+- Releasing the entry point as stable makes it part of the 2.x API.
 
 ## Credit
 
-The companion crate's README and stratum's README credit Beat This! and cite the paper:
-F. Foscarin, J. Schlüter, G. Widmer. "Beat This! Accurate Beat Tracking Without DBN
-Postprocessing." ISMIR 2024. Neither crate's name or description suggests JKU endorses it.
+The add-on's README, and stratum-dsp's README where it mentions the add-on, credit Beat This!
+and cite the paper: F. Foscarin, J. Schlüter, G. Widmer. "Beat This! Accurate Beat Tracking
+Without DBN Postprocessing." ISMIR 2024. Neither crate's name or description suggests JKU
+endorses it.
