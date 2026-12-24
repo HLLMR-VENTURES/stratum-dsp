@@ -20,7 +20,8 @@ Less memory for tempo estimation. No API changes, and the same results as 2.2.0.
   including the 91 MiB of input samples. That is the peak of any other track of that length,
   which has not changed:
   - Full-band SuperFlux novelty kept a log-compressed copy of the whole spectrogram. It now
-    keeps two rows, as the band-limited version already did.
+    keeps two rows, as the band-limited version already did. Thanks to Pavel Fomin, who found
+    this and reported it with measurements.
   - The hop-1024 frames and half of the hop-256 frames were copies of hop-512 frames. They are
     now borrowed.
 
