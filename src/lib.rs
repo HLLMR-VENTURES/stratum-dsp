@@ -12,6 +12,7 @@
 //! | [`analyze_key`] | [`KeyResult`] | key; skips tempo and beat tracking |
 //! | [`analyze_with_beats`] | [`AnalysisResult`] | beat grid from the caller; skips tempo estimation and beat tracking |
 //! | [`waveform_overview`] | [`WaveformOverview`] | no analysis: peak, RMS and low/mid/high band RMS per point, for drawing a track |
+//! | [`waveform_overview_with_bands`] | [`WaveformOverview`] | the same, with your own low/mid/high frequency bands |
 #![cfg_attr(
     feature = "decode",
     doc = "| [`analyze_file`] | [`AnalysisResult`] | decodes a file, then [`analyze_audio`] (feature `decode`) |"
@@ -69,9 +70,9 @@
 //!
 //! ## Stability
 //!
-//! The config groups, the result types and the enums [`AnalysisError`], [`AnalysisFlag`],
-//! [`TemplateSet`], [`NormalizationMethod`] and [`TempoEstimator`] are `#[non_exhaustive]`, so
-//! later 2.x releases can add fields and variants. Start a config from
+//! The config groups, the waveform bands, the result types and the enums [`AnalysisError`],
+//! [`AnalysisFlag`], [`TemplateSet`], [`NormalizationMethod`] and [`TempoEstimator`] are
+//! `#[non_exhaustive]`, so later 2.x releases can add fields and variants. Start a config from
 //! [`AnalysisConfig::default`] and change its fields, and give a `match` on those enums a `_`
 //! arm. [`Key`] is exhaustive. `MIGRATION.md` in the repository covers the changes from 1.x.
 //!
@@ -132,7 +133,8 @@ pub use config::{
 pub use decode::{analyze_file, decode_file, DecodedAudio};
 pub use error::AnalysisError;
 pub use waveform::{
-    waveform_overview, WaveformOverview, LOW_MID_CROSSOVER_HZ, MID_HIGH_CROSSOVER_HZ,
+    waveform_overview, waveform_overview_with_bands, FrequencyBand, WaveformBands,
+    WaveformOverview, LOW_MID_CROSSOVER_HZ, MID_HIGH_CROSSOVER_HZ,
 };
 
 // Compiles and runs the Rust code blocks in README.md as doctests.

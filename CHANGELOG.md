@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `waveform_overview_with_bands`: `waveform_overview` with your own frequency limits for the low,
+  mid and high bands (`WaveformBands`, `FrequencyBand`). Bands can overlap or leave gaps, and
+  either limit can be open. `waveform_overview` and its 200 Hz / 2 kHz split are unchanged.
+  Suggested by Pavel Fomin.
+
 ## [2.2.0] - 2026-12-03
 
 Faster analysis (v2 phase 8). No API changes. Results are the same as 2.1.0's on every

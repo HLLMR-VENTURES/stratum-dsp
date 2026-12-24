@@ -203,7 +203,32 @@ fn main() -> Result<(), AnalysisError> {
 For a scrolling view, choose the points from the length: at 150 points per second, pass
 `((samples.len() as u64 * 150 / u64::from(sample_rate)) as usize).max(1)`. `points` must be
 between 1 and the number of samples, and the sample rate at least 8000 Hz. The band values
-can go slightly above 1.0, so clamp them when drawing.
+can go above 1.0, so clamp them when drawing.
+
+`waveform_overview_with_bands` takes your own frequency limits for the three bands. They can
+overlap or leave gaps:
+
+```rust
+use stratum_dsp::{waveform_overview_with_bands, AnalysisError, FrequencyBand, WaveformBands};
+
+fn main() -> Result<(), AnalysisError> {
+    let samples = vec![0.0f32; 44_100];
+
+    let mut bands = WaveformBands::default(); // below 200 Hz, 200 Hz to 2 kHz, above 2 kHz
+    bands.low = FrequencyBand::below(300.0);
+    bands.mid = FrequencyBand::between(250.0, 1200.0);
+    bands.high = FrequencyBand::between(3000.0, 9000.0);
+
+    let w = waveform_overview_with_bands(&samples, 44_100, 800, &bands)?;
+    assert_eq!(w.high.len(), 800);
+    Ok(())
+}
+```
+
+Each limit is a filter that is 6 dB down at the limit and fades out beyond it at 24 dB per octave.
+In a narrow band both filters overlap and lower the whole band: one octave wide is about 4 dB down
+at its centre. Limits must be at least 1 Hz and below half the sample rate; anything else is an
+error.
 
 ### Using your own beat grid
 
