@@ -247,8 +247,8 @@ pub struct TempogramCandidateDebug {
 ///    - If FFT more confident: Use FFT (more consistent)
 ///    - If autocorr more confident: Use autocorr (better resolution)
 ///    - If disagree significantly: Flag for review, use ensemble
-pub fn estimate_bpm_tempogram(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn estimate_bpm_tempogram<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     sample_rate: u32,
     hop_size: u32,
     min_bpm: f32,
@@ -270,8 +270,8 @@ pub fn estimate_bpm_tempogram(
 }
 
 /// Estimate BPM using tempogram approach with **band fusion** enabled.
-pub fn estimate_bpm_tempogram_band_fusion(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn estimate_bpm_tempogram_band_fusion<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     sample_rate: u32,
     hop_size: u32,
     min_bpm: f32,
@@ -294,8 +294,8 @@ pub fn estimate_bpm_tempogram_band_fusion(
 }
 
 /// Estimate BPM using tempogram analysis and return top-N candidates for diagnostics.
-pub fn estimate_bpm_tempogram_with_candidates(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn estimate_bpm_tempogram_with_candidates<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     sample_rate: u32,
     hop_size: u32,
     min_bpm: f32,
@@ -318,8 +318,8 @@ pub fn estimate_bpm_tempogram_with_candidates(
 
 /// Estimate BPM using tempogram analysis with optional **multi-band novelty fusion**.
 #[allow(clippy::too_many_arguments)]
-pub fn estimate_bpm_tempogram_with_candidates_band_fusion(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn estimate_bpm_tempogram_with_candidates_band_fusion<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     sample_rate: u32,
     hop_size: u32,
     min_bpm: f32,
@@ -346,8 +346,8 @@ pub fn estimate_bpm_tempogram_with_candidates_band_fusion(
 /// tempo, where the public functions return an error. The pipeline uses this so that it can
 /// tell "no tempo" from a failure, which falls back to the legacy estimator.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn estimate_tempogram(
-    magnitude_spec_frames: &[Vec<f32>],
+pub(crate) fn estimate_tempogram<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     sample_rate: u32,
     hop_size: u32,
     min_bpm: f32,
@@ -374,8 +374,8 @@ pub(crate) fn estimate_tempogram(
 
 // --- implementation ---
 
-fn estimate_bpm_tempogram_impl(
-    magnitude_spec_frames: &[Vec<f32>],
+fn estimate_bpm_tempogram_impl<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     sample_rate: u32,
     hop_size: u32,
     min_bpm: f32,
@@ -387,7 +387,10 @@ fn estimate_bpm_tempogram_impl(
                 magnitude_spec_frames.len(), sample_rate, hop_size, min_bpm, max_bpm);
 
     // --- Step 1: novelty extraction (full-band + optional multi-band) ---
-    let n_bins = magnitude_spec_frames.first().map(|f| f.len()).unwrap_or(0);
+    let n_bins = magnitude_spec_frames
+        .first()
+        .map(|f| f.as_ref().len())
+        .unwrap_or(0);
     if n_bins == 0 {
         return Err(AnalysisError::InvalidInput(
             "Empty magnitude frames".to_string(),
@@ -951,7 +954,7 @@ mod tests {
 
     #[test]
     fn test_estimate_bpm_tempogram_empty() {
-        let spectrogram = vec![];
+        let spectrogram: Vec<Vec<f32>> = vec![];
         let result = estimate_bpm_tempogram(&spectrogram, 44100, 512, 40.0, 240.0, 0.5);
         assert!(result.is_err());
     }

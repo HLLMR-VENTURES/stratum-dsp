@@ -203,29 +203,31 @@ pub fn multi_resolution_analysis(
 
 type Spectrogram = Vec<Vec<f32>>;
 
-/// Hop-256 and hop-1024 STFTs built from the hop-512 one: hop-1024 frame `i` is hop-512 frame
-/// `2i`; hop-256 frame `2i` is hop-512 frame `i`, and only the odd hop-256 frames (starting at
-/// `512 i + 256`) are computed. Same values as computing each STFT from scratch.
-pub(crate) fn stft_hops_from_512(
-    samples: &[f32],
-    frame_size: usize,
-    hop_512: &[Vec<f32>],
-) -> Result<(Spectrogram, Spectrogram), AnalysisError> {
-    let hop_1024: Vec<Vec<f32>> = hop_512.iter().step_by(2).cloned().collect();
-    let odd = if samples.len() >= 256 {
-        compute_stft(&samples[256..], frame_size, 512)?
+/// The hop-256 frames that are not hop-512 frames: the odd ones, starting at `512 i + 256`.
+fn odd_hop_256_frames(samples: &[f32], frame_size: usize) -> Result<Spectrogram, AnalysisError> {
+    if samples.len() >= 256 {
+        compute_stft(&samples[256..], frame_size, 512)
     } else {
-        Vec::new()
-    };
-    let mut hop_256 = Vec::with_capacity(hop_512.len() + odd.len());
-    let mut odd_it = odd.into_iter();
-    for even in hop_512 {
-        hop_256.push(even.clone());
-        if let Some(o) = odd_it.next() {
-            hop_256.push(o);
-        }
+        Ok(Vec::new())
     }
-    Ok((hop_256, hop_1024))
+}
+
+/// Hop-256 and hop-1024 STFTs as rows borrowed from the hop-512 one and from `odd_256`
+/// ([`odd_hop_256_frames`]): hop-1024 frame `i` is hop-512 frame `2i`; hop-256 frame `2i` is
+/// hop-512 frame `i`, and frame `2i + 1` is odd frame `i`. Same values as computing each STFT
+/// from scratch. Copying the rows instead took 272 MiB for a nine-minute track at 44.1 kHz.
+fn stft_hops_from_512<'a>(
+    hop_512: &'a [Vec<f32>],
+    odd_256: &'a [Vec<f32>],
+) -> (Vec<&'a [f32]>, Vec<&'a [f32]>) {
+    let hop_1024 = hop_512.iter().step_by(2).map(Vec::as_slice).collect();
+    let mut hop_256 = Vec::with_capacity(hop_512.len() + odd_256.len());
+    let mut odd = odd_256.iter();
+    for even in hop_512 {
+        hop_256.push(even.as_slice());
+        hop_256.extend(odd.next().map(Vec::as_slice));
+    }
+    (hop_256, hop_1024)
 }
 
 /// True multi-resolution tempogram BPM estimation (Phase 1F tuning).
@@ -363,15 +365,22 @@ pub(crate) fn multi_resolution_tempogram_with_base(
     let aux_k = (top_k.saturating_mul(4)).clamp(25, 200);
     let tol = 2.0f32.max(bpm_resolution);
 
-    let (hop_256, hop_1024) = stft_hops_from_512(samples, frame_size, hop_512)?;
+    let odd_256 = odd_hop_256_frames(samples, frame_size)?;
+    let (hop_256, hop_1024) = stft_hops_from_512(hop_512, &odd_256);
 
-    let call = |spec: &[Vec<f32>],
-                hop: u32,
-                k: usize|
-     -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
-        if let Some(cfg) = band_cfg
-            .clone()
-            .filter(|c| c.enabled || c.enable_mel || c.consensus_bonus > 0.0)
+    // `fn`, not a closure: it runs on borrowed rows (hop 256 and 1024) and owned ones (512).
+    #[allow(clippy::too_many_arguments)]
+    fn estimate<S: AsRef<[f32]>>(
+        spec: &[S],
+        sample_rate: u32,
+        hop: u32,
+        min_bpm: f32,
+        max_bpm: f32,
+        bpm_resolution: f32,
+        k: usize,
+        band_cfg: Option<&TempogramBandFusionConfig>,
+    ) -> Result<(BpmEstimate, Vec<TempogramCandidateDebug>), AnalysisError> {
+        if let Some(cfg) = band_cfg.filter(|c| c.enabled || c.enable_mel || c.consensus_bonus > 0.0)
         {
             estimate_bpm_tempogram_with_candidates_band_fusion(
                 spec,
@@ -381,7 +390,7 @@ pub(crate) fn multi_resolution_tempogram_with_base(
                 max_bpm,
                 bpm_resolution,
                 k,
-                cfg,
+                cfg.clone(),
             )
         } else {
             estimate_bpm_tempogram_with_candidates(
@@ -394,17 +403,45 @@ pub(crate) fn multi_resolution_tempogram_with_base(
                 k,
             )
         }
-    };
+    }
+    let band = band_cfg.as_ref();
 
-    let (_e256, c256) = call(&hop_256, 256, aux_k)?;
+    let (_e256, c256) = estimate(
+        &hop_256,
+        sample_rate,
+        256,
+        min_bpm,
+        max_bpm,
+        bpm_resolution,
+        aux_k,
+        band,
+    )?;
     let (_e512, mut c512) = match base_512 {
         Some((est, mut cands)) => {
             cands.truncate(top_k);
             (est, cands)
         }
-        None => call(hop_512, 512, top_k)?,
+        None => estimate(
+            hop_512,
+            sample_rate,
+            512,
+            min_bpm,
+            max_bpm,
+            bpm_resolution,
+            top_k,
+            band,
+        )?,
     };
-    let (_e1024, c1024) = call(&hop_1024, 1024, aux_k)?;
+    let (_e1024, c1024) = estimate(
+        &hop_1024,
+        sample_rate,
+        1024,
+        min_bpm,
+        max_bpm,
+        bpm_resolution,
+        aux_k,
+        band,
+    )?;
 
     let dbg = band_cfg.as_ref().and_then(|c| c.debug_track_id).map(|id| {
         let gt = band_cfg.as_ref().and_then(|c| c.debug_gt_bpm);
@@ -1039,7 +1076,7 @@ mod tests {
             .collect()
     }
 
-    fn assert_bit_equal(a: &[Vec<f32>], b: &[Vec<f32>], what: &str) {
+    fn assert_bit_equal(a: &[&[f32]], b: &[Vec<f32>], what: &str) {
         assert_eq!(a.len(), b.len(), "{what}: frame count");
         for (i, (fa, fb)) in a.iter().zip(b).enumerate() {
             assert_eq!(fa.len(), fb.len(), "{what}: frame {i} width");
@@ -1064,7 +1101,8 @@ mod tests {
             ] {
                 let samples = local_noise(n, 7 + n as u32);
                 let h512 = compute_stft(&samples, fs, 512).unwrap();
-                let (h256, h1024) = stft_hops_from_512(&samples, fs, &h512).unwrap();
+                let odd = odd_hop_256_frames(&samples, fs).unwrap();
+                let (h256, h1024) = stft_hops_from_512(&h512, &odd);
                 let d256 = compute_stft(&samples, fs, 256).unwrap();
                 let d1024 = compute_stft(&samples, fs, 1024).unwrap();
                 assert_bit_equal(&h256, &d256, &format!("fs={fs} n={n} hop256"));

@@ -24,6 +24,8 @@ This page summarizes it.
   optional `decode` feature with `decode_file` / `analyze_file` (v2 phase 7). Results unchanged.
 - **2.2.0** (2026-12-03): about 3.4 times faster analysis with the same results (v2 phase 8);
   input with no rhythm reports no tempo instead of 40 BPM.
+- **2.2.1** (2026-12-22): half the peak memory on tracks with an ambiguous tempo. Results
+  unchanged.
 
 ## v2 phases
 

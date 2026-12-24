@@ -38,17 +38,20 @@ use crate::error::AnalysisError;
 /// Numerical stability epsilon
 const EPSILON: f32 = 1e-10;
 
-fn validate_spectrogram(magnitude_spec_frames: &[Vec<f32>]) -> Result<usize, AnalysisError> {
+fn validate_spectrogram<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
+) -> Result<usize, AnalysisError> {
     if magnitude_spec_frames.is_empty() || magnitude_spec_frames.len() < 2 {
         return Ok(0);
     }
-    let n_bins = magnitude_spec_frames[0].len();
+    let n_bins = magnitude_spec_frames[0].as_ref().len();
     if n_bins == 0 {
         return Err(AnalysisError::InvalidInput(
             "Empty magnitude frames".to_string(),
         ));
     }
     for (i, frame) in magnitude_spec_frames.iter().enumerate() {
+        let frame = frame.as_ref();
         if frame.len() != n_bins {
             return Err(AnalysisError::InvalidInput(format!(
                 "Inconsistent frame lengths: frame 0 has {} bins, frame {} has {} bins",
@@ -410,8 +413,8 @@ fn max_filter_row(row: &[f32], k: usize, scratch: &mut MaxFilterScratch, out: &m
 /// # Returns
 ///
 /// Novelty curve as `Vec<f32>` with length `n_frames - 1`, normalized to [0, 1]
-pub fn superflux_novelty(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn superflux_novelty<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     max_filter_bins: usize,
 ) -> Result<Vec<f32>, AnalysisError> {
     if magnitude_spec_frames.is_empty() || magnitude_spec_frames.len() < 2 {
@@ -423,42 +426,12 @@ pub fn superflux_novelty(
         return Ok(Vec::new());
     }
 
-    let k = max_filter_bins.max(1);
-
-    // Precompute log-compressed frames
-    let mut log_frames: Vec<Vec<f32>> = Vec::with_capacity(magnitude_spec_frames.len());
-    for frame in magnitude_spec_frames {
-        let lf: Vec<f32> = frame.iter().map(|&x| (1.0 + x.max(0.0)).ln()).collect();
-        log_frames.push(lf);
-    }
-
-    let mut flux = Vec::with_capacity(log_frames.len().saturating_sub(1));
-    let mut prev_max = vec![0.0f32; n_bins];
-    let mut scratch = MaxFilterScratch::default();
-    for i in 1..log_frames.len() {
-        let prev = &log_frames[i - 1];
-        let curr = &log_frames[i];
-
-        max_filter_row(prev, k, &mut scratch, &mut prev_max);
-        let mut sum = 0.0f32;
-        #[allow(clippy::needless_range_loop)]
-        for b in 0..n_bins {
-            let diff = (curr[b] - prev_max[b]).max(0.0);
-            sum += diff * diff;
-        }
-        flux.push(sum.sqrt());
-    }
-
-    if flux.is_empty() {
-        return Ok(Vec::new());
-    }
-    let max_flux = flux.iter().copied().fold(0.0f32, f32::max);
-    if max_flux > EPSILON {
-        for v in &mut flux {
-            *v /= max_flux;
-        }
-    }
-    Ok(flux)
+    Ok(superflux_flux(
+        magnitude_spec_frames,
+        max_filter_bins,
+        0,
+        n_bins,
+    ))
 }
 
 /// Extract SuperFlux novelty curve from a **frequency sub-band** of a magnitude spectrogram.
@@ -466,8 +439,8 @@ pub fn superflux_novelty(
 /// This is the same algorithm as `superflux_novelty`, but it only uses bins in
 /// `[bin_start, bin_end)` (clamped to the frame width). This supports multi-band novelty
 /// fusion without having to allocate band-sliced spectrograms.
-pub fn superflux_novelty_band(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn superflux_novelty_band<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     max_filter_bins: usize,
     bin_start: usize,
     bin_end: usize,
@@ -487,9 +460,28 @@ pub fn superflux_novelty_band(
         return Ok(Vec::new());
     }
 
+    Ok(superflux_flux(
+        magnitude_spec_frames,
+        max_filter_bins,
+        start,
+        end,
+    ))
+}
+
+/// The SuperFlux curve over bins `[start, end)`, normalized to a maximum of 1. The caller has
+/// checked that there are at least 2 frames, all of one width, and that the range is inside it.
+///
+/// Holds two log-compressed rows at a time, not the whole matrix: at hop 256 that matrix is
+/// 363 MiB for a nine-minute track at 44.1 kHz.
+fn superflux_flux<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
+    max_filter_bins: usize,
+    start: usize,
+    end: usize,
+) -> Vec<f32> {
     let k = max_filter_bins.max(1);
 
-    // Log-compress only the band's bins, one frame at a time, into two reused row buffers
+    // Log-compress only the bins in range, one frame at a time, into two reused row buffers
     // (index `b - start`).
     let width = end - start;
     let log_row = |frame: &[f32], out: &mut [f32]| {
@@ -499,13 +491,13 @@ pub fn superflux_novelty_band(
     };
     let mut prev = vec![0.0f32; width];
     let mut curr = vec![0.0f32; width];
-    log_row(&magnitude_spec_frames[0], &mut prev);
+    log_row(magnitude_spec_frames[0].as_ref(), &mut prev);
 
     let mut prev_max = vec![0.0f32; width];
     let mut scratch = MaxFilterScratch::default();
     let mut flux = Vec::with_capacity(magnitude_spec_frames.len().saturating_sub(1));
     for frame in &magnitude_spec_frames[1..] {
-        log_row(frame, &mut curr);
+        log_row(frame.as_ref(), &mut curr);
 
         max_filter_row(&prev, k, &mut scratch, &mut prev_max);
         let mut sum = 0.0f32;
@@ -517,16 +509,13 @@ pub fn superflux_novelty_band(
         std::mem::swap(&mut prev, &mut curr);
     }
 
-    if flux.is_empty() {
-        return Ok(Vec::new());
-    }
     let max_flux = flux.iter().copied().fold(0.0f32, f32::max);
     if max_flux > EPSILON {
         for v in &mut flux {
             *v /= max_flux;
         }
     }
-    Ok(flux)
+    flux
 }
 
 /// Extract energy flux novelty curve from magnitude spectrogram
@@ -549,7 +538,9 @@ pub fn superflux_novelty_band(
 ///
 /// Novelty curve as `Vec<f32>` with length `n_frames - 1` (one value per frame transition)
 /// Values are normalized to [0, 1] range
-pub fn energy_flux_novelty(magnitude_spec_frames: &[Vec<f32>]) -> Result<Vec<f32>, AnalysisError> {
+pub fn energy_flux_novelty<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
+) -> Result<Vec<f32>, AnalysisError> {
     if magnitude_spec_frames.is_empty() {
         return Ok(Vec::new());
     }
@@ -559,7 +550,7 @@ pub fn energy_flux_novelty(magnitude_spec_frames: &[Vec<f32>]) -> Result<Vec<f32
     }
 
     // Check that all frames have the same length
-    let n_bins = magnitude_spec_frames[0].len();
+    let n_bins = magnitude_spec_frames[0].as_ref().len();
     if n_bins == 0 {
         return Err(AnalysisError::InvalidInput(
             "Empty magnitude frames".to_string(),
@@ -567,6 +558,7 @@ pub fn energy_flux_novelty(magnitude_spec_frames: &[Vec<f32>]) -> Result<Vec<f32
     }
 
     for (i, frame) in magnitude_spec_frames.iter().enumerate() {
+        let frame = frame.as_ref();
         if frame.len() != n_bins {
             return Err(AnalysisError::InvalidInput(format!(
                 "Inconsistent frame lengths: frame 0 has {} bins, frame {} has {} bins",
@@ -586,7 +578,7 @@ pub fn energy_flux_novelty(magnitude_spec_frames: &[Vec<f32>]) -> Result<Vec<f32
     // Compute energy per frame (sum of squared magnitudes)
     let energies: Vec<f32> = magnitude_spec_frames
         .iter()
-        .map(|frame| frame.iter().map(|&x| x * x).sum())
+        .map(|frame| frame.as_ref().iter().map(|&x| x * x).sum())
         .collect();
 
     // Compute energy flux (positive differences only)
@@ -625,8 +617,8 @@ pub fn energy_flux_novelty(magnitude_spec_frames: &[Vec<f32>]) -> Result<Vec<f32
 /// max-filtered-reference differencing as SuperFlux (but in mel space). In practice,
 /// mel aggregation can reduce spurious bin-level variance and improve robustness in
 /// dense harmonic material.
-pub fn mel_superflux_novelty(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn mel_superflux_novelty<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     sample_rate: u32,
     n_mels: usize,
     fmin_hz: f32,
@@ -644,7 +636,7 @@ pub fn mel_superflux_novelty(
     // Precompute mel frames
     let mut mel_frames: Vec<Vec<f32>> = Vec::with_capacity(magnitude_spec_frames.len());
     for frame in magnitude_spec_frames {
-        mel_frames.push(fb.apply_logmag(frame));
+        mel_frames.push(fb.apply_logmag(frame.as_ref()));
     }
 
     let mut prev_max: Vec<f32> = Vec::new();
@@ -682,8 +674,8 @@ pub fn mel_superflux_novelty(
 }
 
 /// Band-limited variant of `energy_flux_novelty` using bins `[bin_start, bin_end)`.
-pub fn energy_flux_novelty_band(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn energy_flux_novelty_band<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     bin_start: usize,
     bin_end: usize,
 ) -> Result<Vec<f32>, AnalysisError> {
@@ -691,13 +683,14 @@ pub fn energy_flux_novelty_band(
         return Ok(Vec::new());
     }
 
-    let n_bins = magnitude_spec_frames[0].len();
+    let n_bins = magnitude_spec_frames[0].as_ref().len();
     if n_bins == 0 {
         return Err(AnalysisError::InvalidInput(
             "Empty magnitude frames".to_string(),
         ));
     }
     for (i, frame) in magnitude_spec_frames.iter().enumerate() {
+        let frame = frame.as_ref();
         if frame.len() != n_bins {
             return Err(AnalysisError::InvalidInput(format!(
                 "Inconsistent frame lengths: frame 0 has {} bins, frame {} has {} bins",
@@ -716,7 +709,7 @@ pub fn energy_flux_novelty_band(
 
     let energies: Vec<f32> = magnitude_spec_frames
         .iter()
-        .map(|frame| frame[start..end].iter().map(|&x| x * x).sum())
+        .map(|frame| frame.as_ref()[start..end].iter().map(|&x| x * x).sum())
         .collect();
 
     let mut flux = Vec::with_capacity(energies.len().saturating_sub(1));
@@ -757,8 +750,8 @@ pub fn energy_flux_novelty_band(
 ///
 /// Novelty curve as `Vec<f32>` with length `n_frames - 1` (one value per frame transition)
 /// Values are normalized to [0, 1] range
-pub fn hfc_novelty(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn hfc_novelty<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     sample_rate: u32,
 ) -> Result<Vec<f32>, AnalysisError> {
     if magnitude_spec_frames.is_empty() {
@@ -776,7 +769,7 @@ pub fn hfc_novelty(
     }
 
     // Check that all frames have the same length
-    let n_bins = magnitude_spec_frames[0].len();
+    let n_bins = magnitude_spec_frames[0].as_ref().len();
     if n_bins == 0 {
         return Err(AnalysisError::InvalidInput(
             "Empty magnitude frames".to_string(),
@@ -784,6 +777,7 @@ pub fn hfc_novelty(
     }
 
     for (i, frame) in magnitude_spec_frames.iter().enumerate() {
+        let frame = frame.as_ref();
         if frame.len() != n_bins {
             return Err(AnalysisError::InvalidInput(format!(
                 "Inconsistent frame lengths: frame 0 has {} bins, frame {} has {} bins",
@@ -807,6 +801,7 @@ pub fn hfc_novelty(
         .iter()
         .map(|frame| {
             frame
+                .as_ref()
                 .iter()
                 .enumerate()
                 .map(|(k, &mag)| (k as f32) * mag * mag)
@@ -844,8 +839,8 @@ pub fn hfc_novelty(
 ///
 /// Note: We retain the **absolute** bin index weighting `k * |X[k]|^2` inside the band
 /// (not a reindexed 0..N band), to keep the interpretation consistent across bands.
-pub fn hfc_novelty_band(
-    magnitude_spec_frames: &[Vec<f32>],
+pub fn hfc_novelty_band<S: AsRef<[f32]>>(
+    magnitude_spec_frames: &[S],
     bin_start: usize,
     bin_end: usize,
 ) -> Result<Vec<f32>, AnalysisError> {
@@ -853,13 +848,14 @@ pub fn hfc_novelty_band(
         return Ok(Vec::new());
     }
 
-    let n_bins = magnitude_spec_frames[0].len();
+    let n_bins = magnitude_spec_frames[0].as_ref().len();
     if n_bins == 0 {
         return Err(AnalysisError::InvalidInput(
             "Empty magnitude frames".to_string(),
         ));
     }
     for (i, frame) in magnitude_spec_frames.iter().enumerate() {
+        let frame = frame.as_ref();
         if frame.len() != n_bins {
             return Err(AnalysisError::InvalidInput(format!(
                 "Inconsistent frame lengths: frame 0 has {} bins, frame {} has {} bins",
@@ -879,7 +875,7 @@ pub fn hfc_novelty_band(
     let hfc_values: Vec<f32> = magnitude_spec_frames
         .iter()
         .map(|frame| {
-            frame[start..end]
+            frame.as_ref()[start..end]
                 .iter()
                 .enumerate()
                 .map(|(i, &mag)| {
@@ -1333,7 +1329,7 @@ mod tests {
 
     #[test]
     fn superflux_novelty_matches_reference() {
-        for n in [0usize, 1, 2, 3, 5, 9, 10, 24, 100, 513] {
+        for n in [0usize, 1, 2, 3, 5, 9, 10, 24, 100, 513, 1025] {
             let spec = random_spec(30, n, 7 + n as u32);
             for k in [0usize, 1, 2, 4, 9, 600, 1 << 63, usize::MAX] {
                 let a = superflux_novelty(&spec, k);
@@ -1448,7 +1444,7 @@ mod tests {
 
     #[test]
     fn test_spectral_flux_novelty_empty() {
-        let spectrogram = vec![];
+        let spectrogram: Vec<Vec<f32>> = vec![];
         let novelty = spectral_flux_novelty(&spectrogram).unwrap();
         assert!(novelty.is_empty());
     }

@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-22
+
+Less memory for tempo estimation. No API changes, and the same results as 2.2.0.
+
+### Fixed
+- Tracks whose tempo is ambiguous go through multi-resolution tempo estimation, which used far
+  more memory than the rest of the analysis. For a nine-minute track (23,770,624 samples at
+  44.1 kHz), the peak heap of `analyze_audio` on those tracks drops from 1,186 MiB to 604 MiB,
+  including the 91 MiB of input samples. That is the peak of any other track of that length,
+  which has not changed:
+  - Full-band SuperFlux novelty kept a log-compressed copy of the whole spectrogram. It now
+    keeps two rows, as the band-limited version already did. Thanks to Pavel Fomin, who found
+    this and reported it with measurements.
+  - The hop-1024 frames and half of the hop-256 frames were copies of hop-512 frames. They are
+    now borrowed.
+
+### Changed
+- With the `unstable` feature (outside semver), the tempogram functions and most of the novelty
+  functions take rows of any type that is `AsRef<[f32]>`, not only `Vec<f32>`. Calls that pass
+  a `Vec<Vec<f32>>` still compile; an empty `vec![]` with no type now needs one.
+
 ## [2.2.0] - 2026-12-03
 
 Faster analysis (v2 phase 8). No API changes. Results are the same as 2.1.0's on every
@@ -508,7 +529,8 @@ println!("BPM: {:.1} | Key: {} ({})",
 - Unused dependencies: `ndarray`, `ndarray-linalg`
 - Unimplemented public IO stubs moved out of the crate (archived under `archive/`)
 
-[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/HLLMR-VENTURES/stratum-dsp/compare/v1.5.0...v2.0.0
