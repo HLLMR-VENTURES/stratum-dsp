@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.2.1] - 2026-12-22
+## [2.2.1] - 2026-12-30
 
 Less memory for tempo estimation. No API changes, and the same results as 2.2.0.
 
