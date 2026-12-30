@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-30
+
+Waveform bands you choose. Existing calls and their results are the same as in 2.2.1.
+
 ### Added
 - `waveform_overview_with_bands`: `waveform_overview` with your own frequency limits for the low,
   mid and high bands (`WaveformBands`, `FrequencyBand`). Bands can overlap or leave gaps, and

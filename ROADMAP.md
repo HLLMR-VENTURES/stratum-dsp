@@ -26,6 +26,7 @@ This page summarizes it.
   input with no rhythm reports no tempo instead of 40 BPM.
 - **2.2.1** (2026-12-30): half the peak memory on tracks with an ambiguous tempo. Results
   unchanged.
+- **2.3.0** (2026-12-30): waveform overview with your own frequency bands. Results unchanged.
 
 ## v2 phases
 
